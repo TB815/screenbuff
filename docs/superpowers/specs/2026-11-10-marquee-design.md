@@ -1,6 +1,6 @@
-# Marquee — Movie & TV Social Logging App (Design)
+# Screenbuff — Movie & TV Social Logging App (Design)
 
-> **Working name:** "Marquee" is a placeholder. Tyler hasn't picked a name. Keep the name in one config/constant so it's cheap to change.
+> **Name:** Screenbuff (chosen 2026-11-19, replacing the working name "Marquee"). See `docs/naming.md`. Still keep the name in one config/constant so it's cheap to change if the trademark attorney's search turns something up.
 >
 > **Date:** 2026-11-10 · **Owner:** Tyler Brown · **Status:** Draft for approval
 
@@ -15,13 +15,13 @@
 1. **This category is valuable to buyers.** Tyler's goal is a long bet to build a large, loyal audience and **eventually sell the company**. Early revenue is secondary.
 2. **Some Letterboxd users are uneasy.** The common reaction is "resigned relief," but users fear ads, data collection, price increases, a forced NYT account, and losing the independent vibe. A vocal minority says it will leave. **This is a window, not a mass exodus.** The product has to be ready to catch people when the NYT makes an unpopular change.
 
-**The hook:** Letterboxd is movies-only, and TV support is its most-requested missing feature. Marquee is the one home for both. Its signature TV feature is **whole-show reviews with a ranked Top 5 episodes**, which adds up into **fan-ranked best-episode lists** for every show.
+**The hook:** Letterboxd is movies-only, and TV support is its most-requested missing feature. Screenbuff is the one home for both. Its signature TV feature is **whole-show reviews with a ranked Top 5 episodes**, which adds up into **fan-ranked best-episode lists** for every show.
 
-**Tyler's own pain (the UX north star):** Tyler tried Letterboxd and bounced off because it was "a lot at first." What he wanted was simple: **find a movie, rate it in my own words, see how other people rated it.** Marquee's first-run experience puts those three things front and center. The depth is all there at launch but reveals itself progressively.
+**Tyler's own pain (the UX north star):** Tyler tried Letterboxd and bounced off because it was "a lot at first." What he wanted was simple: **find a movie, rate it in my own words, see how other people rated it.** Screenbuff's first-run experience puts those three things front and center. The depth is all there at launch but reveals itself progressively.
 
 **Who it's for first:** film buffs, especially Letterboxd users who want TV in the same place or are uneasy about the NYT deal.
 
-**Competition note:** Serializd ("Letterboxd for TV") and Trakt (tracking both) exist. Neither has become *the* home for film buffs. Marquee wins on polish, the Top 5 episodes mechanic, and a frictionless switch from Letterboxd.
+**Competition note:** Serializd ("Letterboxd for TV") and Trakt (tracking both) exist. Neither has become *the* home for film buffs. Screenbuff wins on polish, the Top 5 episodes mechanic, and a frictionless switch from Letterboxd.
 
 ## 2. Goals, non-goals, anti-goals
 
@@ -188,7 +188,7 @@ Layered so it's good on day one with no community data and gets better as usage 
 - Letterboxd import rate among new users.
 - Weekly active loggers; logs per user per week; retention at 30/90 days.
 - Share-card posts and SEO traffic as the main acquisition sources.
-- Long term: an audience and engagement level that makes Marquee an acquisition target.
+- Long term: an audience and engagement level that makes Screenbuff an acquisition target.
 
 ## 10. Launch decisions (Tyler)
 
