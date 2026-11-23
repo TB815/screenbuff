@@ -1,6 +1,6 @@
-# Marquee — Design Brief for Claude Design
+# Screenbuff — Design Brief for Claude Design
 
-> **What this is:** a complete brief for designing the look, feel, and screens of a new movie & TV social app. "Marquee" is a **working name** — design the brand so the name can be swapped later (keep the wordmark simple and separate from the rest of the identity).
+> **What this is:** a complete brief for designing the look, feel, and screens of a new movie & TV social app. The app is named **Screenbuff** (as in "film buff," for everything on screen). Users can be called "Screenbuffs." Keep the wordmark simple and separate from the rest of the identity, in case a final trademark search forces a change.
 >
 > **Platforms:** iPhone app, Android app, and a full-featured website (desktop + mobile web). One shared design system across all three.
 >
@@ -10,7 +10,7 @@
 
 ## 1. The product in one paragraph
 
-Marquee is a social app where film and TV buffs **log, rate, review, and share both movies and TV shows in one place.** Its signature feature: when you review a TV show as a whole, you also pick and rank **your Top 5 episodes**. Everyone's Top 5s add up into a **fan-ranked "Best Episodes" list** for every show. It's a full-featured app from day one (diary, lists, watchlist, following, stats, a yearly "Wrapped"), but it should **feel simple the moment you open it.**
+Screenbuff is a social app where film and TV buffs **log, rate, review, and share both movies and TV shows in one place.** Its signature feature: when you review a TV show as a whole, you also pick and rank **your Top 5 episodes**. Everyone's Top 5s add up into a **fan-ranked "Best Episodes" list** for every show. It's a full-featured app from day one (diary, lists, watchlist, following, stats, a yearly "Wrapped"), but it should **feel simple the moment you open it.**
 
 ## 2. The single most important design goal
 
@@ -40,7 +40,7 @@ The founder tried the leading competitor and bounced off it because **it was "a 
 | Crafted, typographic, poster-forward | Generic SaaS, stock-UI |
 | Built for both movies and TV equally | A movie app with TV bolted on |
 
-**Must not look like Letterboxd.** Avoid its signature visual language: the three colored dots (green/orange/blue), its dark slate-gray-and-green palette, and its specific layouts. We also deliberately use **"Five Favorites"** (not four) on profiles. Marquee should be instantly distinguishable at a glance.
+**Must not look like Letterboxd.** Avoid its signature visual language: the three colored dots (green/orange/blue), its dark slate-gray-and-green palette, and its specific layouts. We also deliberately use **"Five Favorites"** (not four) on profiles. Screenbuff should be instantly distinguishable at a glance.
 
 **Ideas to explore (designer's call):** marquee-light motifs used sparingly (e.g., a subtle bulb-dot pattern, warm glow on highlights), ticket-stub shapes for share cards, theater-curtain red or projector-amber as an accent, film-strip or numbered "reel" styling for the Top 5.
 
