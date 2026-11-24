@@ -55,6 +55,10 @@ export function scrubErrorEvent<T extends object>(event: T): T {
 /** For PostHog's before_send (web and phone): cleans the event's properties. */
 export function scrubAnalyticsEvent<T extends object>(event: T): T {
   const clean = { ...event } as Loose;
-  if (clean.properties !== undefined) clean.properties = redact(clean.properties, true);
+  // No key-name dropping here: PostHog's own properties include the project token, and our own
+  // track() calls are already scrubbed. Emails are redacted and link query strings removed.
+  for (const key of ["properties", "$set", "$set_once"]) {
+    if (clean[key] !== undefined) clean[key] = redact(clean[key]);
+  }
   return clean as T;
 }

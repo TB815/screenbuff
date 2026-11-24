@@ -1,6 +1,18 @@
 // Removes personal data before anything is sent to error tracking or analytics.
 
-const SENSITIVE_WORDS = new Set(["email", "phone", "password", "token", "code"]);
+// Keys that are sensitive whatever else they contain (any word of the key).
+const SENSITIVE_WORDS = new Set(["email", "phone", "password", "passwd"]);
+// Keys that are sensitive only when they are exactly this (the words run together).
+const SENSITIVE_WHOLE_KEYS = new Set([
+  "secret",
+  "otp",
+  "authorization",
+  "cookie",
+  "apikey",
+  "code",
+]);
+// A "code" after one of these words is a login code. Plain status_code or error_code stay.
+const LOGIN_CODE_PREFIXES = new Set(["auth", "otp", "verification", "email", "login"]);
 // Query strings and fragments can carry codes and email addresses, so they never leave.
 const QUERY_WORDS = new Set(["query", "fragment"]);
 const EMAIL_PATTERN = /[^\s@]+@[^\s@]+\.[^\s@]+/;
@@ -20,7 +32,22 @@ function wordsOf(key: string): string[] {
 }
 
 const hasWord = (key: string, words: Set<string>) => wordsOf(key).some((w) => words.has(w));
-const isUrlKey = (key: string) => /url|href|referrer|uri|^(from|to)$/i.test(key);
+
+/** True for keys that hold secrets or personal data, such as email, access_token or auth_code. */
+function isSensitiveKey(key: string): boolean {
+  const words = wordsOf(key);
+  const last = words[words.length - 1];
+  const beforeLast = words[words.length - 2];
+  return (
+    words.some((w) => SENSITIVE_WORDS.has(w)) ||
+    SENSITIVE_WHOLE_KEYS.has(words.join("")) ||
+    last === "token" ||
+    (last === "code" && beforeLast !== undefined && LOGIN_CODE_PREFIXES.has(beforeLast))
+  );
+}
+const URL_WORDS = new Set(["url", "href", "referrer", "uri"]);
+const isUrlKey = (key: string) =>
+  key === "from" || key === "to" || wordsOf(key).some((w) => URL_WORDS.has(w));
 
 /** Replaces every email address in the text with "[email]" and drops ?query / #fragment from links. */
 export function redactText(text: string): string {
@@ -57,7 +84,7 @@ function walk(value: unknown, options: Options, seen: WeakSet<object>, depth: nu
     const clean: Record<string, unknown> = {};
     for (const [key, inner] of Object.entries(value as Record<string, unknown>)) {
       if (hasWord(key, QUERY_WORDS)) continue;
-      if (options.dropKeys && hasWord(key, SENSITIVE_WORDS)) continue;
+      if (options.dropKeys && isSensitiveKey(key)) continue;
       if (options.emails === "drop" && isEmailText(inner)) continue;
       clean[key] =
         typeof inner === "string" && isUrlKey(key)

@@ -63,3 +63,32 @@ describe("scrub, harder cases", () => {
     expect(() => scrub(deep)).not.toThrow();
   });
 });
+
+describe("scrub, which keys count as sensitive", () => {
+  it("keeps status and error codes and other harmless keys", () => {
+    const kept = {
+      "http.response.status_code": 404,
+      error_code: "23505",
+      country_code: "US",
+      statusCode: 500,
+      security: "ok",
+    };
+    expect(scrub(kept)).toEqual(kept);
+  });
+
+  it("drops tokens, secrets and auth or login codes", () => {
+    expect(
+      scrub({
+        access_token: "a",
+        refreshToken: "b",
+        id_token: "c",
+        auth_code: "d",
+        otp: "e",
+        verification_code: "f",
+        emailAddress: "g",
+        api_key: "h",
+        keep: 1,
+      }),
+    ).toEqual({ keep: 1 });
+  });
+});

@@ -128,4 +128,21 @@ describe("scrubAnalyticsEvent", () => {
       note: "[email]",
     });
   });
+
+  it("keeps the project token PostHog needs", () => {
+    const event = scrubAnalyticsEvent({
+      properties: { token: "phc_x", $current_url: "https://x/a?y=1" },
+    });
+    expect(event.properties).toEqual({ token: "phc_x", $current_url: "https://x/a" });
+  });
+
+  it("cleans $set and $set_once too", () => {
+    const event = scrubAnalyticsEvent({
+      properties: {},
+      $set: { $referrer: "https://x/a?y=1", who: "a@b.com" },
+      $set_once: { $initial_referrer: "https://x/b#h", utm_source: "news" },
+    });
+    expect(event.$set).toEqual({ $referrer: "https://x/a", who: "[email]" });
+    expect(event.$set_once).toEqual({ $initial_referrer: "https://x/b", utm_source: "news" });
+  });
 });
