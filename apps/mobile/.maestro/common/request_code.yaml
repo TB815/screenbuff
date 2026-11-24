@@ -3,6 +3,13 @@ appId: app.screenbuff
 ---
 - launchApp:
     clearState: true
+# Slow test phones sometimes pop up "System UI isn't responding" over the app; wait it out.
+- tapOn:
+    text: "Wait"
+    optional: true
+- extendedWaitUntil:
+    visible: "Get started"
+    timeout: 30000
 - tapOn: "Get started"
 - assertVisible: "Sign in or sign up"
 - tapOn:

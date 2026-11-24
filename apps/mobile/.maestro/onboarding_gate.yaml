@@ -12,6 +12,10 @@ name: onboarding_gate
 - stopApp
 - launchApp:
     clearState: false
+# Slow test phones sometimes pop up "System UI isn't responding" over the app; wait it out.
+- tapOn:
+    text: "Wait"
+    optional: true
 - extendedWaitUntil:
     visible: "Pick your username"
     timeout: 15000

@@ -105,11 +105,17 @@ jobs:
         with:
           api-level: 34
           arch: x86_64
-          target: google_apis
+          # "aosp_atd" is Google's stripped-down test phone image: no Play services or extra
+          # system apps, so it doesn't freeze with "System UI isn't responding" on CI machines.
+          target: aosp_atd
+          channel: canary
           profile: pixel_6
+          cores: 4
+          ram-size: 4096M
           disable-animations: true
           script: |
             adb install -r apps/mobile/android/app/build/outputs/apk/release/app-release.apk
+            adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS || true
             maestro test --format junit --output maestro-report.xml apps/mobile/.maestro/
 
       - name: Upload Maestro report
