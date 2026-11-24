@@ -11,8 +11,9 @@ export default async function SignInPage({
 }: {
   searchParams: Promise<{ error?: string }>;
 }) {
-  const env = publicEnv();
+  // Reading searchParams first makes this page per-request, so the build never needs the settings.
   const { error } = await searchParams;
+  const env = publicEnv();
   return (
     <SignInForm
       googleEnabled={env.AUTH_GOOGLE_ENABLED}

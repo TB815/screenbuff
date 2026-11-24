@@ -38,6 +38,12 @@ jobs:
       - name: Typecheck
         run: pnpm typecheck
 
+      # Vercel builds before the site has any settings in some cases (and every
+      # page that needs them must read them per request), so the build must
+      # succeed with none set.
+      - name: Web build without settings
+        run: pnpm --filter @screenbuff/web build
+
       # The local Supabase stack (database, login, API, fake inbox) runs in Docker on the runner.
       # Studio, image resizing, edge functions and logging are not needed for the tests.
       - name: Start local Supabase
