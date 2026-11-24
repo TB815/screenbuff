@@ -1,0 +1,45 @@
+import { z } from "zod";
+
+// Feature flags are written as the text "true" or "false" in environment files.
+// Anything missing counts as "false".
+const flag = z
+  .enum(["true", "false"])
+  .default("false")
+  .transform((value) => value === "true");
+
+const publicSchema = z.object({
+  SUPABASE_URL: z.url(),
+  SUPABASE_ANON_KEY: z.string().min(1),
+  POSTHOG_KEY: z.string().optional(),
+  SENTRY_DSN: z.string().optional(),
+  AUTH_APPLE_ENABLED: flag,
+  AUTH_GOOGLE_ENABLED: flag,
+});
+
+const serverSchema = publicSchema.extend({
+  SUPABASE_SERVICE_ROLE_KEY: z.string().min(1),
+});
+
+export type PublicEnv = z.output<typeof publicSchema>;
+export type ServerEnv = z.output<typeof serverSchema>;
+
+type Source = Record<string, string | undefined>;
+
+// Turns a failed check into one plain error that names every bad variable.
+function unwrap<T>(result: z.ZodSafeParseResult<T>): T {
+  if (result.success) {
+    return result.data;
+  }
+  const problems = result.error.issues.map(
+    (issue) => `${String(issue.path[0])} (${issue.message})`,
+  );
+  throw new Error(`Invalid environment variables: ${problems.join(", ")}`);
+}
+
+export function parsePublicEnv(source: Source): PublicEnv {
+  return unwrap(publicSchema.safeParse(source));
+}
+
+export function parseServerEnv(source: Source): ServerEnv {
+  return unwrap(serverSchema.safeParse(source));
+}
