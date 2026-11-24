@@ -1,0 +1,122 @@
+"use client";
+
+import { deleteMyAccount } from "@screenbuff/db";
+import { Body, Button, Heading } from "@screenbuff/ui";
+import { useRouter } from "next/navigation";
+import { useEffect, useRef, useState } from "react";
+import { YStack } from "tamagui";
+import { createClient } from "../../../lib/supabase/browser";
+import { Page } from "../../components/Page";
+
+const deleteFailed = "We couldn't delete your account just now. Try again in a moment.";
+
+export function AccountSettings() {
+  const router = useRouter();
+  const [confirming, setConfirming] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [error, setError] = useState<string | undefined>();
+
+  async function deleteAccount() {
+    setDeleting(true);
+    setError(undefined);
+    const supabase = createClient();
+    try {
+      await deleteMyAccount(supabase);
+    } catch {
+      setDeleting(false);
+      setError(deleteFailed);
+      return;
+    }
+    // The account is gone; clear the session cookies on this device.
+    await supabase.auth.signOut({ scope: "local" });
+    window.location.assign("/");
+  }
+
+  return (
+    <Page>
+      <Heading>Your account</Heading>
+      <Body color="$textSoft">
+        Deleting your account removes your profile and everything you&apos;ve logged.
+      </Body>
+      <Button label="Delete my account" variant="secondary" onPress={() => setConfirming(true)} />
+      <Button label="Back to home" variant="ghost" onPress={() => router.push("/home")} />
+      {confirming ? (
+        <ConfirmDelete
+          deleting={deleting}
+          error={error}
+          onConfirm={() => void deleteAccount()}
+          onCancel={() => {
+            setConfirming(false);
+            setError(undefined);
+          }}
+        />
+      ) : null}
+    </Page>
+  );
+}
+
+interface ConfirmDeleteProps {
+  deleting: boolean;
+  error?: string;
+  onConfirm: () => void;
+  onCancel: () => void;
+}
+
+function ConfirmDelete({ deleting, error, onConfirm, onCancel }: ConfirmDeleteProps) {
+  const dialog = useRef<HTMLDivElement>(null);
+
+  // Start on the safe choice, so a stray Enter keeps the account.
+  useEffect(() => {
+    dialog.current?.querySelectorAll("button")[1]?.focus();
+  }, []);
+
+  return (
+    <div
+      ref={dialog}
+      role="alertdialog"
+      aria-modal="true"
+      aria-labelledby="delete-title"
+      aria-describedby="delete-body"
+      onKeyDown={(event) => {
+        if (event.key === "Escape" && !deleting) onCancel();
+      }}
+      style={{
+        position: "fixed",
+        inset: 0,
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        padding: 16,
+        backgroundColor: "rgba(0, 0, 0, 0.6)",
+      }}
+    >
+      <YStack
+        width="100%"
+        maxWidth={400}
+        gap={16}
+        padding={24}
+        borderRadius={16}
+        backgroundColor="$surface2"
+      >
+        <Heading id="delete-title" fontSize={22}>
+          Delete your account?
+        </Heading>
+        <Body id="delete-body">
+          This deletes your account and everything in it. You can&apos;t undo this.
+        </Body>
+        {error ? (
+          <Body role="alert" color="$danger">
+            {error}
+          </Body>
+        ) : null}
+        <Button label="Yes, delete my account" loading={deleting} onPress={onConfirm} />
+        <Button
+          label="Keep my account"
+          variant="secondary"
+          disabled={deleting}
+          onPress={onCancel}
+        />
+      </YStack>
+    </div>
+  );
+}
