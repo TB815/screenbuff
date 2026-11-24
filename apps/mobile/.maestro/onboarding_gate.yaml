@@ -1,0 +1,19 @@
+# Someone signed in without a username who closes and reopens the app lands on
+# "Pick your username", never on Home.
+appId: app.screenbuff
+name: onboarding_gate
+---
+- evalScript: ${output.email = 'maestro_' + Date.now() + '@example.test'}
+- runFlow:
+    file: common/sign_in.yaml
+    env:
+      EMAIL: ${output.email}
+# Relaunch without clearing data, so the saved session is read back from secure storage.
+- stopApp
+- launchApp:
+    clearState: false
+- extendedWaitUntil:
+    visible: "Pick your username"
+    timeout: 15000
+- assertNotVisible:
+    text: "Welcome, @.*"

@@ -1,0 +1,17 @@
+# A new person signs up: email, then the code from their inbox, then a username, then Home.
+appId: app.screenbuff
+name: signup
+---
+- evalScript: ${output.id = 'maestro_' + Date.now()}
+- runFlow:
+    file: common/sign_in.yaml
+    env:
+      EMAIL: ${output.id + '@example.test'}
+- tapOn:
+    id: "username"
+- inputText: ${output.id}
+- hideKeyboard
+- tapOn: "Save username"
+- extendedWaitUntil:
+    visible: ${'Welcome, @' + output.id}
+    timeout: 15000

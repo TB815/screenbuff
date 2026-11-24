@@ -1,0 +1,13 @@
+# Shared steps: start fresh and ask for a sign-in code for ${EMAIL}.
+appId: app.screenbuff
+---
+- launchApp:
+    clearState: true
+- tapOn: "Get started"
+- assertVisible: "Sign in or sign up"
+- tapOn:
+    id: "email"
+- inputText: ${EMAIL}
+- hideKeyboard
+- tapOn: "Send me a code"
+- assertVisible: "Check your email"

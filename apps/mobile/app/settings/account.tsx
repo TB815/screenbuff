@@ -1,0 +1,94 @@
+import { deleteMyAccount } from "@screenbuff/db";
+import { Body, Button, Heading } from "@screenbuff/ui";
+import { useRouter } from "expo-router";
+import { useState } from "react";
+import { Modal } from "react-native";
+import { YStack } from "tamagui";
+import { Page } from "../../components/Page";
+import { supabase } from "../../lib/supabase";
+
+const deleteFailed = "We couldn't delete your account just now. Try again in a moment.";
+
+export default function AccountSettings() {
+  const router = useRouter();
+  const [confirming, setConfirming] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [error, setError] = useState<string | undefined>();
+
+  async function deleteAccount() {
+    setDeleting(true);
+    setError(undefined);
+    const client = supabase();
+    try {
+      await deleteMyAccount(client);
+    } catch {
+      setDeleting(false);
+      setError(deleteFailed);
+      return;
+    }
+    // The account is gone; forget the session on this phone. The gate then goes to sign-in.
+    await client.auth.signOut({ scope: "local" });
+  }
+
+  function cancel() {
+    if (deleting) return;
+    setConfirming(false);
+    setError(undefined);
+  }
+
+  return (
+    <Page>
+      <Heading>Your account</Heading>
+      <Body color="$textSoft">
+        Deleting your account removes your profile and everything you&apos;ve logged.
+      </Body>
+      <Button label="Delete my account" variant="secondary" onPress={() => setConfirming(true)} />
+      <Button
+        label="Back to home"
+        variant="ghost"
+        onPress={() => (router.canGoBack() ? router.back() : router.replace("/home"))}
+      />
+      {/* Android's back button closes the question and keeps the account. */}
+      <Modal visible={confirming} transparent animationType="fade" onRequestClose={cancel}>
+        <YStack
+          flex={1}
+          alignItems="center"
+          justifyContent="center"
+          padding={16}
+          backgroundColor="$scrim"
+        >
+          <YStack
+            role="alertdialog"
+            aria-modal
+            aria-label="Delete your account?"
+            width="100%"
+            maxWidth={400}
+            gap={16}
+            padding={24}
+            borderRadius={16}
+            backgroundColor="$surface2"
+          >
+            <Heading fontSize={22}>Delete your account?</Heading>
+            <Body>This deletes your account and everything in it. You can&apos;t undo this.</Body>
+            {error ? (
+              <Body role="alert" color="$danger">
+                {error}
+              </Body>
+            ) : null}
+            <Button
+              label="Yes, delete my account"
+              loading={deleting}
+              onPress={() => void deleteAccount()}
+            />
+            <Button
+              label="Keep my account"
+              variant="secondary"
+              disabled={deleting}
+              onPress={cancel}
+            />
+          </YStack>
+        </YStack>
+      </Modal>
+    </Page>
+  );
+}
