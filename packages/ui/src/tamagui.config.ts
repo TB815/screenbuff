@@ -45,6 +45,33 @@ const tokens = createTokens({
   color: {},
 });
 
+/**
+ * Tamagui's built-in Button and Input skins read "generic" theme names (background, color,
+ * border-color, ...). Our themes use the design system's names, so each generic points at one
+ * of ours (no new colors). Without these Tamagui drops those styles and warns in development.
+ */
+const genericColors = {
+  background: "surface1",
+  "background-hover": "surface2",
+  "background-press": "surface3",
+  color: "text",
+  "border-color": "border",
+  "border-color-hover": "borderStrong",
+  "border-color-press": "borderStrong",
+  "border-color-focus": "accent",
+  "outline-color": "accent",
+  "placeholder-color": "textMuted",
+  "shadow-color": "scrim",
+};
+
+/**
+ * Tamagui's control size ladder (xs to xl) is written in token names ("sm", "base") that our
+ * 4pt scale doesn't have, so every Button warned "references a missing token". Our components
+ * set their own heights, padding and type, so the ladder is empty: the built-in "md" default
+ * then resolves to no extra styles, silently (the same look as before, without the warnings).
+ */
+const sizing = { default: "md", sizes: {} };
+
 /** Tamagui config built from tokens.ts. Dark is the default: apps render <TamaguiProvider defaultTheme="dark">. */
 export const tamaguiConfig = createTamagui({
   tokens,
@@ -62,6 +89,8 @@ export const tamaguiConfig = createTamagui({
     mono: makeFont(fontFamilies.mono, fontWeight.regular, lineHeight.body),
   },
   defaultFont: "ui",
+  variables: genericColors,
+  sizing,
 });
 
 export type AppTamaguiConfig = typeof tamaguiConfig;
