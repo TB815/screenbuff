@@ -3,8 +3,53 @@ import { scrub } from "./scrub";
 export { scrub } from "./scrub";
 export { scrubAnalyticsEvent, scrubBreadcrumb, scrubErrorEvent } from "./error-event";
 
+/**
+ * Every moment Screenbuff counts. docs/analytics/tracking-plan.md explains each one in plain
+ * English and lists its details; change both together. PostHog dashboards use these names.
+ */
 export type AnalyticsEvent =
-  "signed_up" | "signed_in" | "username_claimed" | "signed_out" | "account_deleted";
+  // Accounts (live)
+  | "signed_up"
+  | "signed_in"
+  | "username_claimed"
+  | "signed_out"
+  | "account_deleted"
+  // First-time setup (piece 2)
+  | "favorites_picked"
+  | "services_picked"
+  | "onboarding_completed"
+  // Finding and logging (piece 2)
+  | "title_searched"
+  | "title_viewed"
+  | "title_logged"
+  | "top5_saved"
+  | "review_liked"
+  // Lists and friends (piece 3)
+  | "list_created"
+  | "watchlist_added"
+  | "user_followed"
+  | "comment_posted"
+  // Bringing history over (piece 4)
+  | "import_started"
+  | "import_completed"
+  | "data_exported"
+  // Safety (piece 5)
+  | "content_reported"
+  | "user_blocked"
+  // Recommendations (piece 6)
+  | "recommendation_opened"
+  | "recommendation_dismissed"
+  // Sharing and Wrapped (piece 7)
+  | "share_card_shared"
+  | "wrapped_viewed"
+  // Watching (piece 8)
+  | "streaming_link_opened"
+  | "ticket_link_opened"
+  // Supporters and feature board (piece 9)
+  | "supporter_started"
+  | "supporter_cancelled"
+  | "feature_suggested"
+  | "feature_upvoted";
 
 /** What an app plugs in once its analytics SDK (PostHog) has started. */
 export interface AnalyticsSink {
