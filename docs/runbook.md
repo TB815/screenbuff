@@ -52,3 +52,41 @@ CI ("continuous integration") is a robot that runs every test on each pull reque
 ## Running tests on your own computer
 
 Tests need the local database, which runs inside **Docker Desktop**. Make sure Docker Desktop is open and shows "running" before you (or Claude) run `pnpm db:start` or any test that mentions the database. If tests fail with a "cannot connect to Docker" message, this is almost always the reason.
+
+## Going live checklist
+
+Do these once, before real people sign up. Each one is a setting in a dashboard, not code. Tick them off in order.
+
+### 1. Sign-in emails (Supabase)
+
+Supabase's built-in email is only for testing: it sends only to members of the Supabase project team, and only a few emails per hour. Its standard email templates also contain a link, not the 6-digit code the app asks for. So:
+
+1. Set up custom SMTP with **Resend** (Supabase dashboard → **Authentication** → **Emails** → **SMTP Settings**). Resend gives you the host, port, user and password to paste in.
+2. Open `supabase/templates/sign_in_code.html` in this repository and paste its contents into **both** hosted templates, **"Confirm signup"** and **"Magic Link"**. Set the subject of both to `Your sign-in code`.
+3. Under **Authentication** → **Sign In / Providers** → **Email**: set the OTP (code) length to **6** and the expiry to **600** seconds (10 minutes).
+4. Check the hosted email rate limits (**Authentication** → **Rate Limits**) are high enough for launch day.
+5. Sign up with a real email address on the live site and check the email shows a 6-digit code.
+
+### 2. Website settings (Vercel)
+
+1. Add the environment variables for **Production** and **Preview** using the names in `apps/web/.env.example` (the ones starting `NEXT_PUBLIC_`), not the unprefixed names in the root `.env.example`.
+2. Never add `SUPABASE_SERVICE_ROLE_KEY` to Vercel. The website doesn't need it, and it can read and change everything.
+3. Add `ENABLE_EXPERIMENTAL_COREPACK=1`, so Vercel uses the same pnpm version as this repository.
+4. Turn on "require checks to pass before production" for the `ci` check, so a red build never goes live.
+5. Run `deploy-db` once (GitHub → **Actions** → `deploy-db`) before the first production deploy, so the live database has its tables before the website needs them.
+6. Keep every migration backward-compatible: the old website keeps running for a few minutes while the new database change is applied, and after a rollback it runs against the new database. Add columns and tables first; remove old ones only in a later update. Claude handles this, but say "remember the going-live rule" if in doubt.
+
+### 3. Privacy settings (Sentry and PostHog)
+
+1. **Sentry**, in **both** projects (`screenbuff-web` and `screenbuff-mobile`): **Settings** → **Security & Privacy**: turn on **"Prevent Storing of IP Addresses"** and **server-side data scrubbing** ("Data Scrubber" and "Use Default Scrubbers").
+2. **PostHog**: **Project settings** → turn on **"Discard client IP data"**.
+
+The app already strips personal data before sending; these settings are a second safety net.
+
+### 4. Phone builds (Sentry upload)
+
+`SENTRY_DISABLE_AUTO_UPLOAD` is set in `apps/mobile/eas.json` (every build profile) and in `.github/workflows/mobile-e2e.yml`, because there is no `SENTRY_AUTH_TOKEN` yet. Once that token is added as an EAS environment variable and a GitHub secret, ask Claude to remove both, so phone error reports show readable code.
+
+### 5. Before going public
+
+Both `ci` and `mobile-e2e` must have run green at least once (GitHub → **Actions**). If `mobile-e2e` has never run, open a pull request that touches `apps/mobile` to start it.
