@@ -8,6 +8,8 @@ on:
     workflows: [ci]
     types: [completed]
     branches: [main]
+  # A "Run workflow" button on GitHub (Actions → deploy-db) for retrying; main branch only.
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -20,14 +22,17 @@ concurrency:
 jobs:
   deploy-db:
     name: deploy-db
-    if: ${{ github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' }}
+    if: >-
+      ${{ (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+      || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      # Deploy exactly the commit CI tested. The GitHub token isn't kept on disk afterwards.
+      # Deploy exactly the commit CI tested (or main, for a manual retry). The GitHub token
+      # isn't kept on disk afterwards.
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.workflow_run.head_sha }}
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
           persist-credentials: false
 
       - uses: pnpm/action-setup@v4
@@ -39,17 +44,16 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
-      # The secrets are given only to the two steps that talk to Supabase, not to installs.
-      - name: Link to the production project
-        run: pnpm exec supabase link --project-ref sxgpbmbfyqaerxruxsej
-        env:
-          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
-          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
-
-      # --remote = the linked live project. Without it, the Supabase CLI (v3+) targets a local
-      # database by default and fails with "connection refused" on GitHub's machine.
-      - name: Push new migrations
-        run: pnpm exec supabase db push --remote
+      # GitHub's machines only have IPv4, and Supabase's direct database address is IPv6-only,
+      # so connect through Supabase's session pooler (IPv4) for screenbuff-prod. The address
+      # isn't secret; the password comes from the repo secret and is URL-encoded and masked.
+      # The secrets are given only to this step, not to installs.
+      - name: Push new migrations to screenbuff-prod
+        run: |
+          encoded="$(python3 -c 'import os, urllib.parse; print(urllib.parse.quote(os.environ["SUPABASE_DB_PASSWORD"], safe=""))')"
+          echo "::add-mask::$encoded"
+          db_url="postgresql://postgres.sxgpbmbfyqaerxruxsej:${encoded}@aws-1-us-east-1.pooler.supabase.com:5432/postgres"
+          pnpm exec supabase db push --remote="$db_url" --yes
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
           SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
