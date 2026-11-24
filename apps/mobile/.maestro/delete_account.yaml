@@ -1,0 +1,33 @@
+# Someone deletes their account from Settings: they land back on sign-in, and the same email
+# can sign up again as a brand-new account (so it starts at "Pick your username").
+appId: app.screenbuff
+name: delete_account
+---
+- evalScript: ${output.id = 'maestro_' + Date.now()}
+- evalScript: ${output.email = output.id + '@example.test'}
+- runFlow:
+    file: common/sign_in.yaml
+    env:
+      EMAIL: ${output.email}
+- tapOn:
+    id: "username"
+- inputText: ${output.id}
+- hideKeyboard
+- tapOn: "Save username"
+- extendedWaitUntil:
+    visible: ${'Welcome, @' + output.id}
+    timeout: 15000
+- tapOn: "Account settings"
+- assertVisible: "Your account"
+- tapOn: "Delete my account"
+- assertVisible: "Delete your account?"
+- tapOn: "Yes, delete my account"
+# The session is gone, so the gate sends them from Settings to the sign-in screen.
+- extendedWaitUntil:
+    visible: "Sign in or sign up"
+    timeout: 15000
+# Same email again: a fresh account, so it starts at the username screen.
+- runFlow:
+    file: common/sign_in.yaml
+    env:
+      EMAIL: ${output.email}

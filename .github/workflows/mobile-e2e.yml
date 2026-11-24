@@ -26,6 +26,9 @@ jobs:
     env:
       # 10.0.2.2 is how the Android emulator reaches the computer it runs on.
       EXPO_PUBLIC_SUPABASE_URL: http://10.0.2.2:54321
+      # No SENTRY_AUTH_TOKEN yet, so skip uploading source maps to Sentry (it would fail the
+      # build). Remove once the SENTRY_AUTH_TOKEN secret exists.
+      SENTRY_DISABLE_AUTO_UPLOAD: "true"
     steps:
       - uses: actions/checkout@v4
 
@@ -61,7 +64,12 @@ jobs:
         run: |
           pnpm exec expo prebuild --platform android --no-install
           sed -i 's|^\( *\)// *debuggableVariants = .*|\1debuggableVariants = []|' android/app/build.gradle
-          grep -n "debuggableVariants" android/app/build.gradle || true
+          # Stop here if the edit did not apply (for example the template changed), rather than
+          # building an app that waits for a Metro server that is not there.
+          if ! grep -nE '^ *debuggableVariants = \[\]' android/app/build.gradle; then
+            echo "Could not set debuggableVariants = [] in android/app/build.gradle" >&2
+            exit 1
+          fi
           cd android
           ./gradlew assembleDebug -PreactNativeArchitectures=x86_64 --no-daemon
 
