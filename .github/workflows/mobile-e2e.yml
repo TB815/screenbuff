@@ -1,0 +1,104 @@
+# Runs the Maestro phone-app flows (apps/mobile/.maestro) on an Android emulator against the
+# local Supabase stack. Slow, so it only runs when mobile code or shared packages change.
+name: mobile-e2e
+
+on:
+  pull_request:
+    paths:
+      - "apps/mobile/**"
+      - "packages/**"
+      - "supabase/**"
+      - ".github/workflows/mobile-e2e.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mobile-e2e-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  mobile-e2e:
+    name: mobile-e2e
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      # 10.0.2.2 is how the Android emulator reaches the computer it runs on.
+      EXPO_PUBLIC_SUPABASE_URL: http://10.0.2.2:54321
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Start local Supabase
+        run: pnpm exec supabase start -x studio,imgproxy,edge-runtime,logflare,vector
+
+      - name: Read the local public key
+        run: |
+          anon_key="$(pnpm exec supabase status -o env | grep '^ANON_KEY=' | cut -d= -f2- | tr -d '"')"
+          if [ -z "$anon_key" ]; then echo "No ANON_KEY from supabase status" >&2; exit 1; fi
+          echo "::add-mask::$anon_key"
+          echo "EXPO_PUBLIC_SUPABASE_ANON_KEY=$anon_key" >> "$GITHUB_ENV"
+
+      # A debug build is the only kind that may talk plain http to the local stack. Debug builds
+      # normally fetch their code from a running Metro server, so the sed line makes Gradle bake
+      # the JavaScript into the debug app instead (EXPO_PUBLIC_ values are inlined at that point).
+      - name: Build the Android debug app
+        working-directory: apps/mobile
+        run: |
+          pnpm exec expo prebuild --platform android --no-install
+          sed -i 's|^\( *\)// *debuggableVariants = .*|\1debuggableVariants = []|' android/app/build.gradle
+          grep -n "debuggableVariants" android/app/build.gradle || true
+          cd android
+          ./gradlew assembleDebug -PreactNativeArchitectures=x86_64 --no-daemon
+
+      - name: Install Maestro
+        run: |
+          curl -Ls "https://get.maestro.mobile.dev" | bash
+          echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Run Maestro flows on an emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          profile: pixel_6
+          disable-animations: true
+          script: |
+            adb install -r apps/mobile/android/app/build/outputs/apk/debug/app-debug.apk
+            maestro test --format junit --output maestro-report.xml apps/mobile/.maestro/
+
+      - name: Upload Maestro report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: maestro-report
+          path: |
+            maestro-report.xml
+            ~/.maestro/tests
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Stop local Supabase
+        if: always()
+        run: pnpm exec supabase stop --no-backup
