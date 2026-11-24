@@ -1,17 +1,25 @@
 import { z } from "zod";
 
+// A blank line such as `POSTHOG_KEY=` counts the same as leaving the variable out.
+const blankAsUnset = (value: unknown) => (value === "" ? undefined : value);
+
 // Feature flags are written as the text "true" or "false" in environment files.
-// Anything missing counts as "false".
+// Anything missing or blank counts as "false".
 const flag = z
-  .enum(["true", "false"])
-  .default("false")
+  .preprocess(blankAsUnset, z.enum(["true", "false"]).default("false"))
   .transform((value) => value === "true");
+
+// Optional text settings: blank counts as not set.
+const optionalText = z
+  .string()
+  .transform((value) => (value === "" ? undefined : value))
+  .optional();
 
 const publicSchema = z.object({
   SUPABASE_URL: z.url(),
   SUPABASE_ANON_KEY: z.string().min(1),
-  POSTHOG_KEY: z.string().optional(),
-  SENTRY_DSN: z.string().optional(),
+  POSTHOG_KEY: optionalText,
+  SENTRY_DSN: optionalText,
   AUTH_APPLE_ENABLED: flag,
   AUTH_GOOGLE_ENABLED: flag,
 });

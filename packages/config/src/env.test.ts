@@ -33,10 +33,34 @@ describe("parsePublicEnv", () => {
       /SUPABASE_URL/,
     );
   });
+
+  test('POSTHOG_KEY "" parses to undefined', () => {
+    const env = parsePublicEnv({ ...validSource, POSTHOG_KEY: "" });
+    expect(env.POSTHOG_KEY).toBeUndefined();
+  });
+
+  test('AUTH_APPLE_ENABLED "" parses to false', () => {
+    const env = parsePublicEnv({ ...validSource, AUTH_APPLE_ENABLED: "" });
+    expect(env.AUTH_APPLE_ENABLED).toBe(false);
+  });
+
+  test('AUTH_GOOGLE_ENABLED "yes" throws naming AUTH_GOOGLE_ENABLED', () => {
+    expect(() => parsePublicEnv({ ...validSource, AUTH_GOOGLE_ENABLED: "yes" })).toThrow(
+      /AUTH_GOOGLE_ENABLED/,
+    );
+  });
 });
 
 describe("parseServerEnv", () => {
   test("throws naming SUPABASE_SERVICE_ROLE_KEY when it is missing", () => {
     expect(() => parseServerEnv(validSource)).toThrow(/SUPABASE_SERVICE_ROLE_KEY/);
+  });
+
+  test("succeeds and returns SUPABASE_SERVICE_ROLE_KEY when all required keys are present", () => {
+    const env = parseServerEnv({
+      ...validSource,
+      SUPABASE_SERVICE_ROLE_KEY: "test-service-role-key",
+    });
+    expect(env.SUPABASE_SERVICE_ROLE_KEY).toBe("test-service-role-key");
   });
 });
