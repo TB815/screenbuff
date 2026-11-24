@@ -1,5 +1,5 @@
 export { contrastRatio } from "./contrast";
-export { fontFamilies } from "./fonts";
+export { fontFamilies, nativeFontFaces } from "./fonts";
 export type { FontFamilyKey } from "./fonts";
 export { tamaguiConfig } from "./tamagui.config";
 export type { AppTamaguiConfig } from "./tamagui.config";

@@ -1,16 +1,18 @@
 import { BagelFatOne_400Regular } from "@expo-google-fonts/bagel-fat-one/400Regular";
 import { Figtree_400Regular } from "@expo-google-fonts/figtree/400Regular";
+import { Figtree_500Medium } from "@expo-google-fonts/figtree/500Medium";
+import { Figtree_600SemiBold } from "@expo-google-fonts/figtree/600SemiBold";
 import { Gabarito_700Bold } from "@expo-google-fonts/gabarito/700Bold";
 import { JetBrainsMono_400Regular } from "@expo-google-fonts/jetbrains-mono/400Regular";
 import { Newsreader_400Regular } from "@expo-google-fonts/newsreader/400Regular";
 import { routeFor } from "@screenbuff/db";
-import { Body, Button, fontFamilies, Heading, UIProvider } from "@screenbuff/ui";
+import { Body, Button, fontFamilies, Heading, nativeFontFaces, UIProvider } from "@screenbuff/ui";
 import { themes } from "@screenbuff/ui/tokens";
 import { useFonts } from "expo-font";
 import { Stack, usePathname, useRouter, type Href } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { StyleSheet } from "react-native";
 import { YStack } from "tamagui";
 import { AuthProvider, useAuth } from "../lib/auth";
@@ -19,12 +21,14 @@ import { AuthProvider, useAuth } from "../lib/auth";
 void SplashScreen.preventAutoHideAsync();
 
 export default function RootLayout() {
-  // Registered under the exact names the shared components ask for (fontFamilies).
-  // Headings only use Gabarito in bold, so that is the Gabarito file we load.
+  // Registered under the exact names the shared components ask for: one name per weight
+  // (nativeFontFaces), so each weight uses its real font file.
   const [fontsLoaded, fontError] = useFonts({
     [fontFamilies.fat]: BagelFatOne_400Regular,
-    [fontFamilies.display]: Gabarito_700Bold,
-    [fontFamilies.ui]: Figtree_400Regular,
+    [nativeFontFaces.display[700]]: Gabarito_700Bold,
+    [nativeFontFaces.ui[400]]: Figtree_400Regular,
+    [nativeFontFaces.ui[500]]: Figtree_500Medium,
+    [nativeFontFaces.ui[600]]: Figtree_600SemiBold,
     [fontFamilies.review]: Newsreader_400Regular,
     [fontFamilies.mono]: JetBrainsMono_400Regular,
   });
@@ -43,6 +47,7 @@ export default function RootLayout() {
 /** Sends people to the right screen, by the same rules as the web app (routeFor). */
 function Gate({ fontsReady }: { fontsReady: boolean }) {
   const { state, refreshProfile } = useAuth();
+  const [retrying, setRetrying] = useState(false);
   const pathname = usePathname();
   const router = useRouter();
 
@@ -65,12 +70,21 @@ function Gate({ fontsReady }: { fontsReady: boolean }) {
       <Stack
         screenOptions={{ headerShown: false, contentStyle: { backgroundColor: themes.dark.bg } }}
       />
-      {state.status === "offline" ? <Offline onRetry={() => void refreshProfile()} /> : null}
+      {/* Stays up while "Try again" is loading, so the screen behind doesn't flash. */}
+      {state.status === "offline" || (retrying && state.status === "loading") ? (
+        <Offline
+          retrying={retrying}
+          onRetry={() => {
+            setRetrying(true);
+            void refreshProfile().finally(() => setRetrying(false));
+          }}
+        />
+      ) : null}
     </>
   );
 }
 
-function Offline({ onRetry }: { onRetry: () => void }) {
+function Offline({ retrying, onRetry }: { retrying: boolean; onRetry: () => void }) {
   return (
     <YStack
       role="alert"
@@ -84,7 +98,7 @@ function Offline({ onRetry }: { onRetry: () => void }) {
       <YStack width="100%" maxWidth={400} gap={20}>
         <Heading>We can&apos;t connect right now</Heading>
         <Body color="$textSoft">Check your connection, then try again.</Body>
-        <Button label="Try again" onPress={onRetry} />
+        <Button label="Try again" loading={retrying} onPress={onRetry} />
       </YStack>
     </YStack>
   );

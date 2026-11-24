@@ -1,5 +1,5 @@
 import { createFont, createTamagui, createTokens } from "tamagui";
-import { fontFamilies } from "./fonts";
+import { fontFamilies, nativeFontFaces } from "./fonts";
 import { fontSize, fontWeight, lineHeight, radius, space, themes } from "./tokens";
 
 /** Size scale shared by space and size tokens (4pt grid). */
@@ -20,9 +20,20 @@ const scale = {
   12: fontSize.fatXl,
 } as const;
 
-const makeFont = (family: string, weight: string, lh: number, letterSpacing = 0) =>
+/** Tamagui's face map: weight -> the font name registered for that weight on phones. */
+const faces = (byWeight: Record<number, string>) =>
+  Object.fromEntries(Object.entries(byWeight).map(([w, name]) => [w, { normal: name }]));
+
+const makeFont = (
+  family: string,
+  weight: string,
+  lh: number,
+  letterSpacing = 0,
+  face?: Record<number, string>,
+) =>
   createFont({
     family,
+    ...(face ? { face: faces(face) } : {}),
     size: scale,
     lineHeight: Object.fromEntries(Object.entries(scale).map(([k, v]) => [k, Math.round(v * lh)])),
     weight: { 4: weight },
@@ -83,8 +94,9 @@ export const tamaguiConfig = createTamagui({
       fontWeight.bold,
       lineHeight.snug,
       -0.02 * fontSize.title,
+      nativeFontFaces.display,
     ),
-    ui: makeFont(fontFamilies.ui, fontWeight.regular, lineHeight.body),
+    ui: makeFont(fontFamilies.ui, fontWeight.regular, lineHeight.body, 0, nativeFontFaces.ui),
     review: makeFont(fontFamilies.review, fontWeight.regular, lineHeight.review),
     mono: makeFont(fontFamilies.mono, fontWeight.regular, lineHeight.body),
   },

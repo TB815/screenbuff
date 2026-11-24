@@ -1,0 +1,39 @@
+import { AuthRetryableFetchError, AuthSessionMissingError } from "@supabase/supabase-js";
+import { describe, expect, it } from "vitest";
+import type { ScreenbuffClient } from "./client";
+import { getMyProfile } from "./profile";
+
+const user = { id: "00000000-0000-0000-0000-000000000001" };
+
+/** Just enough of a Supabase client for getMyProfile. */
+function stubClient(
+  auth: { user: typeof user | null; error: Error | null },
+  row: { username: string | null } | null = null,
+): ScreenbuffClient {
+  const query = {
+    select: () => query,
+    eq: () => query,
+    maybeSingle: async () => ({ data: row && { id: user.id, ...row }, error: null }),
+  };
+  return {
+    auth: { getUser: async () => ({ data: { user: auth.user }, error: auth.error }) },
+    from: () => query,
+  } as unknown as ScreenbuffClient;
+}
+
+describe("getMyProfile", () => {
+  it("throws when the check fails (no connection), instead of saying nobody is signed in", async () => {
+    const offline = new AuthRetryableFetchError("Failed to fetch", 0);
+    await expect(getMyProfile(stubClient({ user: null, error: offline }))).rejects.toBe(offline);
+  });
+
+  it("returns null when nobody is signed in", async () => {
+    const missing = new AuthSessionMissingError();
+    expect(await getMyProfile(stubClient({ user: null, error: missing }))).toBeNull();
+  });
+
+  it("returns the profile, with a null username before onboarding", async () => {
+    const profile = await getMyProfile(stubClient({ user, error: null }, { username: null }));
+    expect(profile).toMatchObject({ id: user.id, username: null });
+  });
+});

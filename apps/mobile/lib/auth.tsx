@@ -10,33 +10,26 @@ import {
   type ReactNode,
 } from "react";
 import { AppState } from "react-native";
+import { authStateFrom, type AuthState, type LoadedProfile } from "./auth-state";
 import { supabase } from "./supabase";
 
-export type AuthState =
-  | { status: "loading" }
-  // Signed in, but we couldn't load the profile (usually no connection).
-  | { status: "offline" }
-  | { status: "ready"; signedIn: boolean; username: string | null };
+export type { AuthState } from "./auth-state";
 
 interface AuthContextValue {
   state: AuthState;
-  /** Loads the profile again, for example right after choosing a username. */
+  /** Loads the profile again: after choosing a username, or "Try again" when offline. */
   refreshProfile: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
-
-interface LoadedProfile {
-  userId: string;
-  username: string | null;
-}
 
 /** Keeps track of who is signed in and whether they have a username yet. */
 export function AuthProvider({ children }: { children: ReactNode }) {
   // undefined until Supabase has read the saved session from secure storage.
   const [session, setSession] = useState<Session | null | undefined>(undefined);
   const [profile, setProfile] = useState<LoadedProfile | undefined>();
-  const [offline, setOffline] = useState(false);
+  // Tied to a user, so a failure for one person never shows for the next.
+  const [failedUserId, setFailedUserId] = useState<string | undefined>();
 
   useEffect(() => {
     const auth = supabase().auth;
@@ -59,16 +52,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const loadProfile = useCallback(async (userId: string) => {
+    // Clearing the failure first shows "loading" again while we retry.
+    setFailedUserId(undefined);
     try {
+      // Throws when it can't check (no connection): that becomes "offline", not "no username".
       const loaded = await getMyProfile(supabase());
       setProfile({ userId, username: loaded?.username ?? null });
-      setOffline(false);
     } catch {
-      setOffline(true);
+      setFailedUserId(userId);
     }
   }, []);
 
-  const userId = session?.user.id;
+  const userId = session === undefined ? undefined : (session?.user.id ?? null);
   useEffect(() => {
     if (userId) void loadProfile(userId);
   }, [userId, loadProfile]);
@@ -77,15 +72,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (userId) await loadProfile(userId);
   }, [userId, loadProfile]);
 
-  const state = useMemo<AuthState>(() => {
-    if (session === undefined) return { status: "loading" };
-    if (session === null) return { status: "ready", signedIn: false, username: null };
-    // Only trust a profile loaded for this same person.
-    if (profile?.userId === session.user.id) {
-      return { status: "ready", signedIn: true, username: profile.username };
-    }
-    return offline ? { status: "offline" } : { status: "loading" };
-  }, [session, profile, offline]);
+  const state = useMemo(
+    () => authStateFrom({ userId, profile, failedUserId }),
+    [userId, profile, failedUserId],
+  );
 
   const value = useMemo(() => ({ state, refreshProfile }), [state, refreshProfile]);
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

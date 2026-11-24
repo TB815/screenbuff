@@ -1,11 +1,18 @@
+import { isAuthSessionMissingError } from "@supabase/supabase-js";
 import type { ScreenbuffClient } from "./client";
 import type { Database } from "./database.types";
 import { UsernameError, type UsernameReason } from "./username";
 
 export type Profile = Database["public"]["Tables"]["profiles"]["Row"];
 
+/**
+ * The signed-in person's profile, or null when nobody is signed in.
+ * Throws when we can't tell (no connection, server error), so callers never mistake
+ * "couldn't check" for "signed out" or "has no username yet".
+ */
 export async function getMyProfile(client: ScreenbuffClient): Promise<Profile | null> {
-  const { data: auth } = await client.auth.getUser();
+  const { data: auth, error: authError } = await client.auth.getUser();
+  if (authError && !isAuthSessionMissingError(authError)) throw authError;
   if (!auth.user) return null;
   const { data, error } = await client
     .from("profiles")
