@@ -1,5 +1,5 @@
 begin;
-select plan(13);
+select plan(19);
 
 -- Two fixed test users (inserted as the postgres superuser; the trigger creates profiles)
 insert into auth.users (id, instance_id, aud, role, email, raw_app_meta_data, raw_user_meta_data, created_at, updated_at)
@@ -11,6 +11,16 @@ select ok(
   exists (select 1 from public.profiles where id = 'aaaaaaaa-0000-0000-0000-00000000000a' and username is null),
   'profile_created_on_signup'
 );
+
+-- Constraint rejects mixed case even when claim_username is bypassed (postgres role)
+select throws_ok(
+  $$update public.profiles set username = 'MixedCase' where id = 'bbbbbbbb-0000-0000-0000-00000000000b'$$,
+  '23514', null,
+  'profiles_username_check_rejects_mixed_case'
+);
+
+-- A mixed-case reserved row must still block its lowercase form
+insert into public.reserved_usernames (name) values ('Staff2');
 
 -- Act as user A
 set local role authenticated;
@@ -29,6 +39,18 @@ select throws_ok(
   $$select public.claim_username('TYLERB')$$,
   'P0001', 'username_taken',
   'profiles_username_case_insensitive'
+);
+
+select throws_ok(
+  $$select public.claim_username('staff2')$$,
+  'P0001', 'username_reserved',
+  'claim_username_reserved_check_case_insensitive'
+);
+
+select throws_ok(
+  $$update public.profiles set is_founding_member = true where id = 'bbbbbbbb-0000-0000-0000-00000000000b'$$,
+  '42501', null,
+  'profiles_founding_member_update_denied'
 );
 
 select throws_ok(
@@ -63,6 +85,12 @@ select is((select count(*) from upd), 0::bigint, 'profiles_rls_update_others_den
 reset role;
 update public.profiles set is_private = true where id = 'aaaaaaaa-0000-0000-0000-00000000000a';
 set local role anon;
+select throws_ok($$select public.claim_username('anonuser')$$, '42501', null,
+  'anon_cannot_execute_claim_username');
+select throws_ok($$select public.delete_my_account()$$, '42501', null,
+  'anon_cannot_execute_delete_my_account');
+select throws_ok($$update public.profiles set bio = 'x'$$, '42501', null,
+  'anon_cannot_update_profiles');
 select is(
   (select count(*) from public.profiles where id = 'aaaaaaaa-0000-0000-0000-00000000000a' and is_private = true),
   1::bigint,

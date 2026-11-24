@@ -7,7 +7,7 @@ create extension if not exists citext with schema extensions;
 create table public.profiles (
   id uuid primary key references auth.users (id) on delete cascade,
   username extensions.citext unique null
-    constraint profiles_username_format check (username ~ '^[a-z0-9_]{3,20}$'),
+    constraint profiles_username_format check (username::text ~ '^[a-z0-9_]{3,20}$'),
   display_name text null constraint profiles_display_name_length check (char_length(display_name) <= 50),
   bio text null constraint profiles_bio_length check (char_length(bio) <= 300),
   avatar_url text null,
@@ -100,7 +100,7 @@ begin
   if clean is null or clean !~ '^[a-z0-9_]{3,20}$' then
     raise exception 'username_invalid';
   end if;
-  if exists (select 1 from public.reserved_usernames r where r.name = clean::extensions.citext) then
+  if exists (select 1 from public.reserved_usernames r where lower(r.name::text) = clean) then
     raise exception 'username_reserved';
   end if;
 
@@ -146,7 +146,7 @@ begin
     select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where n.nspname = 'public' and p.proname = 'rls_auto_enable'
   ) then
-    execute 'revoke execute on function public.rls_auto_enable() from anon, authenticated';
+    execute 'revoke execute on function public.rls_auto_enable() from public, anon, authenticated';
   end if;
 end;
 $$;
