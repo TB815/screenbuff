@@ -1,9 +1,20 @@
 # Runs the Maestro phone-app flows (apps/mobile/.maestro) on an Android emulator against the
 # local Supabase stack. Slow, so it only runs when mobile code or shared packages change.
+#
+# This check is informational on pull requests: only `ci` is required to merge (see
+# docs/runbook.md). It must be green before any App Store / Play Store release.
 name: mobile-e2e
 
 on:
   pull_request:
+    paths:
+      - "apps/mobile/**"
+      - "packages/**"
+      - "supabase/**"
+      - ".github/workflows/mobile-e2e.yml"
+  # Running on main after a merge keeps the shared caches warm for the next pull request.
+  push:
+    branches: [main]
     paths:
       - "apps/mobile/**"
       - "packages/**"
@@ -14,9 +25,11 @@ on:
 permissions:
   contents: read
 
+# A new push waits for the running test to finish instead of throwing away a half-done
+# 20-minute run. If several pushes pile up, only the newest one waits.
 concurrency:
   group: mobile-e2e-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   mobile-e2e:
@@ -74,6 +87,13 @@ jobs:
       # (EXPO_PUBLIC_ values are inlined then) and are signed with the debug key by default.
       # The local stack is plain http, so allow cleartext traffic in THIS test build only by
       # editing the generated manifest; the real app config is untouched.
+      # Saves Gradle's downloads and already-compiled pieces between runs, so later builds only
+      # redo what changed. Pull requests save their own copy; runs on main save the shared one
+      # that new pull requests start from.
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: false
+
       - name: Build the Android test app
         working-directory: apps/mobile
         run: |
@@ -87,7 +107,7 @@ jobs:
             exit 1
           fi
           cd android
-          ./gradlew assembleRelease -PreactNativeArchitectures=x86_64 --no-daemon
+          ./gradlew assembleRelease -PreactNativeArchitectures=x86_64 --build-cache --parallel
 
       - name: Install Maestro
         run: |
@@ -99,6 +119,33 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
+
+      # Keep a booted test phone between runs: the first run boots it and saves a snapshot,
+      # later runs resume from the snapshot in seconds instead of a cold boot.
+      - name: Reuse the saved test phone
+        uses: actions/cache@v4
+        id: avd-cache
+        with:
+          path: |
+            ~/.android/avd/*
+            ~/.android/adb*
+          key: avd-34-aosp_atd-pixel_6-v1
+
+      - name: Create and save the test phone (first run only)
+        if: steps.avd-cache.outputs.cache-hit != 'true'
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: aosp_atd
+          channel: canary
+          profile: pixel_6
+          cores: 4
+          ram-size: 4096M
+          force-avd-creation: false
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          disable-animations: false
+          script: echo "Saved the test phone for next time."
 
       - name: Run Maestro flows on an emulator
         uses: reactivecircus/android-emulator-runner@v2
@@ -112,6 +159,8 @@ jobs:
           profile: pixel_6
           cores: 4
           ram-size: 4096M
+          force-avd-creation: false
+          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           disable-animations: true
           script: |
             adb install -r apps/mobile/android/app/build/outputs/apk/release/app-release.apk

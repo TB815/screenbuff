@@ -87,6 +87,10 @@ The app already strips personal data before sending; these settings are a second
 
 `SENTRY_DISABLE_AUTO_UPLOAD` is set in `apps/mobile/eas.json` (every build profile) and in `.github/workflows/mobile-e2e.yml`, because there is no `SENTRY_AUTH_TOKEN` yet. Once that token is added as an EAS environment variable and a GitHub secret, ask Claude to remove both, so phone error reports show readable code.
 
+### Which checks you have to wait for
+
+Only **`ci`** (about 4 minutes) has to be green before you approve a change. **`mobile-e2e`**, the phone-app test, is slow (10–30 minutes), so it runs alongside but doesn't hold up approvals. If it's red, Claude fixes it separately. When you turn on GitHub's branch protection, require only `ci`.
+
 ### 5. Before going public
 
 Both `ci` and `mobile-e2e` must have run green at least once (GitHub → **Actions**). If `mobile-e2e` has never run, open a pull request that touches `apps/mobile` to start it.
