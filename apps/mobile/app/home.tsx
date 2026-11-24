@@ -1,4 +1,5 @@
 import { resetAnalytics, track } from "@screenbuff/analytics";
+import { signOut } from "@screenbuff/db";
 import { Body, Button, Heading } from "@screenbuff/ui";
 import { useRouter } from "expo-router";
 import { useState } from "react";
@@ -15,12 +16,17 @@ export default function Home() {
   // never shows without one, even for a moment.
   if (state.status !== "ready" || !state.username) return null;
 
-  async function signOut() {
+  async function handleSignOut() {
     setSigningOut(true);
     track("signed_out");
     resetAnalytics();
-    // The gate sees the session end and goes to the sign-in screen.
-    await supabase().auth.signOut();
+    try {
+      // Falls back to this phone only when the server can't be reached, so the saved
+      // session is always cleared. The gate sees it end and goes to the sign-in screen.
+      await signOut(supabase());
+    } finally {
+      setSigningOut(false);
+    }
   }
 
   return (
@@ -36,7 +42,7 @@ export default function Home() {
         label="Sign out"
         variant="ghost"
         loading={signingOut}
-        onPress={() => void signOut()}
+        onPress={() => void handleSignOut()}
       />
     </Page>
   );

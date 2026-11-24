@@ -1,7 +1,8 @@
-import { routeFor, type Database } from "@screenbuff/db";
+import type { Database } from "@screenbuff/db";
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { publicEnv } from "../env";
+import { proxyDestination } from "./proxy-destination";
 
 /**
  * Runs before every page: refreshes the sign-in session cookies, then applies the
@@ -32,17 +33,11 @@ export async function updateSession(request: NextRequest): Promise<NextResponse>
     data: { user },
   } = await supabase.auth.getUser();
 
-  let hasUsername = false;
-  if (user) {
-    const { data } = await supabase
-      .from("profiles")
-      .select("username")
-      .eq("id", user.id)
-      .maybeSingle();
-    hasUsername = !!data?.username;
-  }
+  const profile = user
+    ? await supabase.from("profiles").select("username").eq("id", user.id).maybeSingle()
+    : undefined;
 
-  const destination = routeFor({ signedIn: !!user, hasUsername }, request.nextUrl.pathname);
+  const destination = proxyDestination({ user, profile }, request.nextUrl.pathname);
   if (!destination) return response;
 
   const url = request.nextUrl.clone();

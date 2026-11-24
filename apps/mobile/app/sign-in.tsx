@@ -128,10 +128,17 @@ export default function SignIn() {
             </Body>
           ) : null}
           <Button label="Sign in" loading={busy} onPress={() => void verifyCode()} />
-          <Button label="Send a new code" variant="ghost" onPress={() => void sendCode(true)} />
+          {/* Both wait while a code is being sent or checked, so a tap can't race it. */}
+          <Button
+            label="Send a new code"
+            variant="ghost"
+            disabled={busy}
+            onPress={() => void sendCode(true)}
+          />
           <Button
             label="Use a different email"
             variant="ghost"
+            disabled={busy}
             onPress={() => {
               setStep("email");
               setError(undefined);

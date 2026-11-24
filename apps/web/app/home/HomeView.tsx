@@ -1,6 +1,7 @@
 "use client";
 
 import { resetAnalytics, track } from "@screenbuff/analytics";
+import { signOut } from "@screenbuff/db";
 import { Body, Button, Heading } from "@screenbuff/ui";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -11,11 +12,13 @@ export function HomeView({ username }: { username: string }) {
   const router = useRouter();
   const [signingOut, setSigningOut] = useState(false);
 
-  async function signOut() {
+  async function handleSignOut() {
     setSigningOut(true);
     track("signed_out");
     resetAnalytics();
-    await createClient().auth.signOut();
+    // Falls back to this browser only when the server can't be reached, so the session
+    // cookie is always gone and "/" doesn't bounce back to Home.
+    await signOut(createClient());
     window.location.assign("/");
   }
 
@@ -32,7 +35,7 @@ export function HomeView({ username }: { username: string }) {
         label="Sign out"
         variant="ghost"
         loading={signingOut}
-        onPress={() => void signOut()}
+        onPress={() => void handleSignOut()}
       />
     </Page>
   );

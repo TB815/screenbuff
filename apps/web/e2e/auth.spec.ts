@@ -58,6 +58,27 @@ test("wrong-code", async ({ page }) => {
   await expect(codeField).toHaveValue("123456");
 });
 
+test("code-step-buttons-wait-for-sign-in", async ({ page }) => {
+  await requestCode(page, newEmail());
+  // Hold the code check until we've looked at the buttons.
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route("**/auth/v1/verify*", async (route) => {
+    await held;
+    await route.continue();
+  });
+  await page.getByRole("textbox", { name: "6-digit code" }).fill("000000");
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Send a new code" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Use a different email" })).toBeDisabled();
+  release();
+  await expect(
+    page.getByText("That code didn't work. Check your email or send a new one."),
+  ).toBeVisible();
+  await expect(page.getByRole("button", { name: "Send a new code" })).toBeEnabled();
+  await expect(page.getByRole("button", { name: "Use a different email" })).toBeEnabled();
+});
+
 test("username-taken", async ({ page }) => {
   await signInWithCode(page, newEmail());
   await claim(page, "alice");

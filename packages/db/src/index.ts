@@ -4,6 +4,7 @@ export type { Database } from "./database.types";
 export { routeFor } from "./gate";
 export type { GateState } from "./gate";
 export { claimUsername, deleteMyAccount, getMyProfile } from "./profile";
+export { signOut } from "./session";
 export type { Profile } from "./profile";
 export { RESERVED_USERNAMES, UsernameError, usernameErrorCopy, validateUsername } from "./username";
 export type { UsernameCheck, UsernameReason } from "./username";

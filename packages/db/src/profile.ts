@@ -1,4 +1,4 @@
-import { isAuthSessionMissingError } from "@supabase/supabase-js";
+import { isAuthApiError, isAuthSessionMissingError } from "@supabase/supabase-js";
 import type { ScreenbuffClient } from "./client";
 import type { Database } from "./database.types";
 import { UsernameError, type UsernameReason } from "./username";
@@ -12,6 +12,13 @@ export type Profile = Database["public"]["Tables"]["profiles"]["Row"];
  */
 export async function getMyProfile(client: ScreenbuffClient): Promise<Profile | null> {
   const { data: auth, error: authError } = await client.auth.getUser();
+  if (authError && isGoneError(authError)) {
+    // The account (or this sign-in) no longer exists, e.g. it was deleted on another
+    // device. That's "signed out", not "can't connect". Clear the saved session too, so
+    // the app's gate sees it end and goes to sign-in.
+    await client.auth.signOut({ scope: "local" }).catch(() => undefined);
+    return null;
+  }
   if (authError && !isAuthSessionMissingError(authError)) throw authError;
   if (!auth.user) return null;
   const { data, error } = await client
@@ -36,6 +43,13 @@ export async function claimUsername(client: ScreenbuffClient, desired: string): 
 export async function deleteMyAccount(client: ScreenbuffClient): Promise<void> {
   const { error } = await client.rpc("delete_my_account");
   if (error) throw error;
+}
+
+// Supabase answers these when the user or session behind the sign-in has been removed.
+function isGoneError(error: unknown): boolean {
+  return (
+    isAuthApiError(error) && (error.code === "user_not_found" || error.code === "session_not_found")
+  );
 }
 
 function reasonFromMessage(message: string): UsernameReason | null {
