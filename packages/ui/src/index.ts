@@ -25,3 +25,5 @@ export { Screen } from "./components/Screen";
 export { TextField } from "./components/TextField";
 export type { TextFieldProps } from "./components/TextField";
 export { Wordmark } from "./components/Wordmark";
+export { UIProvider } from "./UIProvider";
+export type { UIProviderProps } from "./UIProvider";

@@ -31,8 +31,9 @@ export function TextField({
         {label}
       </Text>
       <Input
-        accessibilityRole="text"
-        accessibilityLabel={label}
+        role="textbox"
+        aria-label={label}
+        aria-invalid={error ? true : undefined}
         value={value}
         onChangeText={onChangeText}
         keyboardType={keyboardType}
@@ -49,12 +50,7 @@ export function TextField({
         fontSize={fontSize.body}
       />
       {error ? (
-        <Text
-          accessibilityRole="alert"
-          color="$danger"
-          fontFamily={fontFamilies.ui}
-          fontSize={fontSize.bodySm}
-        >
+        <Text role="alert" color="$danger" fontFamily={fontFamilies.ui} fontSize={fontSize.bodySm}>
           {error}
         </Text>
       ) : null}

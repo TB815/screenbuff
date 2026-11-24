@@ -12,8 +12,8 @@ export function Wordmark({ size = fontSize.fatMd }: WordmarkProps) {
   const name = APP_NAME.toLowerCase();
   return (
     <Text
-      accessibilityRole="header"
-      accessibilityLabel={name}
+      role="heading"
+      aria-label={name}
       color="$accent"
       fontFamily={fontFamilies.fat}
       fontSize={size}

@@ -9,7 +9,7 @@ export type HeadingProps = ComponentProps<typeof Text>;
 export function Heading(props: HeadingProps) {
   return (
     <Text
-      accessibilityRole="header"
+      role="heading"
       color="$text"
       fontFamily={fontFamilies.display}
       fontSize={fontSize.title}
