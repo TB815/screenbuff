@@ -1,5 +1,5 @@
 begin;
-select plan(19);
+select plan(21);
 
 -- Two fixed test users (inserted as the postgres superuser; the trigger creates profiles)
 insert into auth.users (id, instance_id, aud, role, email, raw_app_meta_data, raw_user_meta_data, created_at, updated_at)
@@ -51,6 +51,17 @@ select throws_ok(
   $$update public.profiles set is_founding_member = true where id = 'bbbbbbbb-0000-0000-0000-00000000000b'$$,
   '42501', null,
   'profiles_founding_member_update_denied'
+);
+
+-- avatar_url is capped at 2048 characters
+select throws_ok(
+  $$update public.profiles set avatar_url = 'https://x.example/' || repeat('a', 2049 - 18) where id = 'bbbbbbbb-0000-0000-0000-00000000000b'$$,
+  '23514', null,
+  'profiles_avatar_url_rejects_2049_chars'
+);
+select lives_ok(
+  $$update public.profiles set avatar_url = 'https://x.example/' || repeat('a', 2048 - 18) where id = 'bbbbbbbb-0000-0000-0000-00000000000b'$$,
+  'profiles_avatar_url_accepts_2048_chars'
 );
 
 select throws_ok(
