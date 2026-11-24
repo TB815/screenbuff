@@ -1,5 +1,6 @@
 "use client";
 
+import { resetAnalytics, track } from "@screenbuff/analytics";
 import { deleteMyAccount } from "@screenbuff/db";
 import { Body, Button, Heading } from "@screenbuff/ui";
 import { useRouter } from "next/navigation";
@@ -27,6 +28,8 @@ export function AccountSettings() {
       setError(deleteFailed);
       return;
     }
+    track("account_deleted");
+    resetAnalytics();
     // The account is gone; clear the session cookies on this device.
     await supabase.auth.signOut({ scope: "local" });
     window.location.assign("/");

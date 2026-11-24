@@ -1,3 +1,4 @@
+import { resetAnalytics, track } from "@screenbuff/analytics";
 import { deleteMyAccount } from "@screenbuff/db";
 import { Body, Button, Heading } from "@screenbuff/ui";
 import { useRouter } from "expo-router";
@@ -26,6 +27,8 @@ export default function AccountSettings() {
       setError(deleteFailed);
       return;
     }
+    track("account_deleted");
+    resetAnalytics();
     // The account is gone; forget the session on this phone. The gate then goes to sign-in.
     await client.auth.signOut({ scope: "local" });
   }

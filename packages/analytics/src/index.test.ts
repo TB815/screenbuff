@@ -30,14 +30,14 @@ describe("scrubErrorEvent", () => {
     const event = scrubErrorEvent({
       extra: { email: "a@b.com", ok: 1 },
       contexts: { form: { token: "t", field: "name" } },
-      breadcrumbs: [{ message: "m", data: { code: "123456", url: "/x" } }],
+      breadcrumbs: [{ data: { code: "123456", url: "/x" } }],
       user: { id: "u1", email: "a@b.com", ip_address: "1.2.3.4" },
       request: { url: "/x", cookies: { a: "b" }, headers: { cookie: "a=b" } },
     });
     expect(event).toEqual({
       extra: { ok: 1 },
       contexts: { form: { field: "name" } },
-      breadcrumbs: [{ message: "m", data: { url: "/x" } }],
+      breadcrumbs: [{ data: { url: "/x" } }],
       user: { id: "u1" },
       request: { url: "/x" },
     });
@@ -45,6 +45,6 @@ describe("scrubErrorEvent", () => {
 
   it("leaves a bare event alone", () => {
     expect(scrubErrorEvent({})).toEqual({});
-    expect(scrubBreadcrumb({ message: "m" })).toEqual({ message: "m" });
+    expect(scrubBreadcrumb({})).toEqual({});
   });
 });

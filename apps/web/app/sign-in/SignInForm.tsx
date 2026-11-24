@@ -1,5 +1,6 @@
 "use client";
 
+import { identify, track } from "@screenbuff/analytics";
 import { Body, Button, Heading, TextField, Wordmark } from "@screenbuff/ui";
 import { useState, type KeyboardEvent } from "react";
 import { createClient } from "../../lib/supabase/browser";
@@ -71,7 +72,7 @@ export function SignInForm({ googleEnabled, appleEnabled, oauthFailed }: Props) 
     setBusy(true);
     setError(undefined);
     setNotice(undefined);
-    const { error: verifyError } = await createClient().auth.verifyOtp({
+    const { data, error: verifyError } = await createClient().auth.verifyOtp({
       email: email.trim(),
       token,
       type: "email",
@@ -81,6 +82,8 @@ export function SignInForm({ googleEnabled, appleEnabled, oauthFailed }: Props) 
       setError(copy.wrongCode);
       return;
     }
+    if (data.user) identify(data.user.id);
+    track("signed_in", { method: "email_code" });
     // A full page load, so the server sees the new session. The gate in proxy.ts
     // sends people without a username to onboarding first.
     window.location.assign("/home");

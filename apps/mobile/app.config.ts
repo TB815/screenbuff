@@ -29,6 +29,12 @@ const config: ExpoConfig = {
     "expo-secure-store",
     "expo-font",
     ["expo-splash-screen", { backgroundColor: themes.dark.bg }],
+    // Uploads source maps when the app is built, if SENTRY_AUTH_TOKEN is set in the build
+    // environment (never committed); without it the upload is skipped.
+    [
+      "@sentry/react-native/expo",
+      { url: "https://sentry.io/", organization: "screenbuff", project: "screenbuff-mobile" },
+    ],
   ],
   extra: {
     eas: { projectId: "567c899e-0079-4759-b2fc-aac36b2617fe" },

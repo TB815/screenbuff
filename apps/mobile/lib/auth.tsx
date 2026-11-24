@@ -1,3 +1,4 @@
+import { identify } from "@screenbuff/analytics";
 import { getMyProfile } from "@screenbuff/db";
 import type { Session } from "@supabase/supabase-js";
 import {
@@ -65,7 +66,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const userId = session === undefined ? undefined : (session?.user.id ?? null);
   useEffect(() => {
-    if (userId) void loadProfile(userId);
+    if (userId) {
+      // The id only, never the email.
+      identify(userId);
+      void loadProfile(userId);
+    }
   }, [userId, loadProfile]);
 
   const refreshProfile = useCallback(async () => {

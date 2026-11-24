@@ -8,6 +8,7 @@ import { Newsreader_400Regular } from "@expo-google-fonts/newsreader/400Regular"
 import { routeFor } from "@screenbuff/db";
 import { Body, Button, fontFamilies, Heading, nativeFontFaces, UIProvider } from "@screenbuff/ui";
 import { themes } from "@screenbuff/ui/tokens";
+import * as Sentry from "@sentry/react-native";
 import { useFonts } from "expo-font";
 import { Stack, usePathname, useRouter, type Href } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
@@ -16,11 +17,15 @@ import { useEffect, useState } from "react";
 import { StyleSheet } from "react-native";
 import { YStack } from "tamagui";
 import { AuthProvider, useAuth } from "../lib/auth";
+import { startTelemetry } from "../lib/telemetry";
+
+// Before anything else runs, so early errors are caught. Does nothing without keys.
+startTelemetry();
 
 // Keep the splash screen up until the fonts are in and we know which screen to show.
 void SplashScreen.preventAutoHideAsync();
 
-export default function RootLayout() {
+function RootLayout() {
   // Registered under the exact names the shared components ask for: one name per weight
   // (nativeFontFaces), so each weight uses its real font file.
   const [fontsLoaded, fontError] = useFonts({
@@ -103,3 +108,6 @@ function Offline({ retrying, onRetry }: { retrying: boolean; onRetry: () => void
     </YStack>
   );
 }
+
+// Reports crashes in the app's screens to Sentry.
+export default Sentry.wrap(RootLayout);

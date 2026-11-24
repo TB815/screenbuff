@@ -4,11 +4,7 @@ export { scrub } from "./scrub";
 export { scrubBreadcrumb, scrubErrorEvent } from "./error-event";
 
 export type AnalyticsEvent =
-  | "signed_up"
-  | "signed_in"
-  | "username_claimed"
-  | "signed_out"
-  | "account_deleted";
+  "signed_up" | "signed_in" | "username_claimed" | "signed_out" | "account_deleted";
 
 /** What an app plugs in once its analytics SDK (PostHog) has started. */
 export interface AnalyticsSink {

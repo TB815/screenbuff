@@ -1,8 +1,14 @@
+import { withSentryConfig } from "@sentry/nextjs/config";
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   // The shared packages ship TypeScript source, so Next.js compiles them too.
-  transpilePackages: ["@screenbuff/config", "@screenbuff/db", "@screenbuff/ui"],
+  transpilePackages: [
+    "@screenbuff/analytics",
+    "@screenbuff/config",
+    "@screenbuff/db",
+    "@screenbuff/ui",
+  ],
   // The shared UI is written for React Native; on the web, react-native-web stands in for it.
   turbopack: {
     resolveAlias: { "react-native": "react-native-web" },
@@ -12,4 +18,15 @@ const nextConfig: NextConfig = {
   allowedDevOrigins: ["127.0.0.1"],
 };
 
-export default nextConfig;
+export default withSentryConfig(nextConfig, {
+  org: "screenbuff",
+  project: "screenbuff-web",
+  // Lets the build upload source maps so error reports show readable code. It is a secret set
+  // in the build environment (never committed); without it the upload is simply skipped.
+  authToken: process.env.SENTRY_AUTH_TOKEN,
+  widenClientFileUpload: true,
+  // Quiet build output, except in CI.
+  silent: !process.env.CI,
+  // Don't send Sentry usage statistics from the build.
+  telemetry: false,
+});

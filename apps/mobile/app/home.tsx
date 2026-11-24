@@ -1,3 +1,4 @@
+import { resetAnalytics, track } from "@screenbuff/analytics";
 import { Body, Button, Heading } from "@screenbuff/ui";
 import { useRouter } from "expo-router";
 import { useState } from "react";
@@ -16,6 +17,8 @@ export default function Home() {
 
   async function signOut() {
     setSigningOut(true);
+    track("signed_out");
+    resetAnalytics();
     // The gate sees the session end and goes to the sign-in screen.
     await supabase().auth.signOut();
   }

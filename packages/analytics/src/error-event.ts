@@ -5,13 +5,12 @@ interface ErrorEventLike {
   extra?: Record<string, unknown>;
   contexts?: Record<string, unknown>;
   breadcrumbs?: BreadcrumbLike[];
-  user?: Record<string, unknown>;
-  request?: { cookies?: unknown; headers?: unknown; [key: string]: unknown };
+  user?: { email?: unknown; ip_address?: unknown };
+  request?: { cookies?: unknown; headers?: unknown };
 }
 
 interface BreadcrumbLike {
   data?: Record<string, unknown>;
-  [key: string]: unknown;
 }
 
 /** For Sentry's beforeBreadcrumb: scrubs the breadcrumb's data. */

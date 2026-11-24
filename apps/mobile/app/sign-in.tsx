@@ -1,3 +1,4 @@
+import { identify, track } from "@screenbuff/analytics";
 import { Body, Button, Heading, TextField, Wordmark } from "@screenbuff/ui";
 import { useState } from "react";
 import { Page } from "../components/Page";
@@ -56,7 +57,7 @@ export default function SignIn() {
     setBusy(true);
     setError(undefined);
     setNotice(undefined);
-    const { error: verifyError } = await supabase().auth.verifyOtp({
+    const { data, error: verifyError } = await supabase().auth.verifyOtp({
       email: email.trim(),
       token,
       type: "email",
@@ -64,7 +65,10 @@ export default function SignIn() {
     if (verifyError) {
       setBusy(false);
       setError(copy.wrongCode);
+      return;
     }
+    if (data.user) identify(data.user.id);
+    track("signed_in", { method: "email_code" });
     // On success there's nothing to do here: the gate in _layout.tsx sees the new session and
     // moves on to Home, or to "Pick your username" first for someone new.
   }

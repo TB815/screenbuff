@@ -1,5 +1,6 @@
 "use client";
 
+import { resetAnalytics, track } from "@screenbuff/analytics";
 import { Body, Button, Heading } from "@screenbuff/ui";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -12,6 +13,8 @@ export function HomeView({ username }: { username: string }) {
 
   async function signOut() {
     setSigningOut(true);
+    track("signed_out");
+    resetAnalytics();
     await createClient().auth.signOut();
     window.location.assign("/");
   }

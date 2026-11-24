@@ -1,4 +1,5 @@
 import { claimUsername, UsernameError, usernameErrorCopy, validateUsername } from "@screenbuff/db";
+import { track } from "@screenbuff/analytics";
 import { Body, Button, Heading, TextField } from "@screenbuff/ui";
 import { useRouter } from "expo-router";
 import { useState } from "react";
@@ -32,6 +33,10 @@ export default function PickUsername() {
       );
       return;
     }
+    // A first username is claimed once per account, so that is what counts as signing up
+    // (a code check alone can not tell a new person from a returning one).
+    track("signed_up");
+    track("username_claimed");
     // Load the new username first, so the gate lets us into Home.
     await refreshProfile();
     router.replace("/home");

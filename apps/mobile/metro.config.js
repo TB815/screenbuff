@@ -2,10 +2,12 @@
 // addition makes sure there is exactly one copy of React, React Native and Tamagui in the app.
 // The shared packages (packages/ui) have their own dev copies for their tests, and a second
 // React in the bundle would crash the app.
-const { getDefaultConfig } = require("expo/metro-config");
+// Sentry's version of the Expo config: it also tags bundles so error reports can be matched to
+// source maps.
+const { getSentryExpoConfig } = require("@sentry/react-native/metro");
 const path = require("node:path");
 
-const config = getDefaultConfig(__dirname);
+const config = getSentryExpoConfig(__dirname);
 
 const singletons = ["react", "react-dom", "react-native", "react-native-web", "tamagui"];
 
