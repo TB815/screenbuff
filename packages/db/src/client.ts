@@ -10,6 +10,15 @@ export function createScreenbuffClient(
   options?: { storage?: SupportedStorage },
 ): ScreenbuffClient {
   return createClient<Database>(env.SUPABASE_URL, env.SUPABASE_ANON_KEY, {
-    auth: options?.storage ? { storage: options.storage } : {},
+    auth: options?.storage
+      ? {
+          storage: options.storage,
+          persistSession: true,
+          // Keeps the session fresh while the app is open (the app pauses this in the background).
+          autoRefreshToken: true,
+          // An app has no browser address bar to read a session from.
+          detectSessionInUrl: false,
+        }
+      : {},
   });
 }
