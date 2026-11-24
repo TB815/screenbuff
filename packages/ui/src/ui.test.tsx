@@ -79,3 +79,25 @@ describe("state styles", () => {
     expect(css).toMatch(/:focus/);
   });
 });
+
+describe("text line height on the web", () => {
+  // CSS reads a bare number as "times the font size", so 23 would mean 23 lines tall.
+  it("is written in pixels, not as a bare multiplier", () => {
+    wrap(
+      <>
+        <Body>Body text</Body>
+        <Heading>Heading text</Heading>
+        <Wordmark />
+      </>,
+    );
+    const css =
+      [...document.querySelectorAll("style")].map((s) => s.textContent).join("\n") +
+      [...document.styleSheets].flatMap((s) => [...s.cssRules].map((r) => r.cssText)).join("\n");
+    const inline = [...document.querySelectorAll<HTMLElement>("[style]")]
+      .map((el) => el.style.lineHeight)
+      .filter(Boolean);
+    const values = [...css.matchAll(/line-height:\s*([^;}]+)/g)].map((m) => m[1]!.trim()).concat(inline);
+    expect(values.length).toBeGreaterThan(0);
+    for (const value of values) expect(value).toMatch(/px$|^var\(|^normal$/);
+  });
+});

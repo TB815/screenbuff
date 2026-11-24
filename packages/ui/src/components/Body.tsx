@@ -1,6 +1,7 @@
 import type { ComponentProps } from "react";
 import { Text } from "tamagui";
 import { fontFamilies } from "../fonts";
+import { textLineHeight } from "../textLineHeight";
 import { fontSize, fontWeight, lineHeight } from "../tokens";
 
 export type BodyProps = ComponentProps<typeof Text>;
@@ -12,7 +13,7 @@ export function Body(props: BodyProps) {
       color="$text"
       fontFamily={fontFamilies.ui}
       fontSize={fontSize.body}
-      lineHeight={Math.round(fontSize.body * lineHeight.body)}
+      lineHeight={textLineHeight(Math.round(fontSize.body * lineHeight.body))}
       fontWeight={fontWeight.regular}
       {...props}
     />

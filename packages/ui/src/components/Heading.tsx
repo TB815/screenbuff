@@ -1,6 +1,7 @@
 import type { ComponentProps } from "react";
 import { Text } from "tamagui";
 import { fontFamilies } from "../fonts";
+import { textLineHeight } from "../textLineHeight";
 import { fontSize, fontWeight, lineHeight } from "../tokens";
 
 export type HeadingProps = ComponentProps<typeof Text>;
@@ -13,7 +14,7 @@ export function Heading(props: HeadingProps) {
       color="$text"
       fontFamily={fontFamilies.display}
       fontSize={fontSize.title}
-      lineHeight={Math.round(fontSize.title * lineHeight.snug)}
+      lineHeight={textLineHeight(Math.round(fontSize.title * lineHeight.snug))}
       fontWeight={fontWeight.bold}
       letterSpacing={-0.02 * fontSize.title}
       {...props}

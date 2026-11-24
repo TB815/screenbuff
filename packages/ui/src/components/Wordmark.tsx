@@ -1,6 +1,7 @@
 import { APP_NAME } from "@screenbuff/config";
 import { Text } from "tamagui";
 import { fontFamilies } from "../fonts";
+import { textLineHeight } from "../textLineHeight";
 import { fontSize } from "../tokens";
 
 export interface WordmarkProps {
@@ -17,7 +18,7 @@ export function Wordmark({ size = fontSize.fatMd }: WordmarkProps) {
       color="$accent"
       fontFamily={fontFamilies.fat}
       fontSize={size}
-      lineHeight={Math.round(size * 1.05)}
+      lineHeight={textLineHeight(Math.round(size * 1.05))}
       transform={[{ rotate: "-3deg" }]}
     >
       {name}
