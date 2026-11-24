@@ -40,7 +40,9 @@ export function startTelemetry(): void {
       // Only the events we name; no screen recording.
       enableSessionReplay: false,
       captureAppLifecycleEvents: false,
-      // Every event is scrubbed of email addresses, keys like token or code, and ?query / #hash.
+      // Every event has email addresses redacted and ?query / #hash removed from links. Keys are
+      // kept here (PostHog needs its own `token`); our track() calls already drop keys like
+      // token or code before they get this far.
       before_send: (event) => (event ? scrubAnalyticsEvent(event) : event),
     });
     setAnalyticsSink({

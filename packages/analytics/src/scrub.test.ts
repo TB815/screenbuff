@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { scrub } from "./scrub";
+import { redact, redactText, scrub } from "./scrub";
 
 describe("scrub", () => {
   it("removes an email key and keeps the rest", () => {
@@ -90,5 +90,58 @@ describe("scrub, which keys count as sensitive", () => {
         keep: 1,
       }),
     ).toEqual({ keep: 1 });
+  });
+});
+
+describe("scrub, secret-bearing keys", () => {
+  it("drops tokens, secrets, cookies, verifiers, JWTs and credentials anywhere in the key", () => {
+    expect(
+      scrub({
+        token_hash: "a",
+        client_secret: "b",
+        "x-api-key": "c",
+        xApiKey: "d",
+        oauth_code: "e",
+        pkce_code: "f",
+        code_verifier: "g",
+        "set-cookie": "h",
+        jwt_payload: "i",
+        credential_id: "j",
+        keep: 1,
+      }),
+    ).toEqual({ keep: 1 });
+  });
+
+  it("still keeps status, error and country codes", () => {
+    const kept = {
+      status_code: 200,
+      error_code: "23505",
+      country_code: "US",
+      "http.response.status_code": 404,
+    };
+    expect(scrub(kept)).toEqual(kept);
+  });
+});
+
+describe("redact, links without a scheme", () => {
+  it("drops the query from paths and from target/path keys", () => {
+    expect(redact({ "http.target": "/auth/callback?code=x" })).toEqual({
+      "http.target": "/auth/callback",
+    });
+    expect(redact({ request_path: "auth/callback?code=x#y" })).toEqual({
+      request_path: "auth/callback",
+    });
+    expect(redact({ note: "/auth/callback?code=x" })).toEqual({ note: "/auth/callback" });
+  });
+});
+
+describe("redact, things that look like emails but aren't", () => {
+  it("keeps release names and pnpm paths, and still redacts real emails", () => {
+    const text = "app.screenbuff@0.0.0+1 in node_modules/.pnpm/@supabase+auth-js@2.80.0/dist";
+    expect(redactText(text)).toBe(text);
+    expect(redactText("mail Tyler.B@Example.COM now")).toBe("mail [email] now");
+    expect(scrub({ release: "app.screenbuff@0.0.0+1", who: "a@b.co" })).toEqual({
+      release: "app.screenbuff@0.0.0+1",
+    });
   });
 });

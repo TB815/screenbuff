@@ -98,6 +98,28 @@ describe("scrubErrorEvent", () => {
     });
   });
 
+  it("keeps release, dist, environment, sdk, modules and debug_meta exactly as they are", () => {
+    const kept = {
+      release: "app.screenbuff@0.0.0+1",
+      dist: "1",
+      environment: "production",
+      sdk: { name: "sentry.javascript.nextjs", packages: [{ name: "npm:@sentry/nextjs@11.16.0" }] },
+      modules: { "@supabase/auth-js": "2.80.0" },
+      debug_meta: { images: [{ code_file: "/app/.pnpm/@supabase+auth-js@2.80.0/x.js?v=1" }] },
+    };
+    expect(scrubErrorEvent({ ...kept, message: "for a@b.com" })).toEqual({
+      ...kept,
+      message: "for [email]",
+    });
+  });
+
+  it("drops the query from span http.target", () => {
+    const event = scrubErrorEvent({
+      spans: [{ data: { "http.target": "/auth/callback?code=x" } }],
+    });
+    expect(event.spans[0]).toEqual({ data: { "http.target": "/auth/callback" } });
+  });
+
   it("does not crash on circular extra", () => {
     const loop: Record<string, unknown> = {};
     loop.self = loop;

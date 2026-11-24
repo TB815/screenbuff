@@ -21,6 +21,8 @@ function cleanSpans(spans: unknown): unknown {
   });
 }
 
+const KEPT_AS_IS = ["release", "dist", "environment", "sdk", "modules", "debug_meta"];
+
 /**
  * For Sentry's beforeSend and beforeSendTransaction. Every piece of text anywhere in the event
  * has email addresses replaced with "[email]" and link query strings removed. Extra data,
@@ -28,7 +30,13 @@ function cleanSpans(spans: unknown): unknown {
  * their id, and the request loses cookies, headers, body and query string.
  */
 export function scrubErrorEvent<T extends object>(event: T): T {
-  const clean = redact(event) as Loose;
+  // Build and SDK details (release "app@1.0.0+1", package paths) hold nothing personal and
+  // must arrive exactly as sent, so they skip the scrub.
+  const original = event as Loose;
+  const rest: Loose = { ...original };
+  for (const key of KEPT_AS_IS) delete rest[key];
+  const clean = redact(rest);
+  for (const key of KEPT_AS_IS) if (key in original) clean[key] = original[key];
   for (const key of ["extra", "contexts", "tags"]) {
     if (clean[key] !== undefined) clean[key] = redact(clean[key], true);
   }

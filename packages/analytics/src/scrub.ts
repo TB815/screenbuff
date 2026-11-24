@@ -1,23 +1,39 @@
 // Removes personal data before anything is sent to error tracking or analytics.
 
-// Keys that are sensitive whatever else they contain (any word of the key).
-const SENSITIVE_WORDS = new Set(["email", "phone", "password", "passwd"]);
-// Keys that are sensitive only when they are exactly this (the words run together).
-const SENSITIVE_WHOLE_KEYS = new Set([
+// Keys that are sensitive whatever else they contain (any word of the key, singular or plural):
+// token_hash, client_secret, set-cookie, code_verifier, jwt_payload, ...
+const SENSITIVE_WORDS = new Set([
+  "email",
+  "phone",
+  "password",
+  "passwd",
+  "token",
   "secret",
-  "otp",
-  "authorization",
   "cookie",
-  "apikey",
-  "code",
+  "verifier",
+  "jwt",
+  "credential",
 ]);
+// Keys that are sensitive only when they are exactly this (the words run together).
+const SENSITIVE_WHOLE_KEYS = new Set(["otp", "authorization", "code"]);
+// Keys ending in this (words run together) hold API keys: api_key, x-api-key, xApiKey.
+const API_KEY_SUFFIX = "apikey";
 // A "code" after one of these words is a login code. Plain status_code or error_code stay.
-const LOGIN_CODE_PREFIXES = new Set(["auth", "otp", "verification", "email", "login"]);
+const LOGIN_CODE_PREFIXES = new Set([
+  "auth",
+  "otp",
+  "verification",
+  "email",
+  "login",
+  "oauth",
+  "pkce",
+]);
 // Query strings and fragments can carry codes and email addresses, so they never leave.
 const QUERY_WORDS = new Set(["query", "fragment"]);
-const EMAIL_PATTERN = /[^\s@]+@[^\s@]+\.[^\s@]+/;
-const EMAIL_EVERYWHERE =
-  /[^\s@"'<>(){}[\],;:/?&=#]+@[^\s@"'<>(){}[\],;:/?&=#]+\.[^\s@"'<>(){}[\],;:/?&=#]+/g;
+// An email ends in a dot and 2+ letters (.com, .co, .app), so release names such as
+// app@1.2.3+4 and package paths such as .pnpm/@supabase+auth-js@2.80.0/ aren't emails.
+const EMAIL_PATTERN = /[^\s@]+@[^\s@]+\.[a-z]{2,}\b/i;
+const EMAIL_EVERYWHERE = /[^\s@"'<>(){}[\],;:/?&=#]+@[^\s@"'<>(){}[\],;:/?&=#]+\.[a-z]{2,}\b/gi;
 // A web address followed by ?query or #fragment, inside any piece of text.
 const URL_WITH_EXTRAS = /(\b[a-z][a-z0-9+.-]*:\/\/[^\s?#"'<>]*)[?#][^\s"'<>]*/gi;
 const MAX_DEPTH = 12;
@@ -38,14 +54,16 @@ function isSensitiveKey(key: string): boolean {
   const words = wordsOf(key);
   const last = words[words.length - 1];
   const beforeLast = words[words.length - 2];
+  const joined = words.join("");
   return (
-    words.some((w) => SENSITIVE_WORDS.has(w)) ||
-    SENSITIVE_WHOLE_KEYS.has(words.join("")) ||
-    last === "token" ||
+    words.some((w) => SENSITIVE_WORDS.has(w) || SENSITIVE_WORDS.has(w.replace(/s$/, ""))) ||
+    SENSITIVE_WHOLE_KEYS.has(joined) ||
+    joined.endsWith(API_KEY_SUFFIX) ||
     (last === "code" && beforeLast !== undefined && LOGIN_CODE_PREFIXES.has(beforeLast))
   );
 }
-const URL_WORDS = new Set(["url", "href", "referrer", "uri"]);
+// Keys holding a link or a path (url.full, http.target, request_path): their ?query is dropped.
+const URL_WORDS = new Set(["url", "href", "referrer", "uri", "target", "path", "pathname"]);
 const isUrlKey = (key: string) =>
   key === "from" || key === "to" || wordsOf(key).some((w) => URL_WORDS.has(w));
 
@@ -67,7 +85,10 @@ interface Options {
 }
 
 function walk(value: unknown, options: Options, seen: WeakSet<object>, depth: number): unknown {
-  if (typeof value === "string") return redactText(value);
+  // Text starting with "/" is a path such as /auth/callback?code=x: its query goes too.
+  if (typeof value === "string") {
+    return redactText(value.startsWith("/") ? stripQuery(value) : value);
+  }
   if (typeof value !== "object" || value === null) return value;
   if (value instanceof Date) return value;
   if (value instanceof Error) return redactText(value.message);
@@ -102,8 +123,9 @@ function isEmailText(value: unknown): boolean {
 }
 
 /**
- * A copy of `props` without keys that contain the words email, phone, password, token or code
- * (any capital letters, e.g. email_address, accessToken), without any text value that contains
+ * A copy of `props` without keys that hold personal data or secrets (email, phone, password,
+ * token, secret, cookie, API keys, login codes; any capital letters, e.g. email_address,
+ * accessToken, x-api-key), without any text value that contains
  * an email address, at any depth. Dates are kept; circular references can't cause a crash.
  */
 export function scrub(props: Record<string, unknown>): Record<string, unknown> {
