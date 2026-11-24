@@ -69,22 +69,25 @@ jobs:
           echo "::add-mask::$anon_key"
           echo "EXPO_PUBLIC_SUPABASE_ANON_KEY=$anon_key" >> "$GITHUB_ENV"
 
-      # A debug build is the only kind that may talk plain http to the local stack. Debug builds
-      # normally fetch their code from a running Metro server, so the sed line makes Gradle bake
-      # the JavaScript into the debug app instead (EXPO_PUBLIC_ values are inlined at that point).
-      - name: Build the Android debug app
+      # Test a release build: it's what users get, and a debug build opens Expo's developer
+      # launcher (expo-dev-client) instead of the app. Release builds bake in the JavaScript
+      # (EXPO_PUBLIC_ values are inlined then) and are signed with the debug key by default.
+      # The local stack is plain http, so allow cleartext traffic in THIS test build only by
+      # editing the generated manifest; the real app config is untouched.
+      - name: Build the Android test app
         working-directory: apps/mobile
         run: |
           pnpm exec expo prebuild --platform android --no-install
-          sed -i 's|^\( *\)// *debuggableVariants = .*|\1debuggableVariants = []|' android/app/build.gradle
+          manifest=android/app/src/main/AndroidManifest.xml
+          sed -i 's|<application |<application android:usesCleartextTraffic="true" |' "$manifest"
           # Stop here if the edit did not apply (for example the template changed), rather than
-          # building an app that waits for a Metro server that is not there.
-          if ! grep -nE '^ *debuggableVariants = \[\]' android/app/build.gradle; then
-            echo "Could not set debuggableVariants = [] in android/app/build.gradle" >&2
+          # building an app that can't reach the local stack.
+          if ! grep -q 'android:usesCleartextTraffic="true"' "$manifest"; then
+            echo "Could not allow cleartext traffic in $manifest" >&2
             exit 1
           fi
           cd android
-          ./gradlew assembleDebug -PreactNativeArchitectures=x86_64 --no-daemon
+          ./gradlew assembleRelease -PreactNativeArchitectures=x86_64 --no-daemon
 
       - name: Install Maestro
         run: |
@@ -106,7 +109,7 @@ jobs:
           profile: pixel_6
           disable-animations: true
           script: |
-            adb install -r apps/mobile/android/app/build/outputs/apk/debug/app-debug.apk
+            adb install -r apps/mobile/android/app/build/outputs/apk/release/app-release.apk
             maestro test --format junit --output maestro-report.xml apps/mobile/.maestro/
 
       - name: Upload Maestro report
