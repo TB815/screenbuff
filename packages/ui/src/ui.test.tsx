@@ -96,7 +96,9 @@ describe("text line height on the web", () => {
     const inline = [...document.querySelectorAll<HTMLElement>("[style]")]
       .map((el) => el.style.lineHeight)
       .filter(Boolean);
-    const values = [...css.matchAll(/line-height:\s*([^;}]+)/g)].map((m) => m[1]!.trim()).concat(inline);
+    const values = [...css.matchAll(/line-height:\s*([^;}]+)/g)]
+      .map((m) => m[1]!.trim())
+      .concat(inline);
     expect(values.length).toBeGreaterThan(0);
     for (const value of values) expect(value).toMatch(/px$|^var\(|^normal$/);
   });
