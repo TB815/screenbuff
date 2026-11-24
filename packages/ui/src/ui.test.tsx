@@ -47,6 +47,23 @@ describe("components render through react-native-web", () => {
     expect(onChangeText).toHaveBeenCalledWith("x");
     expect(screen.getByText("Check this email")).toBeTruthy();
   });
+  it("TextField puts testID and the phone keyboard settings on the input", () => {
+    wrap(
+      <TextField
+        label="Email"
+        value=""
+        onChangeText={() => {}}
+        autoCapitalize="none"
+        autoCorrect={false}
+        testID="email"
+      />,
+    );
+    const input = screen.getByLabelText("Email");
+    expect(input.getAttribute("data-testid")).toBe("email");
+    // On the web "none" is written as the HTML equivalent, "off".
+    expect(input.getAttribute("autocapitalize")).toBe("off");
+    expect(input.getAttribute("autocorrect")).toBe("off");
+  });
   it("Heading, Body and Screen render children", () => {
     wrap(
       <Screen>

@@ -10,6 +10,11 @@ export interface TextFieldProps {
   error?: string;
   keyboardType?: ComponentProps<typeof Input>["keyboardType"];
   autoComplete?: ComponentProps<typeof Input>["autoComplete"];
+  /** Phones capitalize and autocorrect by default; turn both off for emails, codes and usernames. */
+  autoCapitalize?: ComponentProps<typeof Input>["autoCapitalize"];
+  autoCorrect?: boolean;
+  /** Lets on-device tests (Maestro) find the input itself rather than its label. */
+  testID?: string;
 }
 
 export function TextField({
@@ -19,6 +24,9 @@ export function TextField({
   error,
   keyboardType,
   autoComplete,
+  autoCapitalize,
+  autoCorrect,
+  testID,
 }: TextFieldProps) {
   return (
     <YStack gap={6}>
@@ -38,6 +46,9 @@ export function TextField({
         onChangeText={onChangeText}
         keyboardType={keyboardType}
         autoComplete={autoComplete}
+        autoCapitalize={autoCapitalize}
+        autoCorrect={autoCorrect}
+        testID={testID}
         height={48}
         paddingHorizontal={14}
         borderRadius={radius.md}
