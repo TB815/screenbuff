@@ -2,3 +2,4 @@ pnpm-lock.yaml
 docs/
 CLAUDE.md
 .superpowers/
+packages/db/src/database.types.ts
