@@ -1,0 +1,50 @@
+<!-- @dsCard group="Components" viewport="700x820" name="Top 5" -->
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="../../styles.css">
+<style>
+body{margin:0;min-height:820px;box-sizing:border-box;padding:24px;background:var(--bg);color:var(--text);font-family:var(--font-ui)}
+.r{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+.c{display:flex;flex-direction:column;gap:20px}
+.l{font:500 10px var(--font-mono);letter-spacing:.1em;text-transform:uppercase;color:var(--text-muted);width:100%}
+
+</style>
+<script src="https://unpkg.com/react@18.3.1/umd/react.production.min.js"></script>
+<script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.production.min.js"></script>
+<script src="https://unpkg.com/@babel/standalone@7.29.0/babel.min.js"></script>
+<script src="../../preview/loader.js"></script>
+</head>
+<body>
+<div id="root"></div>
+<script type="text/babel">
+loadMarquee('../../').then((M) => {
+  const { Top5List, Top5Editor, BestEpisodesList } = M;
+  const EPS = [
+    { title: 'The Lighthouse Keeper', code: 'S2 E7', note: 'The best hour of TV last year.' },
+    { title: 'Low Tide', code: 'S1 E4' },
+    { title: 'What the Ferry Took', code: 'S3 E10' },
+    { title: 'Salt', code: 'S2 E1' },
+    { title: 'Pilot', code: 'S1 E1' },
+  ];
+  function App() {
+    const [picks, setPicks] = React.useState(EPS.slice(0, 3));
+    return (
+      <div className="c">
+        <div className="r" style={{ alignItems: 'flex-start', gap: 16, flexWrap: 'nowrap' }}>
+          <Top5List style={{ flex: 1 }} show="Harbor Lights" episodes={EPS} />
+          <BestEpisodesList style={{ flex: 1 }} show="Harbor Lights" total="8,214" episodes={[
+            { title: 'The Lighthouse Keeper', code: 'S2 E7', share: 71 }, { title: 'What the Ferry Took', code: 'S3 E10', share: 64 },
+            { title: 'Low Tide', code: 'S1 E4', share: 58 }, { title: 'Salt', code: 'S2 E1', share: 41 }, { title: 'The Long Way Round', code: 'S3 E2', share: 33 }]} />
+        </div>
+        <div className="l">Editor</div>
+        <Top5Editor style={{ maxWidth: 420 }} episodes={picks} onChange={setPicks} onAdd={() => setPicks(picks.concat(EPS[picks.length]))} />
+      </div>
+    );
+  }
+  ReactDOM.createRoot(document.getElementById('root')).render(<App />);
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,101 @@
+<!-- @dsCard group="Mobile app" viewport="430x900" subtitle="Click-through: onboarding, home, search, title, log, Top 5, profile, diary, lists, stats, Wrapped, report" name="Mobile app" -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Marquee mobile UI kit</title>
+<link rel="stylesheet" href="../../styles.css">
+<style>
+html,body{margin:0;min-height:100%}
+body{background:#0F0E0D;font-family:var(--font-ui);display:flex;flex-direction:column;align-items:center;gap:16px;padding:20px 0}
+#root{display:flex;flex-direction:column;align-items:center;gap:28px}
+*::-webkit-scrollbar{display:none}
+</style>
+<script src="https://unpkg.com/react@18.3.1/umd/react.production.min.js"></script>
+<script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.production.min.js"></script>
+<script src="https://unpkg.com/@babel/standalone@7.29.0/babel.min.js"></script>
+<script src="../../preview/loader.js"></script>
+<script src="data.js"></script>
+</head>
+<body>
+<div id="root"><div style="padding:48px;font:500 15px var(--font-ui);color:#A8A39B">Loading Marquee…</div></div>
+<script type="text/babel" src="Shell.jsx"></script>
+<script type="text/babel" src="HomeScreen.jsx"></script>
+<script type="text/babel" src="TitleScreen.jsx"></script>
+<script type="text/babel" src="LogSheet.jsx"></script>
+<script type="text/babel" src="Top5Screen.jsx"></script>
+<script type="text/babel" src="OtherScreens.jsx"></script>
+<script type="text/babel" src="Onboarding.jsx"></script>
+<script type="text/babel" src="ProfileTabs.jsx"></script>
+<script type="text/babel" src="Wrapped.jsx"></script>
+<script type="text/babel" src="ReportSheet.jsx"></script>
+<script type="text/babel">
+function App() {
+  const { Toast } = window.Marquee;
+  const [theme, setTheme] = React.useState('dark');
+  const [tab, setTab] = React.useState('home');
+  const [route, setRoute] = React.useState(null); // { name: 'title' | 'top5', id }
+  const [logging, setLogging] = React.useState(null);
+  const [ratings, setRatings] = React.useState({});
+  const [top5, setTop5] = React.useState([]);
+  const [coach, setCoach] = React.useState(false);
+  const [toast, setToast] = React.useState(null);
+  const [onboarding, setOnboarding] = React.useState(true);
+  const [section, setSection] = React.useState('Profile');
+  const [wrapped, setWrapped] = React.useState(false);
+  const [report, setReport] = React.useState(null);
+  const scroller = React.useRef(null);
+  const T = window.MQ.titles;
+  const say = (m) => { setToast(m); clearTimeout(window.__mqToast); window.__mqToast = setTimeout(() => setToast(null), 2600); };
+  const go = (r) => { setRoute(r); if (scroller.current) scroller.current.scrollTop = 0; };
+  const open = (id) => go({ name: 'title', id });
+  const save = (r) => {
+    const item = T[logging];
+    setRatings({ ...ratings, [logging]: r });
+    setLogging(null);
+    go({ name: 'title', id: item.id });
+    if (item.kind === 'tv' && !top5.length) setCoach(true);
+    say('Logged. Nice one.');
+  };
+  let screen;
+  if (route && route.name === 'top5') {
+    screen = <Top5Screen show={T.harbor} picks={top5} onChange={setTop5} onBack={() => go({ name: 'title', id: 'harbor' })}
+      onDone={() => { setCoach(false); go({ name: 'title', id: 'harbor' }); say('Top 5 saved'); }} />;
+  } else if (route && route.name === 'list') {
+    screen = <ListScreen id={route.id} onBack={() => go(null)} onOpen={open} />;
+  } else if (route) {
+    screen = <TitleScreen onReport={setReport} key={route.id} item={T[route.id]} myRating={ratings[route.id]} myTop5={route.id === 'harbor' ? top5 : null} coach={coach && route.id === 'harbor'}
+      onBack={() => go(null)} onLog={() => setLogging(route.id)} onTop5={() => go({ name: 'top5' })} onDismissCoach={() => setCoach(false)} />;
+  } else if (tab === 'search') screen = <SearchScreen onOpen={open} />;
+  else if (tab === 'watchlist') screen = <WatchlistScreen onFind={() => setTab('search')} />;
+  else if (tab === 'profile') screen = <ProfileScreen onOpen={open} onList={(id) => go({ name: 'list', id })} onWrapped={() => setWrapped(true)} top5={top5} ratings={ratings} section={section} onSection={setSection} />;
+  else screen = <HomeScreen onOpen={open} />;
+  return (
+    <React.Fragment>
+    <div data-theme={theme} style={{ position: 'relative', width: 390, height: 844, flex: 'none', borderRadius: 44, overflow: 'hidden', display: 'flex', flexDirection: 'column',
+      background: 'var(--bg)', color: 'var(--text)', boxShadow: '0 0 0 8px #000, 0 0 0 9px #3A3733' }}>
+      <StatusBar />
+      {onboarding ? (
+        <div style={{ flex: 1, minHeight: 0, overflowY: 'auto' }}><Onboarding onDone={(n) => { setOnboarding(false); say(n ? 'You\'re in. ' + n + (n === 1 ? ' favorite saved.' : ' favorites saved.') : 'You\'re in. Rate something you\'ve seen.'); }} /></div>
+      ) : (
+        <React.Fragment>
+          <div ref={scroller} style={{ flex: 1, overflowY: 'auto', minHeight: 0 }}>{screen}</div>
+          <TabBar tab={route ? null : tab} onTab={(t) => { setTab(t); go(null); }} onLog={() => setLogging(route && route.name === 'title' ? route.id : 'harbor')} />
+        </React.Fragment>
+      )}
+      {wrapped ? <Wrapped onClose={() => setWrapped(false)} onShare={() => { setWrapped(false); say('Share card ready'); }} /> : null}
+      {report ? <ReportSheet author={report} onClose={() => setReport(null)} onSend={(m) => { setReport(null); say(m); }} /> : null}
+      {logging ? <LogSheet item={T[logging]} initial={ratings[logging]} onClose={() => setLogging(null)} onSave={save} /> : null}
+      {toast ? <div style={{ position: 'absolute', left: 0, right: 0, bottom: 100, display: 'flex', justifyContent: 'center', zIndex: 50, pointerEvents: 'none' }}><Toast>{toast}</Toast></div> : null}
+    </div>
+    <button type="button" onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
+      style={{ height: 44, padding: '0 18px', border: '1px solid #3A3733', borderRadius: 999, background: 'transparent', color: '#D8D3C9', cursor: 'pointer', font: '600 13px var(--font-ui)' }}>
+      {theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}</button>
+    </React.Fragment>
+  );
+}
+loadMarquee('../../').then((M) => { window.Marquee = M; ReactDOM.createRoot(document.getElementById('root')).render(<App />); });
+</script>
+</body>
+</html>

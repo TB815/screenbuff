@@ -1,0 +1,44 @@
+<!-- @dsCard group="Components" viewport="700x660" name="Stats + Wrapped" -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="../../styles.css">
+<style>
+body{margin:0;min-height:660px;box-sizing:border-box;padding:24px;background:var(--bg);color:var(--text);font-family:var(--font-ui)}
+.r{display:flex;gap:16px;align-items:flex-start}
+.c{display:flex;flex-direction:column;gap:20px}
+</style>
+<script src="https://unpkg.com/react@18.3.1/umd/react.production.min.js"></script>
+<script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.production.min.js"></script>
+<script src="https://unpkg.com/@babel/standalone@7.29.0/babel.min.js"></script>
+<script src="../../preview/loader.js"></script>
+</head>
+<body>
+<div id="root"></div>
+<script type="text/babel">
+loadMarquee('../../').then((M) => {
+  const { StatTile, RatingHistogram, BarList, WrappedCard } = M;
+  function App() {
+    const box = { flex: 1, background: 'var(--surface-1)', borderRadius: 14, padding: 16 };
+    const h = { font: '700 17px var(--font-display)', marginBottom: 14 };
+    return (
+      <div className="c">
+        <div className="r" style={{ gap: 12 }}><StatTile value="214" label="Films" /><StatTile value="31" label="Shows" /><StatTile value="412h" label="Watched" tone="accent" /><StatTile value="13" label="Top 5s" /></div>
+        <div className="r">
+          <div style={box}><div style={h}>How you rate</div><RatingHistogram counts={[1, 2, 4, 9, 14, 22, 38, 51, 44, 29]} /></div>
+          <div style={box}><div style={h}>Top genres</div><BarList items={[{ label: 'Comedy', value: 64 }, { label: 'Drama', value: 51 }, { label: 'Mystery', value: 28 }, { label: 'Sci-fi', value: 17 }]} /></div>
+        </div>
+        <div className="r">
+          <WrappedCard style={{ flex: 1, minHeight: 280 }} tone="accent" overline="Your 2026" value="245" label="movies and shows logged" sticker="top 4%" />
+          <WrappedCard style={{ flex: 1, minHeight: 280 }} tone="sticker" overline="Your top genre" value="comedy" label="64 of them. You like to laugh." />
+          <WrappedCard style={{ flex: 1, minHeight: 280 }} tone="surface" overline="Your #1 episode" value="S2 E7" label="The Lighthouse Keeper" />
+        </div>
+      </div>
+    );
+  }
+  ReactDOM.createRoot(document.getElementById('root')).render(<App />);
+});
+</script>
+</body>
+</html>

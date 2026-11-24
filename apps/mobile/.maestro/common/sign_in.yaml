@@ -1,0 +1,20 @@
+# Shared steps: sign in as a brand-new ${EMAIL} with the code from Mailpit, ending on the
+# username screen.
+appId: app.screenbuff
+---
+- runFlow:
+    file: request_code.yaml
+    env:
+      EMAIL: ${EMAIL}
+- runScript:
+    file: ../scripts/get-code.js
+    env:
+      EMAIL: ${EMAIL}
+- tapOn:
+    id: "code"
+- inputText: ${output.code}
+- hideKeyboard
+- tapOn: "Sign in"
+- extendedWaitUntil:
+    visible: "Pick your username"
+    timeout: 15000

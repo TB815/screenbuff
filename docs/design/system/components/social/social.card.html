@@ -1,0 +1,49 @@
+<!-- @dsCard group="Components" viewport="700x640" name="Social" -->
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="../../styles.css">
+<style>
+body{margin:0;min-height:640px;box-sizing:border-box;padding:24px;background:var(--bg);color:var(--text);font-family:var(--font-ui)}
+.r{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+.c{display:flex;flex-direction:column;gap:20px}
+.l{font:500 10px var(--font-mono);letter-spacing:.1em;text-transform:uppercase;color:var(--text-muted);width:100%}
+
+</style>
+<script src="https://unpkg.com/react@18.3.1/umd/react.production.min.js"></script>
+<script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.production.min.js"></script>
+<script src="https://unpkg.com/@babel/standalone@7.29.0/babel.min.js"></script>
+<script src="../../preview/loader.js"></script>
+</head>
+<body>
+<div id="root"></div>
+<script type="text/babel">
+loadMarquee('../../').then((M) => {
+  const { ProfileHeader, FeedItem, FollowButton, Poster } = M;
+  function App() {
+    const [f, setF] = React.useState(false);
+    return (
+      <div className="r" style={{ alignItems: 'flex-start', gap: 32, flexWrap: 'nowrap' }}>
+        <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 24 }}>
+          <ProfileHeader name="Dana Okafor" handle="dana" badges={['founding', 'supporter']} following={f} onFollow={setF}
+            bio="Projectionist. Will defend any film under 90 minutes."
+            stats={[{ value: '412', label: 'Films' }, { value: '38', label: 'Shows' }, { value: '21', label: 'Top 5s' }]} />
+          <div className="r"><FollowButton /><FollowButton following /><FollowButton requested /></div>
+        </div>
+        <div style={{ flex: 1 }}>
+          <FeedItem user="Dana Okafor" verb="logged" title="The Long Intermission" rating={4.5} time="2h" poster={<Poster title="The Long Intermission" width={56} />} />
+          <FeedItem user="Sam Reyes" verb="reviewed" title="Paper Moons" rating={3.5} time="5h" poster={<Poster title="Paper Moons" color="#C8553D" ink="#F2EEE6" width={56} />}>
+            <div style={{ font: '400 15px/1.5 var(--font-review)', color: 'var(--text-review)' }}>“Funnier than it has any right to be.”</div>
+          </FeedItem>
+          <FeedItem user="Priya Nair" verb="ranked" title="Harbor Lights" time="1d" poster={<Poster title="Harbor Lights" kind="tv" color="#2F4A5E" ink="#F2EEE6" width={56} />} />
+          <FeedItem user="Leo Brandt" verb="listed" title="Films to watch on a train" time="2d" />
+        </div>
+      </div>
+    );
+  }
+  ReactDOM.createRoot(document.getElementById('root')).render(<App />);
+});
+</script>
+</body>
+</html>

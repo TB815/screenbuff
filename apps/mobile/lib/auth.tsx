@@ -1,0 +1,93 @@
+import { identify } from "@screenbuff/analytics";
+import { getMyProfile } from "@screenbuff/db";
+import type { Session } from "@supabase/supabase-js";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from "react";
+import { AppState } from "react-native";
+import { authStateFrom, type AuthState, type LoadedProfile } from "./auth-state";
+import { supabase } from "./supabase";
+
+export type { AuthState } from "./auth-state";
+
+interface AuthContextValue {
+  state: AuthState;
+  /** Loads the profile again: after choosing a username, or "Try again" when offline. */
+  refreshProfile: () => Promise<void>;
+}
+
+const AuthContext = createContext<AuthContextValue | null>(null);
+
+/** Keeps track of who is signed in and whether they have a username yet. */
+export function AuthProvider({ children }: { children: ReactNode }) {
+  // undefined until Supabase has read the saved session from secure storage.
+  const [session, setSession] = useState<Session | null | undefined>(undefined);
+  const [profile, setProfile] = useState<LoadedProfile | undefined>();
+  // Tied to a user, so a failure for one person never shows for the next.
+  const [failedUserId, setFailedUserId] = useState<string | undefined>();
+
+  useEffect(() => {
+    const auth = supabase().auth;
+    // Fires once with the saved session, then on every sign-in, sign-out and token refresh.
+    const { data } = auth.onAuthStateChange((_event, next) => setSession(next));
+
+    // Refresh the session while the app is on screen and pause it in the background, so a
+    // phone that was asleep for hours gets a fresh session as soon as the app is opened.
+    const onAppState = (state: string | null | undefined) => {
+      if (state === "active") void auth.startAutoRefresh();
+      else void auth.stopAutoRefresh();
+    };
+    onAppState(AppState.currentState);
+    const appState = AppState.addEventListener("change", onAppState);
+
+    return () => {
+      data.subscription.unsubscribe();
+      appState.remove();
+    };
+  }, []);
+
+  const loadProfile = useCallback(async (userId: string) => {
+    // Clearing the failure first shows "loading" again while we retry.
+    setFailedUserId(undefined);
+    try {
+      // Throws when it can't check (no connection): that becomes "offline", not "no username".
+      const loaded = await getMyProfile(supabase());
+      setProfile({ userId, username: loaded?.username ?? null });
+    } catch {
+      setFailedUserId(userId);
+    }
+  }, []);
+
+  const userId = session === undefined ? undefined : (session?.user.id ?? null);
+  useEffect(() => {
+    if (userId) {
+      // The id only, never the email.
+      identify(userId);
+      void loadProfile(userId);
+    }
+  }, [userId, loadProfile]);
+
+  const refreshProfile = useCallback(async () => {
+    if (userId) await loadProfile(userId);
+  }, [userId, loadProfile]);
+
+  const state = useMemo(
+    () => authStateFrom({ userId, profile, failedUserId }),
+    [userId, profile, failedUserId],
+  );
+
+  const value = useMemo(() => ({ state, refreshProfile }), [state, refreshProfile]);
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+}
+
+export function useAuth(): AuthContextValue {
+  const value = useContext(AuthContext);
+  if (!value) throw new Error("useAuth must be used inside <AuthProvider>.");
+  return value;
+}

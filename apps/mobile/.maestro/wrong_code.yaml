@@ -1,0 +1,22 @@
+# A wrong code shows friendly words (the same as the web) and the screen stays usable.
+appId: app.screenbuff
+name: wrong_code
+---
+- evalScript: ${output.email = 'maestro_' + Date.now() + '@example.test'}
+- runFlow:
+    file: common/request_code.yaml
+    env:
+      EMAIL: ${output.email}
+- tapOn:
+    id: "code"
+- inputText: "000000"
+- hideKeyboard
+- tapOn: "Sign in"
+- assertVisible: "That code didn't work. Check your email or send a new one."
+# Still on the code screen, and the field still takes a new code.
+- assertNotVisible: "Pick your username"
+- tapOn:
+    id: "code"
+- eraseText: 6
+- inputText: "123456"
+- assertVisible: "123456"

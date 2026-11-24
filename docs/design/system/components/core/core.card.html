@@ -1,0 +1,58 @@
+<!-- @dsCard group="Components" viewport="700x640" name="Core" -->
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="../../styles.css">
+<style>
+body{margin:0;min-height:640px;box-sizing:border-box;padding:24px;background:var(--bg);color:var(--text);font-family:var(--font-ui)}
+.r{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+.c{display:flex;flex-direction:column;gap:20px}
+.l{font:500 10px var(--font-mono);letter-spacing:.1em;text-transform:uppercase;color:var(--text-muted);width:100%}
+
+</style>
+<script src="https://unpkg.com/react@18.3.1/umd/react.production.min.js"></script>
+<script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.production.min.js"></script>
+<script src="https://unpkg.com/@babel/standalone@7.29.0/babel.min.js"></script>
+<script src="../../preview/loader.js"></script>
+</head>
+<body>
+<div id="root"></div>
+<script type="text/babel">
+loadMarquee('../../').then((M) => {
+  const { Button, IconButton, Chip, Sticker, Tabs, SegmentedControl, Switch, Input, Avatar, Badge } = M;
+  function App() {
+    const [tab, setTab] = React.useState('Reviews');
+    const [seg, setSeg] = React.useState('All');
+    const [sw, setSw] = React.useState(true);
+    const [chip, setChip] = React.useState(true);
+    const [liked, setLiked] = React.useState(true);
+    const [q, setQ] = React.useState('');
+    return (
+      <div className="c">
+        <div className="r"><Button icon="plus">Log it</Button><Button variant="secondary" icon="bookmark-plus">Watchlist</Button><Button variant="ghost">See all</Button><Button variant="danger">Delete</Button><Button disabled>Save</Button></div>
+        <div className="r"><Button size="sm">Follow</Button><Button size="md">Follow</Button><Button size="lg">Follow</Button>
+          <IconButton icon="heart" label="Like" count={liked ? 129 : 128} active={liked} onClick={() => setLiked(!liked)} /><IconButton icon="message-circle" label="Comments" count={14} /><IconButton icon="share" label="Share" /></div>
+        <div className="r"><Chip selected={chip} icon={chip ? 'check' : undefined} onClick={() => setChip(!chip)}>On my services</Chip><Chip>Comedy</Chip><Chip>Under 90 min</Chip>
+          <span style={{ width: 12 }} /><Sticker tilt={-3}>fan favorite</Sticker><Sticker tilt={4}>hot take</Sticker><Sticker tone="accent" tilt={-4} size="sm">new</Sticker></div>
+        <div className="r" style={{ alignItems: 'flex-start', gap: 24 }}>
+          <div style={{ flex: 1, minWidth: 260, display: 'flex', flexDirection: 'column', gap: 14 }}>
+            <Tabs items={['Reviews', 'Episodes', 'Cast']} value={tab} onChange={setTab} />
+            <SegmentedControl options={['All', 'Movies', 'TV']} value={seg} onChange={setSeg} />
+            <Switch label="Contains spoilers" checked={sw} onChange={setSw} />
+          </div>
+          <div style={{ flex: 1, minWidth: 260, display: 'flex', flexDirection: 'column', gap: 14 }}>
+            <Input icon="search" placeholder="Find a movie or show" value={q} onChange={setQ} />
+            <div className="r"><Avatar name="Dana Okafor" size={24} /><Avatar name="Sam Reyes" size={32} /><Avatar name="Priya Nair" size={40} /><Avatar name="Leo Brandt" size={64} /></div>
+            <div className="r" style={{ gap: 8 }}><Badge kind="founding" /><Badge kind="supporter" /><Badge kind="verified" /></div>
+            <div className="r" style={{ gap: 8 }}><Badge kind="imported" /><Badge kind="film" /><Badge kind="tv">TV · 3 SEASONS</Badge></div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+  ReactDOM.createRoot(document.getElementById('root')).render(<App />);
+});
+</script>
+</body>
+</html>

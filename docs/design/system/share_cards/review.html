@@ -1,0 +1,36 @@
+<!-- @dsCard group="Share cards" viewport="1080x1350" subtitle="A single rating + review, 4:5 for stories and feeds" name="Review" -->
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="../styles.css">
+<style>
+body{margin:0;width:1080px;height:1350px;box-sizing:border-box;padding:80px;background:var(--bg);color:var(--text);font-family:var(--font-ui);display:flex;flex-direction:column;overflow:hidden}
+.wm{font:400 72px/1 var(--font-fat);color:var(--accent);transform:rotate(-3deg);transform-origin:left center}
+.mono{font:500 24px var(--font-mono);letter-spacing:.1em;text-transform:uppercase;color:var(--text-muted)}
+.st{font:700 30px var(--font-ui);background:var(--sticker);color:var(--on-sticker);padding:14px 26px;border-radius:999px;white-space:nowrap}
+.foot{margin-top:auto;display:flex;align-items:center;justify-content:space-between}
+</style>
+</head>
+<body>
+<div style="display:flex;gap:56px;align-items:flex-start">
+  <div style="width:360px;height:540px;flex:none;border-radius:20px;background:#E8DCC2;color:#171615;padding:36px;box-sizing:border-box;display:flex;flex-direction:column;justify-content:space-between;transform:rotate(-3deg)">
+    <div style="font:800 72px/.98 var(--font-display);letter-spacing:-.02em">the long inter&shy;mission</div>
+    <div style="font:500 24px var(--font-mono);letter-spacing:.08em">FILM · 2026</div>
+  </div>
+  <div style="display:flex;flex-direction:column;gap:28px;padding-top:24px;min-width:0">
+    <div class="mono">Dana watched</div>
+    <div style="font:800 76px/1 var(--font-display);letter-spacing:-.02em">The Long Intermission</div>
+    <div style="display:flex;align-items:center;gap:28px">
+      <div style="font:400 150px/1 var(--font-fat);color:var(--sticker);transform:rotate(-5deg)">4.5</div>
+      <div style="position:relative;font-size:52px;letter-spacing:4px;line-height:1;color:var(--rating-empty);white-space:nowrap">★★★★★<div style="position:absolute;left:0;top:0;width:90%;overflow:hidden;color:var(--rating)">★★★★★</div></div>
+    </div>
+  </div>
+</div>
+<div style="position:relative;margin-top:72px;background:var(--surface-1);border-radius:28px;padding:48px">
+  <div style="font:400 46px/1.5 var(--font-review);color:var(--text-review);text-wrap:pretty">“The last twenty minutes are so quiet you can hear the whole theater deciding whether to forgive him. I did.”</div>
+  <span class="st" style="position:absolute;right:40px;top:-30px;transform:rotate(4deg)">hot take</span>
+</div>
+<div class="foot"><div class="wm">marquee</div><div class="mono">@dana</div></div>
+</body>
+</html>

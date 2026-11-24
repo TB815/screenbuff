@@ -1,0 +1,183 @@
+# Runs the Maestro phone-app flows (apps/mobile/.maestro) on an Android emulator against the
+# local Supabase stack. Slow, so it only runs when mobile code or shared packages change.
+#
+# This check is informational on pull requests: only `ci` is required to merge (see
+# docs/runbook.md). It must be green before any App Store / Play Store release.
+name: mobile-e2e
+
+on:
+  pull_request:
+    paths:
+      - "apps/mobile/**"
+      - "packages/**"
+      - "supabase/**"
+      - ".github/workflows/mobile-e2e.yml"
+  # Running on main after a merge keeps the shared caches warm for the next pull request.
+  push:
+    branches: [main]
+    paths:
+      - "apps/mobile/**"
+      - "packages/**"
+      - "supabase/**"
+      - ".github/workflows/mobile-e2e.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A new push waits for the running test to finish instead of throwing away a half-done
+# 20-minute run. If several pushes pile up, only the newest one waits.
+concurrency:
+  group: mobile-e2e-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  mobile-e2e:
+    name: mobile-e2e
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      # 10.0.2.2 is how the Android emulator reaches the computer it runs on.
+      EXPO_PUBLIC_SUPABASE_URL: http://10.0.2.2:54321
+      # No SENTRY_AUTH_TOKEN yet, so skip uploading source maps to Sentry (it would fail the
+      # build). Remove once the SENTRY_AUTH_TOKEN secret exists.
+      SENTRY_DISABLE_AUTO_UPLOAD: "true"
+    steps:
+      # GitHub's machine runs out of disk with the database images plus the Android native
+      # build. Delete big preinstalled tools this job never uses (.NET, Haskell, Swift, Boost,
+      # CodeQL). The Android SDK, Java and Node stay.
+      - name: Free disk space
+        run: |
+          df -h /
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/share/swift \
+            /usr/local/share/boost /opt/hostedtoolcache/CodeQL /usr/local/share/powershell
+          sudo docker image prune --all --force
+          df -h /
+
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Start local Supabase
+        # The phone flows only need sign-in (auth), the API (rest/kong), the database and
+        # Mailpit for the codes, so skip the other services to save disk.
+        run: pnpm exec supabase start -x studio,imgproxy,edge-runtime,logflare,vector,realtime,storage-api,postgres-meta,supavisor
+
+      - name: Read the local public key
+        run: |
+          anon_key="$(pnpm exec supabase status -o env | grep '^ANON_KEY=' | cut -d= -f2- | tr -d '"')"
+          if [ -z "$anon_key" ]; then echo "No ANON_KEY from supabase status" >&2; exit 1; fi
+          echo "::add-mask::$anon_key"
+          echo "EXPO_PUBLIC_SUPABASE_ANON_KEY=$anon_key" >> "$GITHUB_ENV"
+
+      # Test a release build: it's what users get, and a debug build opens Expo's developer
+      # launcher (expo-dev-client) instead of the app. Release builds bake in the JavaScript
+      # (EXPO_PUBLIC_ values are inlined then) and are signed with the debug key by default.
+      # The local stack is plain http, so allow cleartext traffic in THIS test build only by
+      # editing the generated manifest; the real app config is untouched.
+      # Saves Gradle's downloads and already-compiled pieces between runs, so later builds only
+      # redo what changed. Pull requests save their own copy; runs on main save the shared one
+      # that new pull requests start from.
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: false
+
+      - name: Build the Android test app
+        working-directory: apps/mobile
+        run: |
+          pnpm exec expo prebuild --platform android --no-install
+          manifest=android/app/src/main/AndroidManifest.xml
+          sed -i 's|<application |<application android:usesCleartextTraffic="true" |' "$manifest"
+          # Stop here if the edit did not apply (for example the template changed), rather than
+          # building an app that can't reach the local stack.
+          if ! grep -q 'android:usesCleartextTraffic="true"' "$manifest"; then
+            echo "Could not allow cleartext traffic in $manifest" >&2
+            exit 1
+          fi
+          cd android
+          ./gradlew assembleRelease -PreactNativeArchitectures=x86_64 --build-cache --parallel
+
+      - name: Install Maestro
+        run: |
+          curl -Ls "https://get.maestro.mobile.dev" | bash
+          echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      # Keep a booted test phone between runs: the first run boots it and saves a snapshot,
+      # later runs resume from the snapshot in seconds instead of a cold boot.
+      - name: Reuse the saved test phone
+        uses: actions/cache@v4
+        id: avd-cache
+        with:
+          path: |
+            ~/.android/avd/*
+            ~/.android/adb*
+          key: avd-34-aosp_atd-pixel_6-v1
+
+      - name: Create and save the test phone (first run only)
+        if: steps.avd-cache.outputs.cache-hit != 'true'
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: aosp_atd
+          channel: canary
+          profile: pixel_6
+          cores: 4
+          ram-size: 4096M
+          force-avd-creation: false
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          disable-animations: false
+          script: echo "Saved the test phone for next time."
+
+      - name: Run Maestro flows on an emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          # "aosp_atd" is Google's stripped-down test phone image: no Play services or extra
+          # system apps, so it doesn't freeze with "System UI isn't responding" on CI machines.
+          target: aosp_atd
+          channel: canary
+          profile: pixel_6
+          cores: 4
+          ram-size: 4096M
+          force-avd-creation: false
+          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          disable-animations: true
+          script: |
+            adb install -r apps/mobile/android/app/build/outputs/apk/release/app-release.apk
+            adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS || true
+            maestro test --format junit --output maestro-report.xml apps/mobile/.maestro/
+
+      - name: Upload Maestro report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: maestro-report
+          path: |
+            maestro-report.xml
+            ~/.maestro/tests
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Stop local Supabase
+        if: always()
+        run: pnpm exec supabase stop --no-backup

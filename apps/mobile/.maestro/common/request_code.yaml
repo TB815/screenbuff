@@ -1,0 +1,20 @@
+# Shared steps: start fresh and ask for a sign-in code for ${EMAIL}.
+appId: app.screenbuff
+---
+- launchApp:
+    clearState: true
+# Slow test phones sometimes pop up "System UI isn't responding" over the app; wait it out.
+- tapOn:
+    text: "Wait"
+    optional: true
+- extendedWaitUntil:
+    visible: "Get started"
+    timeout: 30000
+- tapOn: "Get started"
+- assertVisible: "Sign in or sign up"
+- tapOn:
+    id: "email"
+- inputText: ${EMAIL}
+- hideKeyboard
+- tapOn: "Send me a code"
+- assertVisible: "Check your email"

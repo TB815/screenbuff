@@ -1,0 +1,38 @@
+:root {
+  /* families */
+  --font-fat: 'Bagel Fat One', 'Gabarito', system-ui, sans-serif;      /* wordmark + big numerals ONLY */
+  --font-display: 'Gabarito', 'Figtree', system-ui, sans-serif;        /* titles, headings */
+  --font-ui: 'Figtree', system-ui, -apple-system, sans-serif;          /* UI + body */
+  --font-review: 'Newsreader', Georgia, serif;                         /* long-form reviews */
+  --font-mono: 'JetBrains Mono', ui-monospace, monospace;              /* S2 E7, labels, stats meta */
+
+  /* scale: size / line-height */
+  --type-fat-xl: 88px;
+  --type-fat-lg: 56px;
+  --type-fat-md: 44px;
+  --type-display-xl: 40px;
+  --type-display-lg: 32px;
+  --type-title: 24px;
+  --type-heading: 20px;
+  --type-subheading: 17px;
+  --type-body: 15px;
+  --type-body-sm: 13px;
+  --type-review: 17px;
+  --type-review-sm: 15px;
+  --type-caption: 12px;
+  --type-label: 10px;
+
+  --leading-tight: 1.05;
+  --leading-snug: 1.2;
+  --leading-body: 1.5;
+  --leading-review: 1.6;
+
+  --tracking-display: -0.02em;
+  --tracking-label: 0.1em;
+
+  --weight-regular: 400;
+  --weight-medium: 500;
+  --weight-semibold: 600;
+  --weight-bold: 700;
+  --weight-heavy: 800;
+}

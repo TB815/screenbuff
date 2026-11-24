@@ -1,0 +1,100 @@
+# The main safety net: every pull request and every push to main runs the checks below.
+# Branch protection on main requires the "ci" check to be green before anything can merge.
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ci:
+    name: ci
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      # The pnpm version comes from "packageManager" in the root package.json.
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Lint
+        run: pnpm lint
+
+      - name: Typecheck
+        run: pnpm typecheck
+
+      # Vercel builds before the site has any settings in some cases (and every
+      # page that needs them must read them per request), so the build must
+      # succeed with none set.
+      - name: Web build without settings
+        run: pnpm --filter @screenbuff/web build
+
+      # The local Supabase stack (database, login, API, fake inbox) runs in Docker on the runner.
+      # Studio, image resizing, edge functions and logging are not needed for the tests.
+      - name: Start local Supabase
+        run: pnpm exec supabase start -x studio,imgproxy,edge-runtime,logflare,vector
+
+      - name: Database tests (pgTAP)
+        run: pnpm db:test
+
+      # Hand the local stack's address and public key to the tests. Read from the running stack,
+      # never written down in the repo.
+      - name: Export local Supabase settings
+        run: |
+          pnpm exec supabase status -o env > "$RUNNER_TEMP/supabase.env"
+          api_url="$(grep '^API_URL=' "$RUNNER_TEMP/supabase.env" | cut -d= -f2- | tr -d '"')"
+          anon_key="$(grep '^ANON_KEY=' "$RUNNER_TEMP/supabase.env" | cut -d= -f2- | tr -d '"')"
+          if [ -z "$api_url" ] || [ -z "$anon_key" ]; then
+            echo "Could not read API_URL / ANON_KEY from supabase status" >&2
+            exit 1
+          fi
+          echo "::add-mask::$anon_key"
+          {
+            echo "SUPABASE_URL=$api_url"
+            echo "SUPABASE_ANON_KEY=$anon_key"
+            echo "NEXT_PUBLIC_SUPABASE_URL=$api_url"
+            echo "NEXT_PUBLIC_SUPABASE_ANON_KEY=$anon_key"
+          } >> "$GITHUB_ENV"
+
+      - name: Unit tests
+        run: pnpm test
+
+      - name: Integration tests (against the local stack)
+        run: pnpm --filter @screenbuff/db test:integration
+
+      - name: Install Playwright browser
+        run: pnpm --filter @screenbuff/web exec playwright install --with-deps chromium
+
+      # Playwright builds the site and serves the production build on port 3100.
+      - name: Web end-to-end tests
+        run: pnpm --filter @screenbuff/web e2e
+
+      - name: Upload Playwright report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: |
+            apps/web/playwright-report
+            apps/web/test-results
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Stop local Supabase
+        if: always()
+        run: pnpm exec supabase stop --no-backup
