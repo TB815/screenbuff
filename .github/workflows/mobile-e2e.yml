@@ -30,6 +30,17 @@ jobs:
       # build). Remove once the SENTRY_AUTH_TOKEN secret exists.
       SENTRY_DISABLE_AUTO_UPLOAD: "true"
     steps:
+      # GitHub's machine runs out of disk with the database images plus the Android native
+      # build. Delete big preinstalled tools this job never uses (.NET, Haskell, Swift, Boost,
+      # CodeQL). The Android SDK, Java and Node stay.
+      - name: Free disk space
+        run: |
+          df -h /
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/share/swift \
+            /usr/local/share/boost /opt/hostedtoolcache/CodeQL /usr/local/share/powershell
+          sudo docker image prune --all --force
+          df -h /
+
       - uses: actions/checkout@v4
 
       - uses: pnpm/action-setup@v4
@@ -47,7 +58,9 @@ jobs:
       - run: pnpm install --frozen-lockfile
 
       - name: Start local Supabase
-        run: pnpm exec supabase start -x studio,imgproxy,edge-runtime,logflare,vector
+        # The phone flows only need sign-in (auth), the API (rest/kong), the database and
+        # Mailpit for the codes, so skip the other services to save disk.
+        run: pnpm exec supabase start -x studio,imgproxy,edge-runtime,logflare,vector,realtime,storage-api,postgres-meta,supavisor
 
       - name: Read the local public key
         run: |
