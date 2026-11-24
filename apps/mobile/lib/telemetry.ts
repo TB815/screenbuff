@@ -1,4 +1,9 @@
-import { scrubBreadcrumb, scrubErrorEvent, setAnalyticsSink } from "@screenbuff/analytics";
+import {
+  scrubAnalyticsEvent,
+  scrubBreadcrumb,
+  scrubErrorEvent,
+  setAnalyticsSink,
+} from "@screenbuff/analytics";
 import * as Sentry from "@sentry/react-native";
 import PostHog from "posthog-react-native";
 import { publicEnv } from "./env";
@@ -25,6 +30,7 @@ export function startTelemetry(): void {
       sendDefaultPii: false,
       beforeSend: (event) => scrubErrorEvent(event),
       beforeBreadcrumb: (breadcrumb) => scrubBreadcrumb(breadcrumb),
+      beforeSendTransaction: (event) => scrubErrorEvent(event),
     });
   }
 
@@ -34,6 +40,8 @@ export function startTelemetry(): void {
       // Only the events we name; no screen recording.
       enableSessionReplay: false,
       captureAppLifecycleEvents: false,
+      // Every event is scrubbed of email addresses, keys like token or code, and ?query / #hash.
+      before_send: (event) => (event ? scrubAnalyticsEvent(event) : event),
     });
     setAnalyticsSink({
       capture: (event, props) =>

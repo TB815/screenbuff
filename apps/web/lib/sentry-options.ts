@@ -16,6 +16,7 @@ export function sentryOptions() {
     // Never attach IP addresses, cookies or the signed-in person's details automatically.
     sendDefaultPii: false,
     beforeSend: (event: ErrorEvent) => scrubErrorEvent(event),
+    beforeSendTransaction: <T extends object>(event: T) => scrubErrorEvent(event),
     beforeBreadcrumb: (breadcrumb: Breadcrumb) => scrubBreadcrumb(breadcrumb),
   };
 }

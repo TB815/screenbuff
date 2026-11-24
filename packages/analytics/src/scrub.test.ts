@@ -40,3 +40,26 @@ describe("scrub", () => {
     expect(input).toEqual({ email: "a@b.com", nested: { token: "t", ok: 1 } });
   });
 });
+
+describe("scrub, harder cases", () => {
+  it("drops keys that contain a sensitive word", () => {
+    expect(scrub({ access_token: "t", emailAddress: "x", status: "ok" })).toEqual({ status: "ok" });
+  });
+
+  it("keeps dates", () => {
+    const when = new Date("2026-01-01");
+    expect(scrub({ when })).toEqual({ when });
+  });
+
+  it("does not crash on circular objects", () => {
+    const loop: Record<string, unknown> = { name: "a" };
+    loop.self = loop;
+    expect(scrub({ loop })).toEqual({ loop: { name: "a", self: "[circular]" } });
+  });
+
+  it("stops at a sane depth", () => {
+    let deep: Record<string, unknown> = { end: true };
+    for (let i = 0; i < 50; i++) deep = { next: deep };
+    expect(() => scrub(deep)).not.toThrow();
+  });
+});

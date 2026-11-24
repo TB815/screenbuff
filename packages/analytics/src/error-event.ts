@@ -1,43 +1,60 @@
-import { scrub } from "./scrub";
+import { redact, stripQuery } from "./scrub";
 
-// Just the parts of a Sentry event and breadcrumb we touch, so this package needs no Sentry SDK.
-interface ErrorEventLike {
-  extra?: Record<string, unknown>;
-  contexts?: Record<string, unknown>;
-  breadcrumbs?: BreadcrumbLike[];
-  user?: { email?: unknown; ip_address?: unknown };
-  request?: { cookies?: unknown; headers?: unknown };
+// Sentry's event types are large and differ per SDK, so these helpers work on any object.
+type Loose = Record<string, unknown>;
+const asLoose = (value: unknown): Loose | undefined =>
+  typeof value === "object" && value !== null ? (value as Loose) : undefined;
+
+/** For Sentry's beforeBreadcrumb: redacts the message and cleans the data. */
+export function scrubBreadcrumb<T extends object>(breadcrumb: T): T {
+  const clean = redact(breadcrumb) as Loose;
+  if (clean.data !== undefined) clean.data = redact(clean.data, true);
+  return clean as T;
 }
 
-interface BreadcrumbLike {
-  data?: Record<string, unknown>;
-}
-
-/** For Sentry's beforeBreadcrumb: scrubs the breadcrumb's data. */
-export function scrubBreadcrumb<T extends BreadcrumbLike>(breadcrumb: T): T {
-  return breadcrumb.data ? { ...breadcrumb, data: scrub(breadcrumb.data) } : breadcrumb;
+function cleanSpans(spans: unknown): unknown {
+  if (!Array.isArray(spans)) return spans;
+  return spans.map((span: unknown) => {
+    const item = asLoose(span);
+    if (item?.data !== undefined) item.data = redact(item.data, true);
+    return item ?? span;
+  });
 }
 
 /**
- * For Sentry's beforeSend: scrubs extra, contexts and breadcrumbs, drops the user's email and
- * IP address (the user id stays) and drops cookies and headers from the request.
+ * For Sentry's beforeSend and beforeSendTransaction. Every piece of text anywhere in the event
+ * has email addresses replaced with "[email]" and link query strings removed. Extra data,
+ * contexts, tags and span data also lose keys such as email or token. The user keeps only
+ * their id, and the request loses cookies, headers, body and query string.
  */
-export function scrubErrorEvent<T extends ErrorEventLike>(event: T): T {
-  const clean: T = { ...event };
-  if (event.extra) clean.extra = scrub(event.extra);
-  if (event.contexts) clean.contexts = scrub(event.contexts);
-  if (event.breadcrumbs) clean.breadcrumbs = event.breadcrumbs.map(scrubBreadcrumb);
-  if (event.user) {
-    const user = { ...event.user };
+export function scrubErrorEvent<T extends object>(event: T): T {
+  const clean = redact(event) as Loose;
+  for (const key of ["extra", "contexts", "tags"]) {
+    if (clean[key] !== undefined) clean[key] = redact(clean[key], true);
+  }
+  if (Array.isArray(clean.breadcrumbs)) {
+    clean.breadcrumbs = clean.breadcrumbs.map((crumb: unknown) =>
+      typeof crumb === "object" && crumb !== null ? scrubBreadcrumb(crumb) : crumb,
+    );
+  }
+  if ("spans" in clean) clean.spans = cleanSpans(clean.spans);
+  const user = asLoose(clean.user);
+  if (user) {
     delete user.email;
     delete user.ip_address;
-    clean.user = user;
+    delete user.username;
   }
-  if (event.request) {
-    const request = { ...event.request };
-    delete request.cookies;
-    delete request.headers;
-    clean.request = request;
+  const request = asLoose(clean.request);
+  if (request) {
+    for (const key of ["cookies", "headers", "data", "query_string"]) delete request[key];
+    if (typeof request.url === "string") request.url = stripQuery(request.url);
   }
-  return clean;
+  return clean as T;
+}
+
+/** For PostHog's before_send (web and phone): cleans the event's properties. */
+export function scrubAnalyticsEvent<T extends object>(event: T): T {
+  const clean = { ...event } as Loose;
+  if (clean.properties !== undefined) clean.properties = redact(clean.properties, true);
+  return clean as T;
 }

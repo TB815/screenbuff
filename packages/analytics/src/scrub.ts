@@ -1,30 +1,95 @@
 // Removes personal data before anything is sent to error tracking or analytics.
 
-const SENSITIVE_KEYS = new Set(["email", "phone", "password", "token", "code"]);
+const SENSITIVE_WORDS = new Set(["email", "phone", "password", "token", "code"]);
+// Query strings and fragments can carry codes and email addresses, so they never leave.
+const QUERY_WORDS = new Set(["query", "fragment"]);
 const EMAIL_PATTERN = /[^\s@]+@[^\s@]+\.[^\s@]+/;
+const EMAIL_EVERYWHERE =
+  /[^\s@"'<>(){}[\],;:/?&=#]+@[^\s@"'<>(){}[\],;:/?&=#]+\.[^\s@"'<>(){}[\],;:/?&=#]+/g;
+// A web address followed by ?query or #fragment, inside any piece of text.
+const URL_WITH_EXTRAS = /(\b[a-z][a-z0-9+.-]*:\/\/[^\s?#"'<>]*)[?#][^\s"'<>]*/gi;
+const MAX_DEPTH = 12;
 
-const isEmailText = (value: unknown): boolean =>
-  typeof value === "string" && EMAIL_PATTERN.test(value);
+/** Splits a key into lower-case words: "access_token", "accessToken", "http.query" all work. */
+function wordsOf(key: string): string[] {
+  return key
+    .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter(Boolean);
+}
 
-const isPlainObject = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
+const hasWord = (key: string, words: Set<string>) => wordsOf(key).some((w) => words.has(w));
+const isUrlKey = (key: string) => /url|href|referrer|uri|^(from|to)$/i.test(key);
 
-function scrubValue(value: unknown): unknown {
-  if (Array.isArray(value)) {
-    return value.filter((item) => !isEmailText(item)).map(scrubValue);
+/** Replaces every email address in the text with "[email]" and drops ?query / #fragment from links. */
+export function redactText(text: string): string {
+  return text.replace(URL_WITH_EXTRAS, "$1").replace(EMAIL_EVERYWHERE, "[email]");
+}
+
+/** A link or path without its ?query and #fragment. */
+export function stripQuery(url: string): string {
+  return url.split(/[?#]/, 1)[0] ?? "";
+}
+
+interface Options {
+  /** Remove keys named after sensitive words (email, token, ...). */
+  dropKeys: boolean;
+  /** What to do with text that contains an email address. */
+  emails: "drop" | "redact";
+}
+
+function walk(value: unknown, options: Options, seen: WeakSet<object>, depth: number): unknown {
+  if (typeof value === "string") return redactText(value);
+  if (typeof value !== "object" || value === null) return value;
+  if (value instanceof Date) return value;
+  if (value instanceof Error) return redactText(value.message);
+  if (seen.has(value)) return "[circular]";
+  if (depth >= MAX_DEPTH) return "[too deep]";
+  seen.add(value);
+  try {
+    if (Array.isArray(value)) {
+      return value
+        .filter((item) => !(options.emails === "drop" && isEmailText(item)))
+        .map((item) => walk(item, options, seen, depth + 1));
+    }
+    // Plain objects and class instances alike: copy what they hold, minus what is sensitive.
+    const clean: Record<string, unknown> = {};
+    for (const [key, inner] of Object.entries(value as Record<string, unknown>)) {
+      if (hasWord(key, QUERY_WORDS)) continue;
+      if (options.dropKeys && hasWord(key, SENSITIVE_WORDS)) continue;
+      if (options.emails === "drop" && isEmailText(inner)) continue;
+      clean[key] =
+        typeof inner === "string" && isUrlKey(key)
+          ? redactText(stripQuery(inner))
+          : walk(inner, options, seen, depth + 1);
+    }
+    return clean;
+  } finally {
+    seen.delete(value);
   }
-  return isPlainObject(value) ? scrub(value) : value;
+}
+
+function isEmailText(value: unknown): boolean {
+  return typeof value === "string" && EMAIL_PATTERN.test(value);
 }
 
 /**
- * A copy of `props` without keys named email, phone, password, token or code (any capital
- * letters), without any text value that contains an email address, at any depth.
+ * A copy of `props` without keys that contain the words email, phone, password, token or code
+ * (any capital letters, e.g. email_address, accessToken), without any text value that contains
+ * an email address, at any depth. Dates are kept; circular references can't cause a crash.
  */
 export function scrub(props: Record<string, unknown>): Record<string, unknown> {
-  const clean: Record<string, unknown> = {};
-  for (const [key, value] of Object.entries(props)) {
-    if (SENSITIVE_KEYS.has(key.toLowerCase()) || isEmailText(value)) continue;
-    clean[key] = scrubValue(value);
-  }
-  return clean;
+  return walk(props, { dropKeys: true, emails: "drop" }, new WeakSet(), 0) as Record<
+    string,
+    unknown
+  >;
+}
+
+/**
+ * Like scrub, but keeps the field and replaces email addresses inside text with "[email]".
+ * Used for error reports and analytics events, where fields must stay in place.
+ */
+export function redact<T>(value: T, dropKeys = false): T {
+  return walk(value, { dropKeys, emails: "redact" }, new WeakSet(), 0) as T;
 }

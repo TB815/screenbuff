@@ -1,4 +1,4 @@
-import { setAnalyticsSink } from "@screenbuff/analytics";
+import { scrubAnalyticsEvent, setAnalyticsSink } from "@screenbuff/analytics";
 import posthog from "posthog-js";
 
 const POSTHOG_HOST = "https://us.i.posthog.com";
@@ -19,6 +19,9 @@ export function startPostHog(): void {
     disable_session_recording: true,
     // People without an id (not signed in) are counted but don't get a profile.
     person_profiles: "identified_only",
+    // Page addresses lose their ?query and #hash, and every event is scrubbed of email addresses
+    // and keys like token or code, whatever sent it (including automatic page views).
+    before_send: (event) => (event ? scrubAnalyticsEvent(event) : event),
   });
   setAnalyticsSink({
     capture: (event, props) => posthog.capture(event, props),

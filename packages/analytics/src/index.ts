@@ -1,7 +1,7 @@
 import { scrub } from "./scrub";
 
 export { scrub } from "./scrub";
-export { scrubBreadcrumb, scrubErrorEvent } from "./error-event";
+export { scrubAnalyticsEvent, scrubBreadcrumb, scrubErrorEvent } from "./error-event";
 
 export type AnalyticsEvent =
   "signed_up" | "signed_in" | "username_claimed" | "signed_out" | "account_deleted";
