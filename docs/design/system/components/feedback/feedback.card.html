@@ -1,0 +1,48 @@
+<!-- @dsCard group="Components" viewport="700x640" name="Feedback" -->
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="../../styles.css">
+<style>
+body{margin:0;min-height:640px;box-sizing:border-box;padding:24px;background:var(--bg);color:var(--text);font-family:var(--font-ui)}
+.r{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+.c{display:flex;flex-direction:column;gap:20px}
+.l{font:500 10px var(--font-mono);letter-spacing:.1em;text-transform:uppercase;color:var(--text-muted);width:100%}
+
+</style>
+<script src="https://unpkg.com/react@18.3.1/umd/react.production.min.js"></script>
+<script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.production.min.js"></script>
+<script src="https://unpkg.com/@babel/standalone@7.29.0/babel.min.js"></script>
+<script src="../../preview/loader.js"></script>
+</head>
+<body>
+<div id="root"></div>
+<script type="text/babel">
+loadMarquee('../../').then((M) => {
+  const { Sheet, Toast, CoachMark, EmptyState, Skeleton, Button, RatingInput } = M;
+  function App() {
+    const [r, setR] = React.useState(4);
+    return (
+      <div className="r" style={{ alignItems: 'flex-start', gap: 24, flexWrap: 'nowrap' }}>
+        <div style={{ position: 'relative', width: 320, height: 560, flex: 'none', borderRadius: 20, overflow: 'hidden', background: 'var(--surface-2)' }}>
+          <div style={{ padding: 16, display: 'flex', gap: 12 }}><Skeleton poster width={88} /><div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 10 }}><Skeleton width="80%" height={20} /><Skeleton width="50%" /><Skeleton width="65%" /></div></div>
+          <Sheet title="What did you think?" onClose={() => {}}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 16, paddingTop: 8 }}><RatingInput value={r} onChange={setR} size={34} /><Button full>Save</Button></div>
+          </Sheet>
+        </div>
+        <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 24, alignItems: 'flex-start' }}>
+          <Toast action="Undo">Logged. Nice one.</Toast>
+          <CoachMark title="Pick your Top 5">You just rated a show. Rank your five favorite episodes and see how fans voted.</CoachMark>
+          <EmptyState style={{ alignSelf: 'stretch', background: 'var(--surface-1)', borderRadius: 14 }} glyph="0" title="Nothing logged yet" action={<Button icon="search">Find something</Button>}>
+            Rate the last thing you watched. It takes two taps.
+          </EmptyState>
+        </div>
+      </div>
+    );
+  }
+  ReactDOM.createRoot(document.getElementById('root')).render(<App />);
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,48 @@
+<!-- @dsCard group="Components" viewport="700x440" name="Navigation" -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="../../styles.css">
+<style>
+body{margin:0;min-height:440px;box-sizing:border-box;padding:24px;background:var(--bg);color:var(--text);font-family:var(--font-ui)}
+.r{display:flex;gap:16px;align-items:flex-start}
+.c{display:flex;flex-direction:column;gap:20px}
+</style>
+<script src="https://unpkg.com/react@18.3.1/umd/react.production.min.js"></script>
+<script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.production.min.js"></script>
+<script src="https://unpkg.com/@babel/standalone@7.29.0/babel.min.js"></script>
+<script src="../../preview/loader.js"></script>
+</head>
+<body>
+<div id="root"></div>
+<script type="text/babel">
+loadMarquee('../../').then((M) => {
+  const { TopNav, NavRail, RadioRow } = M;
+  function App() {
+    const [a, setA] = React.useState('Home');
+    const [r, setR] = React.useState('home');
+    const [q, setQ] = React.useState('spoiler');
+    return (
+      <div className="c">
+        <div style={{ zoom: 0.62, border: '1px solid var(--border)', borderRadius: 14, overflow: 'hidden' }}>
+          <TopNav items={['Home', 'Diary', 'Lists', 'Stats']} active={a} onNav={setA} user="Riley Chen" />
+        </div>
+        <div className="r" style={{ gap: 32 }}>
+          <NavRail style={{ height: 330, borderRadius: 14, border: '1px solid var(--border)' }} active={r} onNav={setR}
+            items={[{ id: 'home', icon: 'house', label: 'Home' }, { id: 'search', icon: 'search', label: 'Search' }, { id: 'profile', icon: 'user', label: 'Profile' }]} />
+          <div style={{ flex: 1 }}>
+            <div style={{ font: '700 17px var(--font-display)', marginBottom: 4 }}>RadioRow (core)</div>
+            <RadioRow label="Spoilers without a warning" checked={q === 'spoiler'} onChange={() => setQ('spoiler')} />
+            <RadioRow label="Harassment or hate" description="Attacks on a person or group" checked={q === 'hate'} onChange={() => setQ('hate')} />
+            <RadioRow label="Spam" checked={q === 'spam'} onChange={() => setQ('spam')} />
+          </div>
+        </div>
+      </div>
+    );
+  }
+  ReactDOM.createRoot(document.getElementById('root')).render(<App />);
+});
+</script>
+</body>
+</html>

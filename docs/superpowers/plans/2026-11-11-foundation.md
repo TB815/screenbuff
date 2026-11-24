@@ -4,13 +4,13 @@
 
 **Goal:** A working, deployed skeleton of Screenbuff. A person can open the website or the phone app, sign up with email (Google when configured, Apple once the Apple account exists), pick a username, see a placeholder Home, sign out, and delete their account. Tests, error tracking, analytics, and deploys run automatically.
 
-**Architecture:** A Turborepo monorepo with `apps/web` (Next.js) and `apps/mobile` (Expo Router) sharing code from `packages/*`. Supabase provides Postgres, auth and storage. The schema lives in SQL migrations, has row-level security, and is tested with pgTAP. The visual design isn't ready yet, so the UI uses a **placeholder theme** in `packages/ui/tokens.ts`. When the Claude Design output arrives, it replaces that one file.
+**Architecture:** A Turborepo monorepo with `apps/web` (Next.js) and `apps/mobile` (Expo Router) sharing code from `packages/*`. Supabase provides Postgres, auth and storage. The schema lives in SQL migrations, has row-level security, and is tested with pgTAP. The look comes from the Claude Design system in `docs/design/system/`, translated into shared tokens in `packages/ui/src/tokens.ts`.
 
 **Tech Stack:** TypeScript, pnpm, Turborepo, Next.js (App Router), Expo + Expo Router, Tamagui, Supabase (CLI + local Docker stack), Zod, Vitest, Playwright, Maestro, Sentry, PostHog, GitHub Actions, Vercel, Expo EAS.
 
 **Spec:** `docs/superpowers/specs/2026-11-10-marquee-design.md` (§3 Constraints, §4 Switching & accounts, §5 Tech stack, §10–11)
 
-**Not in this piece (on purpose):** the TMDB catalog and title pages (piece 2), Turnstile and trust levels (piece 5; it needs a mobile captcha story), data export (piece 4), subscriptions (piece 9), and the real visual design (waiting on Claude Design).
+**Not in this piece (on purpose):** the TMDB catalog and title pages (piece 2), Turnstile and trust levels (piece 5; it needs a mobile captcha story), data export (piece 4), subscriptions (piece 9), and the design system's media, social and stats components (built in the pieces that need them).
 
 ## Before you start (Tyler, one-time, ~1 hour)
 
@@ -155,25 +155,33 @@ test("brand constants are defined", () => {
 - [ ] **Step 4: Run tests.** Expected: PASS.
 - [ ] **Step 5: Commit** `feat(db): shared typed client and username helpers`
 
-### Task 5: Shared UI package with placeholder theme
+### Task 5: Shared UI package built from the Claude Design system
+
+**Source of truth:** `docs/design/system/`. Read `readme.md` first (voice, color, type, tilt, radius and motion rules). Tokens come from `tokens/colors.css`, `tokens/typography.css` and `tokens/spacing.css`; component specs from `components/core/Button.*` and `components/core/Input.*`. The design files still say "Marquee"; the app name comes only from `APP_NAME`.
 
 **Files:**
-- Create: `packages/ui/package.json`, `packages/ui/src/tokens.ts`, `packages/ui/src/contrast.ts`, `packages/ui/src/tamagui.config.ts`, `packages/ui/src/components/{Button,TextField,Screen,Heading,Body}.tsx`, `packages/ui/src/index.ts`
+- Create: `packages/ui/package.json`, `packages/ui/src/tokens.ts`, `packages/ui/src/contrast.ts`, `packages/ui/src/tamagui.config.ts`, `packages/ui/src/fonts.ts`, `packages/ui/src/components/{Button,TextField,Screen,Heading,Body,Wordmark}.tsx`, `packages/ui/src/index.ts`
 - Test: `packages/ui/src/contrast.test.ts`, `packages/ui/src/tokens.test.ts`
 
 **Interfaces:**
 - Produces:
-  - `tokens.ts` exports `themes: { dark: ThemeColors; light: ThemeColors }`, where `ThemeColors = { background, surface, text, textMuted, accent, accentText, danger, border }` (hex strings). The placeholder values are neutral grays with a warm amber accent, clearly marked `// PLACEHOLDER — replace with Claude Design tokens`. Dark is the default theme.
-  - `contrastRatio(fg: string, bg: string): number` (WCAG 2.x relative luminance)
-  - Tamagui config built from `themes`, plus the components `Button` (props: `label`, `onPress`, `variant: "primary" | "secondary" | "ghost"`, `loading?`, `disabled?`; min height 44), `TextField` (`label`, `value`, `onChangeText`, `error?`, `keyboardType?`, `autoComplete?`), `Screen`, `Heading`, and `Body`.
+  - `tokens.ts` exports `themes: { dark: ThemeColors; light: ThemeColors }`, with every color variable from `tokens/colors.css` in camelCase (`bg`, `surface1`–`surface3`, `border`, `borderStrong`, `text`, `textSoft`, `textMuted`, `accent`, `accentHover`, `accentPress`, `onAccent`, `accentSoft`, `sticker`, `onSticker`, `rating`, `ratingEmpty`, `success`, `warning`, `danger`, `onDanger`, `scrim`, `spoilerVeil`, `posterProtect`), with values copied exactly. It also exports `space`, `radius`, `fontSize`, `lineHeight`, `duration` and `easing` from `spacing.css`/`typography.css` (px values as numbers). Dark is the default theme.
+  - `fonts.ts` exports `fontFamilies = { fat: "Bagel Fat One", display: "Gabarito", ui: "Figtree", review: "Newsreader", mono: "JetBrains Mono" }`. Web loads them with `next/font/google`; mobile with the `@expo-google-fonts/*` packages.
+  - `contrastRatio(fg: string, bg: string): number` (WCAG 2.x relative luminance, for 6-digit hex)
+  - A Tamagui config built from these tokens, plus these components (every one sets `accessibilityRole` and `accessibilityLabel`):
+    - `Button`: `label`, `onPress`, `variant: "primary" | "secondary" | "ghost"`, `loading?`, `disabled?`; min height 44, radius 12, Figtree semibold; primary uses `accent`/`onAccent`
+    - `TextField`: `label`, `value`, `onChangeText`, `error?`, `keyboardType?`, `autoComplete?`; 1px `border` hairline, radius 12
+    - `Screen`, `Heading` (Gabarito, -0.02em), `Body` (Figtree 15/1.5)
+    - `Wordmark`: renders `APP_NAME` lowercase in Bagel Fat One, rotated -3deg, `accent` color
 
 - [ ] **Step 1: Write failing tests**
   - `contrastRatio("#000000", "#ffffff")` ≈ 21 (to 1 decimal); same color → 1
-  - for both `dark` and `light`: `text` on `background` ≥ 4.5, `text` on `surface` ≥ 4.5, `textMuted` on `background` ≥ 4.5, `accentText` on `accent` ≥ 4.5. This test makes sure the real design tokens also pass AA when they arrive.
+  - for both `dark` and `light`: `text`, `textSoft` and `textMuted` on `bg` and on `surface1` are each ≥ 4.5; `onAccent` on `accent` ≥ 4.5; `onSticker` on `sticker` ≥ 4.5; `onDanger` on `danger` ≥ 4.5. Any pair that fails gets reported back to Tyler as a design question. Don't change a design color without asking.
+  - `themes.dark.bg === "#171615"` and `themes.light.accent === "#4458D6"` (spot-checks that values were copied, not invented)
 - [ ] **Step 2: Run tests.** Expected: FAIL.
-- [ ] **Step 3: Implement** the tokens, the contrast function, the Tamagui config and the components. Every component sets `accessibilityRole` and `accessibilityLabel`.
+- [ ] **Step 3: Implement** the tokens, fonts, contrast function, Tamagui config and components.
 - [ ] **Step 4: Run tests.** Expected: PASS.
-- [ ] **Step 5: Commit** `feat(ui): shared Tamagui theme (placeholder) and base components`
+- [ ] **Step 5: Commit** `feat(ui): shared Tamagui theme from the design system, base components`
 
 ### Task 6: Web app with sign-in, onboarding, Home and account deletion
 

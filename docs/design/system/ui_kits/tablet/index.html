@@ -1,0 +1,42 @@
+<!-- @dsCard group="Tablet" viewport="900x1180" subtitle="834 x 1112 portrait: nav rail replaces the tab bar, two-column pages, dialogs instead of sheets" name="Tablet layout" -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Marquee tablet layout</title>
+<link rel="stylesheet" href="../../styles.css">
+<style>
+html,body{margin:0;min-height:100%}
+body{background:#0F0E0D;font-family:var(--font-ui);display:flex;justify-content:center;padding:24px 0}
+*::-webkit-scrollbar{display:none}
+</style>
+<script src="https://unpkg.com/react@18.3.1/umd/react.production.min.js"></script>
+<script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.production.min.js"></script>
+<script src="https://unpkg.com/@babel/standalone@7.29.0/babel.min.js"></script>
+<script src="../../preview/loader.js"></script>
+<script src="../web/data.js"></script>
+</head>
+<body>
+<div id="root"><div style="padding:48px;font:500 15px var(--font-ui);color:#A8A39B">Loading Marquee…</div></div>
+<script type="text/babel" src="../web/WebScreens.jsx"></script>
+<script type="text/babel">
+function App() {
+  const { NavRail, IconButton } = window.Marquee;
+  const [theme, setTheme] = React.useState('dark');
+  const app = useMarqueeApp();
+  const items = [{ id: 'Home', icon: 'house', label: 'Home' }, { id: 'Profile', icon: 'user', label: 'Profile' }, { id: 'Diary', icon: 'calendar-days', label: 'Diary' }, { id: 'Lists', icon: 'list', label: 'Lists' }, { id: 'Stats', icon: 'bar-chart-3', label: 'Stats' }];
+  return (
+    <div data-theme={theme} style={{ position: 'relative', width: 834, height: 1112, display: 'flex', borderRadius: 28, overflow: 'hidden', transform: 'translateZ(0)',
+      background: 'var(--bg)', color: 'var(--text)', boxShadow: '0 0 0 10px #000, 0 0 0 11px #3A3733' }}>
+      <NavRail items={items} active={app.page} onNav={app.nav} onLog={app.log} />
+      <main style={{ flex: 1, minWidth: 0, overflowY: 'auto', padding: '32px 24px 64px' }}>{app.screen}</main>
+      <IconButton icon={theme === 'dark' ? 'sun' : 'moon'} label="Toggle light and dark" onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')} style={{ position: 'absolute', right: 8, top: 8, zIndex: 5 }} />
+      {app.overlays}
+    </div>
+  );
+}
+loadMarquee('../../').then((M) => { window.Marquee = M; ReactDOM.createRoot(document.getElementById('root')).render(<App />); });
+</script>
+</body>
+</html>

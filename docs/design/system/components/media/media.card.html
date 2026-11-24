@@ -1,0 +1,52 @@
+<!-- @dsCard group="Components" viewport="700x700" name="Media" -->
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="../../styles.css">
+<style>
+body{margin:0;min-height:700px;box-sizing:border-box;padding:24px;background:var(--bg);color:var(--text);font-family:var(--font-ui)}
+.r{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+.c{display:flex;flex-direction:column;gap:20px}
+.l{font:500 10px var(--font-mono);letter-spacing:.1em;text-transform:uppercase;color:var(--text-muted);width:100%}
+
+</style>
+<script src="https://unpkg.com/react@18.3.1/umd/react.production.min.js"></script>
+<script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.production.min.js"></script>
+<script src="https://unpkg.com/@babel/standalone@7.29.0/babel.min.js"></script>
+<script src="../../preview/loader.js"></script>
+</head>
+<body>
+<div id="root"></div>
+<script type="text/babel">
+loadMarquee('../../').then((M) => {
+  const { Poster, RatingDisplay, RatingInput, ReviewCard, ProviderChip } = M;
+  function App() {
+    const [r, setR] = React.useState(4.5);
+    return (
+      <div className="c">
+        <div className="r" style={{ alignItems: 'flex-end', gap: 20 }}>
+          <Poster title="The Long Intermission" meta="FILM · 2026" size="lg" tilt={-2} />
+          <Poster title="Harbor Lights" kind="tv" color="#2F4A5E" ink="#F2EEE6" size="md" />
+          <Poster title="Paper Moons" color="#C8553D" ink="#F2EEE6" size="sm" />
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+            <RatingDisplay value={4.5} showValue count="12k ratings" />
+            <RatingDisplay value={3} size={14} />
+            <RatingInput value={r} onChange={setR} />
+            <div className="r" style={{ gap: 8 }}><ProviderChip name="Lantern+" note="Included" /><ProviderChip name="Orbit" note="Rent from $3.99" /></div>
+          </div>
+        </div>
+        <div className="r" style={{ alignItems: 'flex-start', gap: 16, flexWrap: 'nowrap' }}>
+          <ReviewCard style={{ flex: 1 }} author="Dana Okafor" date="Watched Mar 2" rating={4.5} likes={128} comments={14} liked sticker="fan favorite"
+            text="The last twenty minutes are so quiet you can hear the whole theater deciding whether to forgive him. I did." />
+          <ReviewCard style={{ flex: 1 }} author="Sam Reyes" date="Watched Feb 27" rating={3} likes={9} comments={2} spoiler imported
+            text="I did not see the brother coming back. Should have, honestly. The ferry scene is still the best thing in it." />
+        </div>
+      </div>
+    );
+  }
+  ReactDOM.createRoot(document.getElementById('root')).render(<App />);
+});
+</script>
+</body>
+</html>

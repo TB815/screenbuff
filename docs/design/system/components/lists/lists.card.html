@@ -1,0 +1,44 @@
+<!-- @dsCard group="Components" viewport="700x420" name="Lists + diary" -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="../../styles.css">
+<style>
+body{margin:0;min-height:420px;box-sizing:border-box;padding:24px;background:var(--bg);color:var(--text);font-family:var(--font-ui)}
+.r{display:flex;gap:16px;align-items:flex-start}
+.c{display:flex;flex-direction:column;gap:20px}
+</style>
+<script src="https://unpkg.com/react@18.3.1/umd/react.production.min.js"></script>
+<script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.production.min.js"></script>
+<script src="https://unpkg.com/@babel/standalone@7.29.0/babel.min.js"></script>
+<script src="../../preview/loader.js"></script>
+</head>
+<body>
+<div id="root"></div>
+<script type="text/babel">
+loadMarquee('../../').then((M) => {
+  const { ListCard, DiaryRow, Poster } = M;
+  function App() {
+    return (
+      <div className="r" style={{ gap: 32 }}>
+        <div className="c" style={{ flex: 1, gap: 12 }}>
+          <ListCard title="Films to watch on a train" by="by Leo" count="12 titles" posters={[{ color: '#C8553D' }, { color: '#1F2A44' }, { color: '#E8DCC2' }, { color: '#5C3B2E' }]} />
+          <ListCard title="Comfort shows, ranked" by="by Priya" count="8 titles" posters={[{ color: '#6B8F71' }, { color: '#F7B733' }, { color: '#8FA2FF' }, { color: '#2F4A5E' }]} />
+          <ListCard title="Under 90 minutes" by="by you" count="31 titles" posters={[{ color: '#0F0E0D' }, { color: '#C8553D' }, { color: '#D8D3C9' }]} />
+        </div>
+        <div style={{ flex: 1 }}>
+          <div style={{ font: '500 10px var(--font-mono)', letterSpacing: '.1em', textTransform: 'uppercase', color: 'var(--text-muted)', paddingBottom: 6 }}>March 2026</div>
+          <DiaryRow day="02" weekday="Mon" title="The Long Intermission" rating={4.5} review poster={<Poster title="The Long Intermission" width={36} />} />
+          <DiaryRow day="28" weekday="Sat" title="Harbor Lights" kind="tv" rating={5} rewatch poster={<Poster title="Harbor Lights" kind="tv" color="#2F4A5E" ink="#F2EEE6" width={36} />} />
+          <DiaryRow day="27" weekday="Fri" title="Paper Moons" rating={3.5} poster={<Poster title="Paper Moons" color="#C8553D" ink="#F2EEE6" width={36} />} />
+          <DiaryRow day="20" weekday="Fri" title="Kettle Black" rating={3} review rewatch poster={<Poster title="Kettle Black" color="#0F0E0D" ink="#F2EEE6" width={36} />} />
+        </div>
+      </div>
+    );
+  }
+  ReactDOM.createRoot(document.getElementById('root')).render(<App />);
+});
+</script>
+</body>
+</html>
