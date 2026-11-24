@@ -1,0 +1,120 @@
+# What Screenbuff counts (tracking plan)
+
+Screenbuff uses **PostHog** to count how people use the app: how many sign up, how many log movies and shows, and whether they come back. This page is the single list of everything it counts, in plain English.
+
+**Where to look:** PostHog → organization **Screenbuff** → project **Screenbuff**. (Cache & Cook is a separate organization; switch with the name in the top-left corner.)
+
+## Privacy rules (always)
+
+- **No names, emails or IP addresses** are ever sent. People are counted by a random ID only.
+- **No screen recordings, no click tracking.** Only the moments listed below are counted.
+- **Never the words people type**: no search text, review text or usernames.
+- Deleting an account also forgets that person on their device.
+
+## The dashboards
+
+| Dashboard | Answers |
+|---|---|
+| **Launch overview** | Are people signing up, finishing setup, logging things and coming back? |
+| **Growth** | Where new people come from: imports, share cards, follows, recommendations, supporters. |
+
+Each chart has a one-line description. Charts for features that aren't built yet show zero until that piece ships, and then fill in by themselves.
+
+## Alerts (emailed to Tyler)
+
+| Alert | Fires when |
+|---|---|
+| Sign-ups dropped sharply | This week's sign-ups are 50% lower than last week's |
+| Many accounts deleted | More than 10 accounts are deleted in one day |
+
+## Everything we count
+
+"Details" are the extra bits of information attached to a moment. All of them are simple labels, never personal information.
+
+### Accounts (live now)
+
+| Moment | When it's counted | Details |
+|---|---|---|
+| `signed_up` | Someone picks their first username, which is when they've truly joined | — |
+| `signed_in` | Someone enters a correct sign-in code (or finishes Google/Apple sign-in) | `method`: `email_code`, `google`, `apple` |
+| `username_claimed` | Someone picks or changes their username | — |
+| `signed_out` | Someone signs out | — |
+| `account_deleted` | Someone deletes their account | — |
+
+### First-time setup (piece 2)
+
+| Moment | When it's counted | Details |
+|---|---|---|
+| `favorites_picked` | Finishes "pick a few favorites" | `count` |
+| `services_picked` | Finishes choosing streaming services | `count` |
+| `onboarding_completed` | Reaches Home for the first time | `skipped_import`: true/false |
+
+### Finding and logging (piece 2)
+
+| Moment | When it's counted | Details |
+|---|---|---|
+| `title_searched` | Runs a search (never the search words) | `results`: how many |
+| `title_viewed` | Opens a movie or show page | `media_type`: `movie` or `tv` |
+| `title_logged` | Logs a movie or show | `media_type`, `rated`, `reviewed`, `rewatch`, `spoiler` (all true/false) |
+| `top5_saved` | Saves their Top 5 episodes for a show | `count` (1–5) |
+| `review_liked` | Likes someone's review | — |
+
+### Lists and friends (piece 3)
+
+| Moment | When it's counted | Details |
+|---|---|---|
+| `list_created` | Makes a list | `ranked`, `collaborative` (true/false) |
+| `watchlist_added` | Adds to their watchlist | `media_type` |
+| `user_followed` | Follows someone | — |
+| `comment_posted` | Comments on a review or list | — |
+
+### Bringing history over (piece 4)
+
+| Moment | When it's counted | Details |
+|---|---|---|
+| `import_started` | Starts an import | `source`: `letterboxd`, `serializd`, `trakt`, `imdb` |
+| `import_completed` | An import finishes | `source`, `items`: how many |
+| `data_exported` | Downloads their data | — |
+
+### Safety (piece 5)
+
+| Moment | When it's counted | Details |
+|---|---|---|
+| `content_reported` | Reports a review, comment, list or user | `kind`, `reason` |
+| `user_blocked` | Blocks someone | — |
+
+### Recommendations (piece 6)
+
+| Moment | When it's counted | Details |
+|---|---|---|
+| `recommendation_opened` | Opens a recommended title | `media_type` |
+| `recommendation_dismissed` | Taps "Not interested" or "Already seen" | `reason` |
+
+### Sharing and Wrapped (piece 7)
+
+| Moment | When it's counted | Details |
+|---|---|---|
+| `share_card_shared` | Shares a card | `kind`: `review`, `top5`, `list`, `favorites`, `wrapped` |
+| `wrapped_viewed` | Opens their year-in-review | `year` |
+
+### Watching (piece 8)
+
+| Moment | When it's counted | Details |
+|---|---|---|
+| `streaming_link_opened` | Taps "Watch on …" | `provider` |
+| `ticket_link_opened` | Taps a showtime's ticket link | — |
+
+### Supporters and feature board (piece 9)
+
+| Moment | When it's counted | Details |
+|---|---|---|
+| `supporter_started` | Becomes a supporter | `period`: `monthly` or `yearly` |
+| `supporter_cancelled` | Cancels | — |
+| `feature_suggested` | Suggests a feature | — |
+| `feature_upvoted` | Upvotes a feature | — |
+
+## For whoever builds the next piece
+
+- Names are fixed by the `AnalyticsEvent` list in `packages/analytics/src/index.ts`; the code won't compile with a name that isn't on this page.
+- Add a moment here **and** in that list together, in the same change.
+- Web vs. phone is recorded automatically by PostHog (the `$lib` and `$os` details), so don't add it yourself.
