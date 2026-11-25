@@ -1,0 +1,692 @@
+{
+ "id": 693134,
+ "title": "Dune: Part Two",
+ "original_title": "Dune: Part Two",
+ "overview": "Follow the mythic journey of Paul Atreides as he unites with Chani and the Fremen while on a path of revenge against the conspirators who destroyed his family. Facing a choice between the love of his life and the fate of the known universe, Paul endeavors to prevent a terrible future only he can foresee.",
+ "tagline": "Long live the fighters.",
+ "release_date": "2024-02-27",
+ "status": "Released",
+ "runtime": 167,
+ "poster_path": "/6izwz7rsy95ARzTR3poZ8H6c5pp.jpg",
+ "backdrop_path": "/eZ239CUp1d6OryZEBPnO2n87gMG.jpg",
+ "original_language": "en",
+ "popularity": 55.8793,
+ "budget": 190000000,
+ "revenue": 714844358,
+ "adult": false,
+ "genres": [
+  {
+   "name": "Science Fiction"
+  },
+  {
+   "name": "Adventure"
+  }
+ ],
+ "credits": {
+  "cast": [
+   {
+    "id": 1190668,
+    "name": "Timothée Chalamet",
+    "profile_path": "/c3NJxKbnKkQsttxA2XVh4pwPpIt.jpg",
+    "known_for_department": "Acting",
+    "popularity": 7.8738,
+    "adult": false,
+    "character": "Paul Atreides",
+    "order": 0
+   },
+   {
+    "id": 505710,
+    "name": "Zendaya",
+    "profile_path": "/1qup8tSt95HLbcy2c2xrx4iJNxv.jpg",
+    "known_for_department": "Acting",
+    "popularity": 10.5311,
+    "adult": false,
+    "character": "Chani",
+    "order": 1
+   },
+   {
+    "id": 933238,
+    "name": "Rebecca Ferguson",
+    "profile_path": "/lJloTOheuQSirSLXNA3JHsrMNfH.jpg",
+    "known_for_department": "Acting",
+    "popularity": 7.2092,
+    "adult": false,
+    "character": "Jessica",
+    "order": 2
+   },
+   {
+    "id": 3810,
+    "name": "Javier Bardem",
+    "profile_path": "/zfRID0jx8DKBluPGU9xtk9sZWUt.jpg",
+    "known_for_department": "Acting",
+    "popularity": 5.631,
+    "adult": false,
+    "character": "Stilgar",
+    "order": 3
+   },
+   {
+    "id": 16851,
+    "name": "Josh Brolin",
+    "profile_path": "/7QpneI3HoZCCDVPyWx3p3t7yeo7.jpg",
+    "known_for_department": "Acting",
+    "popularity": 6.5308,
+    "adult": false,
+    "character": "Gurney Halleck",
+    "order": 4
+   },
+   {
+    "id": 86654,
+    "name": "Austin Butler",
+    "profile_path": "/atdAs4pFGjUQ4m2W8kJYly7N6cC.jpg",
+    "known_for_department": "Acting",
+    "popularity": 3.214,
+    "adult": false,
+    "character": "Feyd-Rautha",
+    "order": 5
+   },
+   {
+    "id": 1373737,
+    "name": "Florence Pugh",
+    "profile_path": "/qqDsryavx9rwSMhDAxW6OC7oNQg.jpg",
+    "known_for_department": "Acting",
+    "popularity": 13.5243,
+    "adult": false,
+    "character": "Princess Irulan",
+    "order": 6
+   },
+   {
+    "id": 543530,
+    "name": "Dave Bautista",
+    "profile_path": "/snk6JiXOOoRjPtHU5VMoy6qbd32.jpg",
+    "known_for_department": "Acting",
+    "popularity": 4.5593,
+    "adult": false,
+    "character": "Beast Rabban",
+    "order": 7
+   },
+   {
+    "id": 4690,
+    "name": "Christopher Walken",
+    "profile_path": "/ApgDL7nudR9T2GpjCG4vESgymO2.jpg",
+    "known_for_department": "Acting",
+    "popularity": 3.7362,
+    "adult": false,
+    "character": "Emperor",
+    "order": 8
+   },
+   {
+    "id": 121529,
+    "name": "Léa Seydoux",
+    "profile_path": "/4q6xqqWLLleQrFjeqeYYV8B0fwE.jpg",
+    "known_for_department": "Acting",
+    "popularity": 4.1519,
+    "adult": false,
+    "character": "Lady Margot Fenring",
+    "order": 9
+   },
+   {
+    "id": 1640,
+    "name": "Stellan Skarsgård",
+    "profile_path": "/mW7xmtGV4y79kQGn0zkKVGDMAmw.jpg",
+    "known_for_department": "Acting",
+    "popularity": 3.6089,
+    "adult": false,
+    "character": "Baron Harkonnen",
+    "order": 10
+   },
+   {
+    "id": 44079,
+    "name": "Charlotte Rampling",
+    "profile_path": "/7fhg5FCcl0VfYERP5D0unpybqgx.jpg",
+    "known_for_department": "Acting",
+    "popularity": 3.0424,
+    "adult": false,
+    "character": "Reverend Mother Mohiam",
+    "order": 11
+   },
+   {
+    "id": 2037046,
+    "name": "Souheila Yacoub",
+    "profile_path": "/A233BHgXw0dzbeOpvHfJwL9gLy1.jpg",
+    "known_for_department": "Acting",
+    "popularity": 1.4826,
+    "adult": false,
+    "character": "Shishakli",
+    "order": 12
+   },
+   {
+    "id": 2974,
+    "name": "Roger Yuan",
+    "profile_path": "/jHdxbT6n3ToYKw0DVFIUkva86SO.jpg",
+    "known_for_department": "Acting",
+    "popularity": 0.7369,
+    "adult": false,
+    "character": "Lanville",
+    "order": 13
+   },
+   {
+    "id": 205923,
+    "name": "Babs Olusanmokun",
+    "profile_path": "/bqycmpUrpISeLzQniiYwAZ5X1RN.jpg",
+    "known_for_department": "Acting",
+    "popularity": 1.268,
+    "adult": false,
+    "character": "Jamis",
+    "order": 14
+   },
+   {
+    "id": 4033288,
+    "name": "Alison Halstead",
+    "profile_path": "/zeMEPKMCDyVXvxGr6LeBLeZ9PdZ.jpg",
+    "known_for_department": "Acting",
+    "popularity": 0.0755,
+    "adult": false,
+    "character": "Maker Keeper",
+    "order": 15
+   },
+   {
+    "id": 1934576,
+    "name": "Giusi Merli",
+    "profile_path": "/90lHFn3PUJdoHHzcYRS2Ky1gbyi.jpg",
+    "known_for_department": "Acting",
+    "popularity": 0.3094,
+    "adult": false,
+    "character": "Reverend Mother Ramallo",
+    "order": 16
+   },
+   {
+    "id": 1780346,
+    "name": "Kait Tenison",
+    "profile_path": "/1FwuNqLpXntCNPaxmWr48BnphdB.jpg",
+    "known_for_department": "Acting",
+    "popularity": 0.4844,
+    "adult": false,
+    "character": "Bene Gesserit Sister",
+    "order": 17
+   },
+   {
+    "id": 1239728,
+    "name": "Tara Breathnach",
+    "profile_path": "/Ats6HnzudW0GehRntVvAVxPCcRO.jpg",
+    "known_for_department": "Acting",
+    "popularity": 0.3728,
+    "adult": false,
+    "character": "Bene Gesserit Sister",
+    "order": 18
+   },
+   {
+    "id": 2855994,
+    "name": "Akiko Hitomi",
+    "profile_path": "/3TMlP0tBoTjfls2UIPfj22zFtLI.jpg",
+    "known_for_department": "Acting",
+    "popularity": 0.5262,
+    "adult": false,
+    "character": "Bene Gesserit Sister",
+    "order": 19
+   },
+   {
+    "id": 997684,
+    "name": "Imola Gáspár",
+    "profile_path": "/ezCLIB3QdzxbAXjBM41DwqcPCV5.jpg",
+    "known_for_department": "Acting",
+    "popularity": 0.4169,
+    "adult": false,
+    "character": "Watermaster",
+    "order": 20
+   },
+   {
+    "id": 4554406,
+    "name": "Alison Adnet",
+    "profile_path": "/jVXfD9nhCDm8tZrEPk5qwDYAJ1h.jpg",
+    "known_for_department": "Acting",
+    "popularity": 0.091,
+    "adult": false,
+    "character": "Young Fremen Patrol",
+    "order": 21
+   },
+   {
+    "id": 4554407,
+    "name": "Hamza Baissa",
+    "profile_path": "/u6AYgG3gu7VpejhvroniRee7e07.jpg",
+    "known_for_department": "Acting",
+    "popularity": 0.0717,
+    "adult": false,
+    "character": "Young Fremen Patrol",
+    "order": 22
+   },
+   {
+    "id": 4072164,
+    "name": "Hassan Najib",
+    "profile_path": "/fWzMV4Xa9tJqkfII6jYU9qFfENe.jpg",
+    "known_for_department": "Acting",
+    "popularity": 0.3108,
+    "adult": false,
+    "character": "Young Fremen Patrol",
+    "order": 23
+   },
+   {
+    "id": 4554408,
+    "name": "Jasper Ryan-Cater",
+    "profile_path": "/fWUnpcn1sgkHwmX5eO4y2LGYLap.jpg",
+    "known_for_department": "Acting",
+    "popularity": 0.1986,
+    "adult": false,
+    "character": "Young Fremen Patrol",
+    "order": 24
+   },
+   {
+    "id": 4072167,
+    "name": "Omar Elbooz",
+    "profile_path": null,
+    "known_for_department": "Acting",
+    "popularity": 0.1738,
+    "adult": false,
+    "character": "Young Fremen Patrol",
+    "order": 25
+   },
+   {
+    "id": 4554411,
+    "name": "Abdelkarim Hussein Seli Mohamed Hassanin",
+    "profile_path": null,
+    "known_for_department": "Acting",
+    "popularity": 0.1358,
+    "adult": false,
+    "character": "Young Fremen Patrol",
+    "order": 26
+   },
+   {
+    "id": 59298,
+    "name": "Joseph Beddelem",
+    "profile_path": "/3huFmzh7t8mQvDte7GK3s5Aiuiv.jpg",
+    "known_for_department": "Acting",
+    "popularity": 0.4387,
+    "adult": false,
+    "character": "Fedaykin Leader",
+    "order": 27
+   },
+   {
+    "id": 3734838,
+    "name": "Xavier Alba Royo",
+    "profile_path": "/fSsgu5dUOppKaqi2Jq7NX56VvZU.jpg",
+    "known_for_department": "Crew",
+    "popularity": 0.0656,
+    "adult": false,
+    "character": "Fedaykin",
+    "order": 28
+   },
+   {
+    "id": 1627984,
+    "name": "Rachid Abbad",
+    "profile_path": null,
+    "known_for_department": "Crew",
+    "popularity": 0.2915,
+    "adult": false,
+    "character": "Fedaykin",
+    "order": 29
+   },
+   {
+    "id": 54807,
+    "name": "Affif Ben Badra",
+    "profile_path": "/6NSxwKLkBk6Hf0MU6NAUgc60qS9.jpg",
+    "known_for_department": "Acting",
+    "popularity": 1.0321,
+    "adult": false,
+    "character": "Fedaykin",
+    "order": 30
+   },
+   {
+    "id": 3495288,
+    "name": "Botond Bóta",
+    "profile_path": null,
+    "known_for_department": "Crew",
+    "popularity": 0.3134,
+    "adult": false,
+    "character": "Fedaykin",
+    "order": 31
+   },
+   {
+    "id": 4554420,
+    "name": "Abdelaziz Boumane",
+    "profile_path": null,
+    "known_for_department": "Acting",
+    "popularity": 0.1063,
+    "adult": false,
+    "character": "Fedaykin",
+    "order": 32
+   },
+   {
+    "id": 4554421,
+    "name": "Abdellah Echahbi",
+    "profile_path": null,
+    "known_for_department": "Acting",
+    "popularity": 0.0834,
+    "adult": false,
+    "character": "Fedaykin",
+    "order": 33
+   },
+   {
+    "id": 4554422,
+    "name": "Zouhair Elakkari",
+    "profile_path": null,
+    "known_for_department": "Acting",
+    "popularity": 0.1373,
+    "adult": false,
+    "character": "Fedaykin",
+    "order": 34
+   },
+   {
+    "id": 2990052,
+    "name": "Noureddine Hajoujou",
+    "profile_path": null,
+    "known_for_department": "Acting",
+    "popularity": 0.1393,
+    "adult": false,
+    "character": "Fedaykin",
+    "order": 35
+   },
+   {
+    "id": 4554423,
+    "name": "Mohamed Mouraoui",
+    "profile_path": null,
+    "known_for_department": "Acting",
+    "popularity": 0.1101,
+    "adult": false,
+    "character": "Fedaykin",
+    "order": 36
+   },
+   {
+    "id": 4554424,
+    "name": "Adil Achraf Sayd",
+    "profile_path": null,
+    "known_for_department": "Acting",
+    "popularity": 0.1141,
+    "adult": false,
+    "character": "Fedaykin",
+    "order": 37
+   },
+   {
+    "id": 4554426,
+    "name": "Hamza Sayd",
+    "profile_path": null,
+    "known_for_department": "Acting",
+    "popularity": 0.104,
+    "adult": false,
+    "character": "Fedaykin",
+    "order": 38
+   },
+   {
+    "id": 3669713,
+    "name": "Hopi Grace",
+    "profile_path": "/vd7MrgNM5zgTN98CHHxeWSCIRvw.jpg",
+    "known_for_department": "Acting",
+    "popularity": 0.2256,
+    "adult": false,
+    "character": "Fremen Nun",
+    "order": 39
+   }
+  ],
+  "crew": [
+   {
+    "id": 999565,
+    "name": "Joe Walker",
+    "profile_path": "/2pfPFxb2I0ulvMZx5B7juwvuU3I.jpg",
+    "known_for_department": "Editing",
+    "popularity": 0.5283,
+    "adult": false,
+    "job": "Editor",
+    "department": "Editing"
+   },
+   {
+    "id": 947,
+    "name": "Hans Zimmer",
+    "profile_path": "/tpQnDeHY15szIXvpnhlprufz4d.jpg",
+    "known_for_department": "Sound",
+    "popularity": 3.5035,
+    "adult": false,
+    "job": "Original Music Composer",
+    "department": "Sound"
+   },
+   {
+    "id": 67113,
+    "name": "Greig Fraser",
+    "profile_path": "/cwj0aValmr7TGQ2OOQk5CAy1PWf.jpg",
+    "known_for_department": "Camera",
+    "popularity": 0.805,
+    "adult": false,
+    "job": "Director of Photography",
+    "department": "Camera"
+   },
+   {
+    "id": 137427,
+    "name": "Denis Villeneuve",
+    "profile_path": "/xzQYqb4nR8xT7Zdw5itbEL9K3fd.jpg",
+    "known_for_department": "Directing",
+    "popularity": 5.2454,
+    "adult": false,
+    "job": "Screenplay",
+    "department": "Writing"
+   },
+   {
+    "id": 137427,
+    "name": "Denis Villeneuve",
+    "profile_path": "/xzQYqb4nR8xT7Zdw5itbEL9K3fd.jpg",
+    "known_for_department": "Directing",
+    "popularity": 5.2454,
+    "adult": false,
+    "job": "Director",
+    "department": "Directing"
+   },
+   {
+    "id": 564940,
+    "name": "Jon Spaihts",
+    "profile_path": "/n5JF0cYCWe8AUqb4Sto042rnG4e.jpg",
+    "known_for_department": "Writing",
+    "popularity": 0.8401,
+    "adult": false,
+    "job": "Screenplay",
+    "department": "Writing"
+   },
+   {
+    "id": 12506,
+    "name": "Frank Herbert",
+    "profile_path": "/1uE09gzcwXMjCfXZfXXwNDIHaXG.jpg",
+    "known_for_department": "Writing",
+    "popularity": 1.1016,
+    "adult": false,
+    "job": "Novel",
+    "department": "Writing"
+   },
+   {
+    "id": 53114,
+    "name": "Shane Vieau",
+    "profile_path": "/4h6TMP2W66ihiEQQ0jvhkHjmevW.jpg",
+    "known_for_department": "Art",
+    "popularity": 0.6072,
+    "adult": false,
+    "job": "Set Decoration",
+    "department": "Art"
+   },
+   {
+    "id": 958488,
+    "name": "Jacqueline West",
+    "profile_path": "/yN1c0lFV69UYMLUKWRXCPYl3dhV.jpg",
+    "known_for_department": "Costume & Make-Up",
+    "popularity": 0.4904,
+    "adult": false,
+    "job": "Costume Design",
+    "department": "Costume & Make-Up"
+   },
+   {
+    "id": 1322142,
+    "name": "Tom Brown",
+    "profile_path": null,
+    "known_for_department": "Art",
+    "popularity": 0.1605,
+    "adult": false,
+    "job": "Supervising Art Director",
+    "department": "Art"
+   },
+   {
+    "id": 3482372,
+    "name": "Miklós Hatvani-Deàk",
+    "profile_path": null,
+    "known_for_department": "Art",
+    "popularity": 0.0393,
+    "adult": false,
+    "job": "Art Direction",
+    "department": "Art"
+   },
+   {
+    "id": 3345289,
+    "name": "Adorjan Portik",
+    "profile_path": null,
+    "known_for_department": "Art",
+    "popularity": 0.1753,
+    "adult": false,
+    "job": "Art Direction",
+    "department": "Art"
+   },
+   {
+    "id": 1315700,
+    "name": "Donald Mowat",
+    "profile_path": "/ikdaVXZvwu9wdgbtJWbeokb0fVL.jpg",
+    "known_for_department": "Costume & Make-Up",
+    "popularity": 0.4872,
+    "adult": false,
+    "job": "Prosthetic Designer",
+    "department": "Costume & Make-Up"
+   },
+   {
+    "id": 1315700,
+    "name": "Donald Mowat",
+    "profile_path": "/ikdaVXZvwu9wdgbtJWbeokb0fVL.jpg",
+    "known_for_department": "Costume & Make-Up",
+    "popularity": 0.4872,
+    "adult": false,
+    "job": "Hair Designer",
+    "department": "Costume & Make-Up"
+   },
+   {
+    "id": 6410,
+    "name": "Francine Maisler",
+    "profile_path": "/j97ggx3P5YRTbXEtPorQq9ge9JH.jpg",
+    "known_for_department": "Production",
+    "popularity": 0.9309,
+    "adult": false,
+    "job": "Casting",
+    "department": "Production"
+   }
+  ]
+ },
+ "videos": {
+  "results": [
+   {
+    "key": "oOKHVtgPJ00",
+    "site": "YouTube",
+    "type": "Teaser",
+    "official": true
+   },
+   {
+    "key": "RT3zGuKkf7M",
+    "site": "YouTube",
+    "type": "Clip",
+    "official": true
+   },
+   {
+    "key": "8kopgAy4fwY",
+    "site": "YouTube",
+    "type": "Clip",
+    "official": true
+   },
+   {
+    "key": "U2Qp5pL3ovA",
+    "site": "YouTube",
+    "type": "Trailer",
+    "official": true
+   },
+   {
+    "key": "_YUzQa_1RCE",
+    "site": "YouTube",
+    "type": "Trailer",
+    "official": true
+   },
+   {
+    "key": "Way9Dexny3w",
+    "site": "YouTube",
+    "type": "Trailer",
+    "official": true
+   }
+  ]
+ },
+ "release_dates": {
+  "results": [
+   {
+    "iso_3166_1": "DE",
+    "release_dates": [
+     {
+      "certification": "12",
+      "type": 3
+     },
+     {
+      "certification": "12",
+      "type": 4
+     },
+     {
+      "certification": "12",
+      "type": 5
+     }
+    ]
+   },
+   {
+    "iso_3166_1": "GB",
+    "release_dates": [
+     {
+      "certification": "",
+      "type": 1
+     },
+     {
+      "certification": "12A",
+      "type": 3
+     },
+     {
+      "certification": "12",
+      "type": 4
+     },
+     {
+      "certification": "12",
+      "type": 5
+     }
+    ]
+   },
+   {
+    "iso_3166_1": "US",
+    "release_dates": [
+     {
+      "certification": "PG-13",
+      "type": 2
+     },
+     {
+      "certification": "PG-13",
+      "type": 3
+     },
+     {
+      "certification": "PG-13",
+      "type": 4
+     },
+     {
+      "certification": "PG-13",
+      "type": 4
+     },
+     {
+      "certification": "PG-13",
+      "type": 5
+     },
+     {
+      "certification": "PG-13",
+      "type": 6
+     }
+    ]
+   }
+  ]
+ }
+}

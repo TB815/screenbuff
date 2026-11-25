@@ -1,0 +1,101 @@
+import {
+  mapListResults,
+  mapMovie,
+  mapPersonCredits,
+  mapProviders,
+  mapSearchResults,
+  mapShow,
+  planSeasonRequests,
+} from "./map.ts";
+import type { Json } from "./map.ts";
+import type { CatalogBundle, CatalogStub, FilmographyCreditRow, MediaType, PersonDetail, ProviderRow } from "./types.ts";
+
+export class TmdbError extends Error {
+  status: number;
+  constructor(status: number, message: string) {
+    super(message);
+    this.name = "TmdbError";
+    this.status = status;
+  }
+}
+
+export type TmdbOptions = {
+  /** TMDB "API Read Access Token" (sent as a Bearer token). */
+  token: string;
+  fetch?: typeof fetch;
+  baseUrl?: string;
+  /** Waits this many milliseconds. Replaceable so tests don't really wait. */
+  sleep?: (ms: number) => Promise<void>;
+};
+
+export type Tmdb = {
+  movie(id: number): Promise<CatalogBundle>;
+  show(id: number): Promise<CatalogBundle>;
+  person(id: number): Promise<{ person: PersonDetail; stubs: CatalogStub[]; credits: FilmographyCreditRow[] }>;
+  searchMulti(query: string): Promise<CatalogStub[]>;
+  /** `path` like "/trending/all/week" or "/movie/now_playing". */
+  list(path: string, page: number): Promise<CatalogStub[]>;
+  providers(): Promise<ProviderRow[]>;
+};
+
+const DEFAULT_BASE_URL = "https://api.themoviedb.org/3";
+const MAX_RETRY_WAIT_MS = 10_000;
+
+export function createTmdb(options: TmdbOptions): Tmdb {
+  const fetchFn = options.fetch ?? fetch;
+  const baseUrl = (options.baseUrl ?? DEFAULT_BASE_URL).replace(/\/+$/, "");
+  const sleep = options.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
+
+  async function get(path: string, params: Record<string, string> = {}): Promise<Json> {
+    const url = new URL(`${baseUrl}${path}`);
+    for (const [k, v] of Object.entries(params)) url.searchParams.set(k, v);
+    url.searchParams.set("language", "en-US");
+    const init = { headers: { Authorization: `Bearer ${options.token}`, Accept: "application/json" } };
+
+    let res = await fetchFn(url.toString(), init);
+    if (res.status === 429) {
+      const seconds = Number(res.headers.get("retry-after"));
+      const waitMs = Number.isFinite(seconds) && seconds >= 0 ? seconds * 1000 : 1000;
+      await sleep(Math.min(waitMs, MAX_RETRY_WAIT_MS));
+      res = await fetchFn(url.toString(), init);
+    }
+    if (!res.ok) throw new TmdbError(res.status, `TMDB ${res.status} for ${path}`);
+    return res.json();
+  }
+
+  return {
+    async movie(id) {
+      return mapMovie(await get(`/movie/${id}`, { append_to_response: "credits,videos,release_dates" }));
+    },
+
+    async show(id) {
+      const json = await get(`/tv/${id}`, { append_to_response: "aggregate_credits,content_ratings,videos" });
+      const numbers: number[] = (Array.isArray(json.seasons) ? json.seasons : [])
+        .map((s: { season_number?: unknown }) => s.season_number)
+        .filter((n: unknown): n is number => typeof n === "number");
+      const seasons: unknown[] = [];
+      for (const group of planSeasonRequests(numbers)) {
+        const batch = await get(`/tv/${id}`, { append_to_response: group.join(",") });
+        for (const key of group) if (batch[key]) seasons.push(batch[key]);
+      }
+      return mapShow(json, seasons);
+    },
+
+    async person(id) {
+      return mapPersonCredits(await get(`/person/${id}`, { append_to_response: "combined_credits" }));
+    },
+
+    async searchMulti(query) {
+      return mapSearchResults(await get("/search/multi", { query, page: "1", include_adult: "false" }));
+    },
+
+    async list(path, page) {
+      const media: MediaType | undefined = path.startsWith("/movie") ? "movie" : path.startsWith("/tv") ? "tv" : undefined;
+      return mapListResults(await get(path, { page: String(page) }), media);
+    },
+
+    async providers() {
+      return mapProviders(await get("/watch/providers/movie", { watch_region: "US" }));
+    },
+  };
+}

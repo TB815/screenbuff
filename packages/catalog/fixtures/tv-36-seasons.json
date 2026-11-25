@@ -1,0 +1,319 @@
+{
+ "id": 456,
+ "name": "The Simpsons",
+ "number_of_seasons": 38,
+ "seasons": [
+  {
+   "season_number": 0,
+   "name": "Specials",
+   "overview": "Special installments of the series.",
+   "air_date": "1987-04-19",
+   "poster_path": "/oICoFoPJuEk5VJbEP2HYLEmEQi3.jpg",
+   "episode_count": 82
+  },
+  {
+   "season_number": 1,
+   "name": "Season 1",
+   "overview": "",
+   "air_date": "1989-12-17",
+   "poster_path": "/t544zSFUNyvmyeP4sHotlcEX3zH.jpg",
+   "episode_count": 13
+  },
+  {
+   "season_number": 2,
+   "name": "Season 2",
+   "overview": "",
+   "air_date": "1990-10-11",
+   "poster_path": "/bRyDlUQQafSoIT052jpjLBMe8TH.jpg",
+   "episode_count": 22
+  },
+  {
+   "season_number": 3,
+   "name": "Season 3",
+   "overview": "",
+   "air_date": "1991-09-19",
+   "poster_path": "/9ghmIhWJJuTx3UHyfVVBXQoUGvI.jpg",
+   "episode_count": 24
+  },
+  {
+   "season_number": 4,
+   "name": "Season 4",
+   "overview": "",
+   "air_date": "1992-09-24",
+   "poster_path": "/voqu5a4drV1CXMjjZ0Mkw35n26l.jpg",
+   "episode_count": 22
+  },
+  {
+   "season_number": 5,
+   "name": "Season 5",
+   "overview": "",
+   "air_date": "1993-09-30",
+   "poster_path": "/9O7tIcS2KZk1ukMq3aOvoj8KIJZ.jpg",
+   "episode_count": 22
+  },
+  {
+   "season_number": 6,
+   "name": "Season 6",
+   "overview": "",
+   "air_date": "1994-09-04",
+   "poster_path": "/qD20BnTxIdF1rcnX4BARmFshzKA.jpg",
+   "episode_count": 25
+  },
+  {
+   "season_number": 7,
+   "name": "Season 7",
+   "overview": "",
+   "air_date": "1995-09-17",
+   "poster_path": "/blCeZS6BmN3wwmF40fuCZSeFwbB.jpg",
+   "episode_count": 25
+  },
+  {
+   "season_number": 8,
+   "name": "Season 8",
+   "overview": "",
+   "air_date": "1996-10-27",
+   "poster_path": "/xLebCxRHSwXBW39a4OLmMSGChLs.jpg",
+   "episode_count": 25
+  },
+  {
+   "season_number": 9,
+   "name": "Season 9",
+   "overview": "",
+   "air_date": "1997-09-21",
+   "poster_path": "/6PTYyLD8bSiNZf1PFdCQ9JyiIFW.jpg",
+   "episode_count": 25
+  },
+  {
+   "season_number": 10,
+   "name": "Season 10",
+   "overview": "",
+   "air_date": "1998-08-23",
+   "poster_path": "/A77xKuxA13aXA1mQd6YLAaTIErK.jpg",
+   "episode_count": 23
+  },
+  {
+   "season_number": 11,
+   "name": "Season 11",
+   "overview": "",
+   "air_date": "1999-09-26",
+   "poster_path": "/7lgnlOENoCdub15UijLKTHawyhm.jpg",
+   "episode_count": 22
+  },
+  {
+   "season_number": 12,
+   "name": "Season 12",
+   "overview": "",
+   "air_date": "2000-11-01",
+   "poster_path": "/jfxiyjRLoQq9LavlFNRBgjuweg5.jpg",
+   "episode_count": 21
+  },
+  {
+   "season_number": 13,
+   "name": "Season 13",
+   "overview": "",
+   "air_date": "2001-11-06",
+   "poster_path": "/xflc3aV1SbP2bGeZNuu4AG6cIqH.jpg",
+   "episode_count": 22
+  },
+  {
+   "season_number": 14,
+   "name": "Season 14",
+   "overview": "",
+   "air_date": "2002-11-03",
+   "poster_path": "/9IowK57TpeO09D4B46jd4J3wjPO.jpg",
+   "episode_count": 22
+  },
+  {
+   "season_number": 15,
+   "name": "Season 15",
+   "overview": "",
+   "air_date": "2003-11-02",
+   "poster_path": "/bmMwmEfwmziKzWP2jiU0GMw8yKd.jpg",
+   "episode_count": 22
+  },
+  {
+   "season_number": 16,
+   "name": "Season 16",
+   "overview": "",
+   "air_date": "2004-11-07",
+   "poster_path": "/ifjiG1gHGRyYmNDWRb9Ul9VCfEn.jpg",
+   "episode_count": 21
+  },
+  {
+   "season_number": 17,
+   "name": "Season 17",
+   "overview": "",
+   "air_date": "2005-09-11",
+   "poster_path": "/evIWfK3hKFIExETjv6L2YS9J8fw.jpg",
+   "episode_count": 22
+  },
+  {
+   "season_number": 18,
+   "name": "Season 18",
+   "overview": "",
+   "air_date": "2006-09-10",
+   "poster_path": "/kwb8AZAHyhn96dzn17mtTV3l8dl.jpg",
+   "episode_count": 22
+  },
+  {
+   "season_number": 19,
+   "name": "Season 19",
+   "overview": "",
+   "air_date": "2007-09-23",
+   "poster_path": "/nLKZJ1ozVvYFtaOynzkShE8wN4k.jpg",
+   "episode_count": 20
+  },
+  {
+   "season_number": 20,
+   "name": "Season 20",
+   "overview": "",
+   "air_date": "2008-09-28",
+   "poster_path": "/2CUdLX4K8fMlcdVPHUbciTYt4ri.jpg",
+   "episode_count": 21
+  },
+  {
+   "season_number": 21,
+   "name": "Season 21",
+   "overview": "",
+   "air_date": "2009-09-27",
+   "poster_path": "/fEykf9XN4Cn5tJ17pOD2PObdjoc.jpg",
+   "episode_count": 23
+  },
+  {
+   "season_number": 22,
+   "name": "Season 22",
+   "overview": "",
+   "air_date": "2010-09-26",
+   "poster_path": "/xUZeYO9NPkmXCcuRrr8PgXzk2Qd.jpg",
+   "episode_count": 22
+  },
+  {
+   "season_number": 23,
+   "name": "Season 23",
+   "overview": "",
+   "air_date": "2011-09-25",
+   "poster_path": "/wlQnKb3pHBxtMivCjcvM8TDpBbv.jpg",
+   "episode_count": 22
+  },
+  {
+   "season_number": 24,
+   "name": "Season 24",
+   "overview": "",
+   "air_date": "2012-09-30",
+   "poster_path": "/qGPFl3X6ukZ6fBQRiLxueLWQh9y.jpg",
+   "episode_count": 22
+  },
+  {
+   "season_number": 25,
+   "name": "Season 25",
+   "overview": "",
+   "air_date": "2013-09-29",
+   "poster_path": "/iwlh2yoia66MCaZEqybsLSt3OHa.jpg",
+   "episode_count": 22
+  },
+  {
+   "season_number": 26,
+   "name": "Season 26",
+   "overview": "",
+   "air_date": "2014-09-28",
+   "poster_path": "/9bGpb3vWygBogXpQBnTodFWaQte.jpg",
+   "episode_count": 22
+  },
+  {
+   "season_number": 27,
+   "name": "Season 27",
+   "overview": "",
+   "air_date": "2015-09-27",
+   "poster_path": "/aw26dkO0PnxD0EfYWXCMUQLFNbI.jpg",
+   "episode_count": 22
+  },
+  {
+   "season_number": 28,
+   "name": "Season 28",
+   "overview": "",
+   "air_date": "2016-09-25",
+   "poster_path": "/j4GZ2oH5PEWEyZkwuZ41OYLb30W.jpg",
+   "episode_count": 22
+  },
+  {
+   "season_number": 29,
+   "name": "Season 29",
+   "overview": "",
+   "air_date": "2017-10-01",
+   "poster_path": "/93JeevhHA93SpHZ5hxqJyOtB5Wf.jpg",
+   "episode_count": 21
+  },
+  {
+   "season_number": 30,
+   "name": "Season 30",
+   "overview": "",
+   "air_date": "2018-09-30",
+   "poster_path": "/d9svqHWZSCv5vQP5CbH6tLSuVyo.jpg",
+   "episode_count": 23
+  },
+  {
+   "season_number": 31,
+   "name": "Season 31",
+   "overview": "",
+   "air_date": "2019-09-29",
+   "poster_path": "/2IUYDBYYzjc5mqRZq26KgIActiy.jpg",
+   "episode_count": 22
+  },
+  {
+   "season_number": 32,
+   "name": "Season 32",
+   "overview": "",
+   "air_date": "2020-09-27",
+   "poster_path": "/y6EII2ExAXxFqM9hm6AURBjWkyu.jpg",
+   "episode_count": 22
+  },
+  {
+   "season_number": 33,
+   "name": "Season 33",
+   "overview": "",
+   "air_date": "2021-09-26",
+   "poster_path": "/tubgEpjTUA7t0kejVMBsNBZDarZ.jpg",
+   "episode_count": 22
+  },
+  {
+   "season_number": 34,
+   "name": "Season 34",
+   "overview": "",
+   "air_date": "2022-09-25",
+   "poster_path": "/zI3E2a3WYma5w8emI35mgq5Iurx.jpg",
+   "episode_count": 22
+  },
+  {
+   "season_number": 35,
+   "name": "Season 35",
+   "overview": "",
+   "air_date": "2023-10-01",
+   "poster_path": "/vHqeLzYl3dEAutojCO26g0LIkom.jpg",
+   "episode_count": 18
+  },
+  {
+   "season_number": 36,
+   "name": "Season 36",
+   "overview": "",
+   "air_date": "2024-09-29",
+   "poster_path": "/cxsN4ScIt28frDw0Br4Zr0QJDdr.jpg",
+   "episode_count": 18
+  },
+  {
+   "season_number": 37,
+   "name": "Season 37",
+   "overview": "",
+   "air_date": "2025-09-28",
+   "poster_path": "/uWpG7GqfKGQqX4YMAo3nv5OrglV.jpg",
+   "episode_count": 15
+  },
+  {
+   "season_number": 38,
+   "name": "Season 38",
+   "overview": "",
+   "air_date": "2026-09-27",
+   "poster_path": "/tnPBA5xCCR3EWgap15STjiD4MvO.jpg",
+   "episode_count": 15
+  }
+ ]
+}

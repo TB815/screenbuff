@@ -1,0 +1,80 @@
+[
+ {
+  "season_number": 1,
+  "name": "Season 1",
+  "overview": "High school chemistry teacher Walter White's life is suddenly transformed by a dire medical diagnosis. Street-savvy former student Jesse Pinkman \"teaches\" Walter a new trade.",
+  "air_date": "2008-01-20",
+  "poster_path": "/1BP4xYv9ZG4ZVHkL7ocOziBbSYH.jpg",
+  "episodes": [
+   {
+    "id": 62085,
+    "season_number": 1,
+    "episode_number": 1,
+    "name": "Pilot",
+    "overview": "When an unassuming high school chemistry teacher discovers he has a rare form of lung cancer, he decides to team up with a former student and create a top of the line crystal meth in a used RV, to provide for his family once he is gone.",
+    "air_date": "2008-01-20",
+    "runtime": 59,
+    "still_path": "/ydlY3iPfeOAvu8gVqrxPoMvzNCn.jpg"
+   },
+   {
+    "id": 62086,
+    "season_number": 1,
+    "episode_number": 2,
+    "name": "Cat's in the Bag...",
+    "overview": "Walt and Jesse attempt to tie up loose ends. The desperate situation gets more complicated with the flip of a coin. Walt's wife, Skyler, becomes suspicious of Walt's strange behavior.",
+    "air_date": "2008-01-27",
+    "runtime": 49,
+    "still_path": "/AbMoecO0ZZio0LcgeLxlzdyGs6X.jpg"
+   },
+   {
+    "id": 62087,
+    "season_number": 1,
+    "episode_number": 3,
+    "name": "...And the Bag's in the River",
+    "overview": "Walter fights with Jesse over his drug use, causing him to leave Walter alone with their captive, Krazy-8. Meanwhile, Hank has a scared straight moment with Walter Jr. after his aunt discovers he has been smoking pot. Also, Skylar is upset when Walter stays away from home.",
+    "air_date": "2008-02-10",
+    "runtime": 49,
+    "still_path": "/n8Dah3Tc1vlc4i7bQ9zYPWaFO0e.jpg"
+   }
+  ]
+ },
+ {
+  "season_number": 2,
+  "name": "Season 2",
+  "overview": "Walt must deal with the chain reaction of his choice, as he and Jesse face new and severe consequences. When danger and suspicion around Walt escalate, he is pushed to new levels of desperation. Just how much higher will the stakes rise? How far is Walt willing to go to ensure his family's security? Will his grand plan spiral out of control?",
+  "air_date": "2009-03-08",
+  "poster_path": "/e3oGYpoTUhOFK0BJfloru5ZmGV.jpg",
+  "episodes": [
+   {
+    "id": 972873,
+    "season_number": 2,
+    "episode_number": 1,
+    "name": "Seven Thirty-Seven",
+    "overview": "Walt and Jesse are vividly reminded of Tuco’s volatile nature, and try to figure a way out of their business partnership. Hank attempts to mend fences between the estranged Marie and Skyler.",
+    "air_date": "2009-03-08",
+    "runtime": 48,
+    "still_path": "/6Uo1z56uKnX60JXvYYFWACHR31u.jpg"
+   },
+   {
+    "id": 972874,
+    "season_number": 2,
+    "episode_number": 2,
+    "name": "Grilled",
+    "overview": "Walt and Jesse find themselves in close quarters with an unhinged Tuco. Marie and Hank comfort Skyler, who is distraught over Walt’s disappearance. Hank pays a visit to Mrs. Pinkman on some not-so-official business.",
+    "air_date": "2009-03-15",
+    "runtime": 48,
+    "still_path": "/th3SNe0gNgRguv8VveLd4f2JcaH.jpg"
+   },
+   {
+    "id": 62094,
+    "season_number": 2,
+    "episode_number": 3,
+    "name": "Bit by a Dead Bee",
+    "overview": "Walt and Jesse become short on cash when they try to cover their tracks. Meanwhile, the DEA has a lead that could them straight to Walt and Jesse.",
+    "air_date": "2009-03-22",
+    "runtime": 47,
+    "still_path": "/abgJTOWYPdZGxAWhsg6lmtM8qcU.jpg"
+   }
+  ]
+ }
+]
