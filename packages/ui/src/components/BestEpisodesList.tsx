@@ -50,58 +50,63 @@ export function BestEpisodesList({ show, total, episodes }: BestEpisodesListProp
       {total === 0 ? (
         <Body color="$textMuted">No Top 5s yet. Be the first to pick.</Body>
       ) : (
-        episodes.slice(0, 5).map((ep, i) => (
-          <XStack key={`${ep.code}-${ep.title}`} gap={14} alignItems="center">
-            <RankNumeral rank={i + 1} />
-            <YStack flex={1} minWidth={0} gap={6}>
-              <XStack alignItems="baseline" gap={8}>
-                <Text
-                  flex={1}
-                  color="$text"
-                  fontFamily={fontFamilies.ui}
-                  fontSize={fontSize.body}
-                  lineHeight={textLineHeight(20)}
-                  fontWeight={fontWeight.semibold}
-                >
-                  {ep.title}
-                </Text>
-                <Text
-                  color="$textMuted"
-                  fontFamily={fontFamilies.mono}
-                  fontSize={11}
-                  lineHeight={textLineHeight(14)}
-                >
-                  {ep.code}
-                </Text>
-              </XStack>
-              <XStack alignItems="center" gap={8}>
-                <View
-                  flex={1}
-                  height={6}
-                  borderRadius={3}
-                  backgroundColor="$surface3"
-                  overflow="hidden"
-                >
+        episodes.slice(0, 5).map((ep, i) => {
+          const share = Number.isFinite(ep.share)
+            ? Math.round(Math.max(0, Math.min(100, ep.share)))
+            : 0;
+          return (
+            <XStack key={`${ep.code}-${ep.title}`} gap={14} alignItems="center">
+              <RankNumeral rank={i + 1} />
+              <YStack flex={1} minWidth={0} gap={6}>
+                <XStack alignItems="baseline" gap={8}>
+                  <Text
+                    flex={1}
+                    color="$text"
+                    fontFamily={fontFamilies.ui}
+                    fontSize={fontSize.body}
+                    lineHeight={textLineHeight(20)}
+                    fontWeight={fontWeight.semibold}
+                  >
+                    {ep.title}
+                  </Text>
+                  <Text
+                    color="$textMuted"
+                    fontFamily={fontFamilies.mono}
+                    fontSize={11}
+                    lineHeight={textLineHeight(14)}
+                  >
+                    {ep.code}
+                  </Text>
+                </XStack>
+                <XStack alignItems="center" gap={8}>
                   <View
-                    width={`${Math.max(0, Math.min(100, ep.share))}%`}
+                    flex={1}
                     height={6}
                     borderRadius={3}
-                    backgroundColor={i === 0 ? "$sticker" : "$accent"}
-                  />
-                </View>
-                <Text
-                  color="$textMuted"
-                  fontFamily={fontFamilies.ui}
-                  fontSize={fontSize.caption}
-                  lineHeight={textLineHeight(16)}
-                  fontWeight={fontWeight.medium}
-                >
-                  {`in ${ep.share}% of Top 5s`}
-                </Text>
-              </XStack>
-            </YStack>
-          </XStack>
-        ))
+                    backgroundColor="$surface3"
+                    overflow="hidden"
+                  >
+                    <View
+                      width={`${share}%`}
+                      height={6}
+                      borderRadius={3}
+                      backgroundColor={i === 0 ? "$sticker" : "$accent"}
+                    />
+                  </View>
+                  <Text
+                    color="$textMuted"
+                    fontFamily={fontFamilies.ui}
+                    fontSize={fontSize.caption}
+                    lineHeight={textLineHeight(16)}
+                    fontWeight={fontWeight.medium}
+                  >
+                    {`in ${share}% of Top 5s`}
+                  </Text>
+                </XStack>
+              </YStack>
+            </XStack>
+          );
+        })
       )}
       {total > 0 ? (
         <View

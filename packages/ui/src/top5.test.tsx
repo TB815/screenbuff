@@ -101,6 +101,23 @@ describe("BestEpisodesList", () => {
   });
 });
 
+describe("BestEpisodesList share", () => {
+  it("rounds and clamps the share", () => {
+    wrap(
+      <BestEpisodesList
+        show="X"
+        total={5}
+        episodes={[
+          { title: "A", code: "S1 E1", share: 33.333 },
+          { title: "B", code: "S1 E2", share: 140 },
+        ]}
+      />,
+    );
+    expect(screen.getByText("in 33% of Top 5s")).toBeTruthy();
+    expect(screen.getByText("in 100% of Top 5s")).toBeTruthy();
+  });
+});
+
 describe("DiaryRow", () => {
   it("labels rewatch and review markers and fires onPress", () => {
     const onPress = vi.fn();
@@ -118,7 +135,13 @@ describe("DiaryRow", () => {
     );
     expect(screen.getByLabelText("Rewatch")).toBeTruthy();
     expect(screen.getByLabelText("Has review")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button"));
+    const row = screen.getByRole("button");
+    const name = row.getAttribute("aria-label") ?? "";
+    expect(name).toContain("rated 4.5 out of 5");
+    expect(name).toContain("rewatch");
+    expect(name).toContain("has review");
+    expect(name).toContain("film");
+    fireEvent.click(row);
     expect(onPress).toHaveBeenCalled();
   });
   it("shows no rating when unrated", () => {

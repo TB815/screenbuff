@@ -1,6 +1,7 @@
 import { Button as TamaguiButton, Text, XStack, YStack } from "tamagui";
 import { fontFamilies } from "../fonts";
 import { textLineHeight } from "../textLineHeight";
+import { starCount } from "../ratingText";
 import { fontSize, fontWeight } from "../tokens";
 import { focusRing } from "./focus";
 import { Icon } from "./Icon";
@@ -94,7 +95,16 @@ export function DiaryRow({
   return (
     <TamaguiButton
       role="button"
-      aria-label={`${title}, ${weekday} ${day}`}
+      aria-label={[
+        title,
+        kind === "tv" ? "TV" : "film",
+        `${weekday} ${day}`,
+        rating == null ? "not rated" : `rated ${starCount(rating)} out of 5`,
+        rewatch ? "rewatch" : null,
+        review ? "has review" : null,
+      ]
+        .filter(Boolean)
+        .join(", ")}
       onPress={onPress}
       flexDirection="row"
       justifyContent="flex-start"

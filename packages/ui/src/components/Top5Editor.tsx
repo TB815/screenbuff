@@ -136,7 +136,7 @@ export function Top5Editor({ episodes, onChange, onAdd }: Top5EditorProps) {
                   placeholderTextColor="$textMuted"
                   flex={1}
                   minWidth={0}
-                  height={32}
+                  height={layout.tapMin}
                   paddingHorizontal={0}
                   borderWidth={0}
                   backgroundColor="transparent"
