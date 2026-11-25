@@ -205,6 +205,9 @@ returns table (
 language sql
 stable
 set search_path = ''
+-- Looser than pg_trgm's defaults (0.3 / 0.6) so one-word typos like 'amelei' still match.
+set pg_trgm.similarity_threshold = 0.3
+set pg_trgm.word_similarity_threshold = 0.5
 as $$
   with params as (
     select

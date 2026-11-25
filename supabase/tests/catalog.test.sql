@@ -1,5 +1,5 @@
 begin;
-select plan(18);
+select plan(20);
 
 -- Seed fixtures (supabase/seed.sql) are loaded by db reset.
 
@@ -42,8 +42,17 @@ select is(
   'Amélie Rêve',
   'search_tolerates_typos_with_long_original_name'
 );
-select ok(
-  (select count(*) from public.search_catalog('harbor', 1000)) <= 50,
+select is(
+  (select name from public.search_catalog('amelei') limit 1),
+  'Amélie Rêve',
+  'search_tolerates_single_word_typo'
+);
+select is((select count(*) from public.search_catalog('zzqx')), 0::bigint, 'search_nonsense_returns_nothing');
+insert into public.titles (media_type, tmdb_id, name, slug)
+select 'movie', 910000000 + n, 'Harbor Test ' || n, 'harbor-test-' || n from generate_series(1, 65) n;
+select is(
+  (select count(*) from public.search_catalog('harbor test', 1000)),
+  50::bigint,
   'search_catalog_clamps_max_results'
 );
 select ok(
