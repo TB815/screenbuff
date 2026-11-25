@@ -40,6 +40,8 @@ export function Poster({ title, kind, imageUrl, size = "md", tilt = 0, onPress }
     <View
       width={w}
       height={h}
+      // The art is absolutely positioned inside; on the web a View is not a positioning box by default.
+      position="relative"
       overflow="hidden"
       borderRadius={radius.sm}
       backgroundColor={PLACEHOLDER_PAPER}

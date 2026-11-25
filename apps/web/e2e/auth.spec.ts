@@ -88,6 +88,7 @@ test("username-taken", async ({ page }) => {
 
 test("sign-out", async ({ page }) => {
   await newUserAtHome(page);
+  await page.getByRole("button", { name: "Your account" }).click();
   await page.getByRole("button", { name: "Sign out" }).click();
   await expect(page).toHaveURL(LANDING);
   await page.goto("/home");
@@ -96,6 +97,7 @@ test("sign-out", async ({ page }) => {
 
 test("delete-account", async ({ page }) => {
   const { email } = await newUserAtHome(page);
+  await page.getByRole("button", { name: "Your account" }).click();
   await page.getByRole("button", { name: "Account settings" }).click();
   await expect(page).toHaveURL(/\/settings\/account$/);
   await page.getByRole("button", { name: "Delete my account", exact: true }).click();

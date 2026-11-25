@@ -19,6 +19,7 @@
     "@fontsource-variable/newsreader": "5.3.0",
     "@fontsource/bagel-fat-one": "5.3.0",
     "@screenbuff/analytics": "workspace:*",
+    "@screenbuff/catalog": "workspace:*",
     "@screenbuff/config": "workspace:*",
     "@screenbuff/db": "workspace:*",
     "@screenbuff/ui": "workspace:*",

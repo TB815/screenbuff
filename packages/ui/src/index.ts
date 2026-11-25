@@ -2,6 +2,7 @@ export { contrastRatio } from "./contrast";
 export { fontFamilies, nativeFontFaces } from "./fonts";
 export type { FontFamilyKey } from "./fonts";
 export { tamaguiConfig } from "./tamagui.config";
+export { textLineHeight } from "./textLineHeight";
 export type { AppTamaguiConfig } from "./tamagui.config";
 export {
   duration,

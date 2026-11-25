@@ -5,6 +5,7 @@ const nextConfig: NextConfig = {
   // The shared packages ship TypeScript source, so Next.js compiles them too.
   transpilePackages: [
     "@screenbuff/analytics",
+    "@screenbuff/catalog",
     "@screenbuff/config",
     "@screenbuff/db",
     "@screenbuff/ui",
@@ -19,6 +20,10 @@ const nextConfig: NextConfig = {
     },
   },
   env: { TAMAGUI_TARGET: "web" },
+  // Posters, stills and headshots come straight from TMDB's image server.
+  images: {
+    remotePatterns: [{ protocol: "https", hostname: "image.tmdb.org", pathname: "/t/p/**" }],
+  },
   // Supabase sends people back to 127.0.0.1:3000 locally, so dev tools must work there too.
   allowedDevOrigins: ["127.0.0.1"],
 };

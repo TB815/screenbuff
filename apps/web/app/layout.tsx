@@ -3,6 +3,9 @@ import { APP_NAME, APP_TAGLINE } from "@screenbuff/config";
 import { themes } from "@screenbuff/ui/tokens";
 import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
+import { loadViewer } from "../lib/loaders";
+import { SiteFooter } from "./components/SiteFooter";
+import { TopNav } from "./components/TopNav";
 import { bagelFatOne, figtree, gabarito, jetbrainsMono, newsreader } from "./fonts";
 import { Providers } from "./providers";
 
@@ -22,11 +25,18 @@ const fontClasses = [bagelFatOne, gabarito, figtree, newsreader, jetbrainsMono]
   .map((font) => font.className)
   .join(" ");
 
-export default function RootLayout({ children }: { children: ReactNode }) {
+export default async function RootLayout({ children }: { children: ReactNode }) {
+  // The nav bar only needs the username. If we can't check right now, show the signed-out bar
+  // rather than failing every page; the page itself (Home, for one) says when it can't connect.
+  const viewer = await loadViewer().catch(() => null);
   return (
     <html lang="en" className={fontClasses}>
       <body style={{ margin: 0, minHeight: "100vh", backgroundColor: themes.dark.bg }}>
-        <Providers>{children}</Providers>
+        <Providers>
+          <TopNav username={viewer?.username ?? null} />
+          {children}
+          <SiteFooter />
+        </Providers>
       </body>
     </html>
   );
