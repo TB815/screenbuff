@@ -30,6 +30,20 @@ export async function getMyProfile(client: ScreenbuffClient): Promise<Profile | 
   return data;
 }
 
+/** Anyone's profile by username (any capitalisation), or null when nobody has it. */
+export async function getProfileByUsername(
+  client: ScreenbuffClient,
+  username: string,
+): Promise<Profile | null> {
+  const { data, error } = await client
+    .from("profiles")
+    .select("*")
+    .eq("username", username.toLowerCase())
+    .maybeSingle();
+  if (error) throw error;
+  return data;
+}
+
 export async function claimUsername(client: ScreenbuffClient, desired: string): Promise<Profile> {
   const { data, error } = await client.rpc("claim_username", { desired });
   if (error) {

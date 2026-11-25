@@ -9,7 +9,7 @@ export * from "./top5";
 export * from "./favorites";
 export * from "./onboarding";
 export * from "./rating";
-export { claimUsername, deleteMyAccount, getMyProfile } from "./profile";
+export { claimUsername, deleteMyAccount, getMyProfile, getProfileByUsername } from "./profile";
 export { signOut } from "./session";
 export type { Profile } from "./profile";
 export { RESERVED_USERNAMES, UsernameError, usernameErrorCopy, validateUsername } from "./username";

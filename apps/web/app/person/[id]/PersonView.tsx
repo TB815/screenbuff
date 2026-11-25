@@ -18,7 +18,7 @@ const GROUPS: { key: keyof PersonPage["credits"]; label: string }[] = [
 ];
 
 function Photo({ name, path }: { name: string; path: string | null }) {
-  const src = imageUrl(path, "w300");
+  const src = imageUrl(path, "w185");
   if (src) {
     return (
       <Image

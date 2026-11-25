@@ -3,11 +3,14 @@ import { titlePath } from "@screenbuff/catalog";
 import { APP_NAME } from "@screenbuff/config";
 import {
   getBestEpisodes,
+  getMyEpisodeWatches,
   getMyLogsForTitle,
   getRatingSummary,
   getTitleReviews,
+  getTop5,
   type BestEpisode,
   type Log,
+  type Top5Row,
 } from "@screenbuff/db";
 import type { Metadata } from "next";
 import { notFound, permanentRedirect } from "next/navigation";
@@ -48,8 +51,13 @@ export async function TitleRoute({ mediaType, param }: { mediaType: MediaType; p
     mediaType === "tv" ? getBestEpisodes(client, title.id) : Promise.resolve<BestEpisode[]>([]),
     viewer ? getMyLogsForTitle(client, title.id) : Promise.resolve<Log[]>([]),
   ]);
-  // "You rated it 4.5" shows your latest rating of the whole title (not a single season).
-  const myRating = myLogs.find((log) => log.kind !== "season")?.rating ?? null;
+  const showLog = myLogs.find((log) => log.kind === "show");
+  const [myTop5, watched] = await Promise.all([
+    showLog ? getTop5(client, showLog.id) : Promise.resolve<Top5Row[]>([]),
+    viewer && mediaType === "tv"
+      ? getMyEpisodeWatches(client, title.id)
+      : Promise.resolve(new Set<number>()),
+  ]);
 
   return (
     <TitlePage
@@ -57,8 +65,10 @@ export async function TitleRoute({ mediaType, param }: { mediaType: MediaType; p
       rating={rating}
       reviews={reviews}
       bestEpisodes={bestEpisodes}
-      signedIn={!!viewer}
-      myRating={myRating}
+      viewerId={viewer?.id ?? null}
+      myLogs={myLogs}
+      myTop5={myTop5}
+      watchedEpisodeIds={[...watched]}
     />
   );
 }

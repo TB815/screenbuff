@@ -1,20 +1,76 @@
 "use client";
 
-import { getTitleReviews, REVIEWS_PAGE_SIZE, type TitleReview } from "@screenbuff/db";
+import { track } from "@screenbuff/analytics";
+import {
+  getTitleReviews,
+  likeReview,
+  REVIEWS_PAGE_SIZE,
+  unlikeReview,
+  type TitleReview,
+} from "@screenbuff/db";
 import { Body, Button, EmptyState, ReviewCard } from "@screenbuff/ui";
-import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
 import { YStack } from "tamagui";
 import { watchedLabel } from "../../../lib/format";
 import { createClient } from "../../../lib/supabase/browser";
 import { Grid } from "../Content";
 
-/** Reviews for a title, most liked first, 20 at a time. */
-export function ReviewsTab({ titleId, initial }: { titleId: number; initial: TitleReview[] }) {
+/**
+ * Reviews for a title, most liked first, 20 at a time. You can like other people's reviews
+ * (signed out, the heart goes to sign-in); your own have no like button.
+ */
+export function ReviewsTab({
+  titleId,
+  initial,
+  viewerId,
+}: {
+  titleId: number;
+  initial: TitleReview[];
+  /** The signed-in person, or null. */
+  viewerId: string | null;
+}) {
+  const router = useRouter();
   const [reviews, setReviews] = useState(initial);
   const [page, setPage] = useState(0);
   const [hasMore, setHasMore] = useState(initial.length === REVIEWS_PAGE_SIZE);
   const [loading, setLoading] = useState(false);
   const [failed, setFailed] = useState(false);
+  const [likeFailed, setLikeFailed] = useState(false);
+
+  // A fresh first page from the server (after you log or edit something) starts the list over.
+  useEffect(() => {
+    setReviews(initial);
+    setPage(0);
+    setHasMore(initial.length === REVIEWS_PAGE_SIZE);
+  }, [initial]);
+
+  async function toggleLike(review: TitleReview) {
+    if (!viewerId) {
+      router.push("/sign-in");
+      return;
+    }
+    const like = !review.liked_by_me;
+    const update = (liked: boolean) =>
+      setReviews((current) =>
+        current.map((r) =>
+          r.log_id === review.log_id
+            ? { ...r, liked_by_me: liked, like_count: r.like_count + (liked ? 1 : -1) }
+            : r,
+        ),
+      );
+    update(like);
+    setLikeFailed(false);
+    try {
+      const client = createClient();
+      if (like) await likeReview(client, review.log_id);
+      else await unlikeReview(client, review.log_id);
+      if (like) track("review_liked");
+    } catch {
+      update(!like);
+      setLikeFailed(true);
+    }
+  }
 
   async function showMore() {
     setLoading(true);
@@ -53,9 +109,16 @@ export function ReviewsTab({ titleId, initial }: { titleId: number; initial: Tit
             imported={r.source === "import"}
             likes={r.like_count}
             liked={r.liked_by_me}
+            canLike={r.user_id !== viewerId}
+            onLike={() => void toggleLike(r)}
           />
         ))}
       </Grid>
+      {likeFailed ? (
+        <Body role="alert" color="$danger">
+          We couldn&apos;t save that like. Try again.
+        </Body>
+      ) : null}
       {failed ? (
         <Body role="alert" color="$danger">
           We couldn&apos;t load more reviews. Try again.

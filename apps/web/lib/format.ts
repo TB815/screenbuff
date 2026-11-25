@@ -39,3 +39,38 @@ export function watchedLabel(date: string): string {
   const [, month, day] = date.split("-").map(Number);
   return `Watched ${MONTHS[(month ?? 1) - 1]} ${day}`;
 }
+
+const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const MONTH_NAMES = [
+  "January",
+  "February",
+  "March",
+  "April",
+  "May",
+  "June",
+  "July",
+  "August",
+  "September",
+  "October",
+  "November",
+  "December",
+];
+
+/** Today on this device's calendar, as "2026-11-25" (not UTC, so late evening is still today). */
+export function localToday(now: Date = new Date()): string {
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+}
+
+/** "2026-11-02" → { day: "2", weekday: "Mon" }, for a diary row. No time zone shift. */
+export function diaryDay(date: string): { day: string; weekday: string } {
+  // A plain date read as UTC, so the day never moves.
+  const d = new Date(`${date}T00:00:00Z`);
+  return { day: String(d.getUTCDate()), weekday: WEEKDAYS[d.getUTCDay()] ?? "" };
+}
+
+/** "2026-11-02" → "November 2026", the diary's month header. */
+export function monthHeading(date: string): string {
+  const [year, month] = date.split("-").map(Number);
+  return `${MONTH_NAMES[(month ?? 1) - 1]} ${year}`;
+}

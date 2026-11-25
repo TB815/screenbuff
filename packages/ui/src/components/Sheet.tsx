@@ -190,10 +190,13 @@ function WebDialog({ title, onClose, children }: Body) {
         aria-label={title}
         aria-modal
         tabIndex={-1}
+        // Positioned, so it paints above the (absolutely positioned) scrim instead of under it.
+        position="relative"
         width="100%"
         maxWidth={480}
         maxHeight="100%"
-        overflow="scroll"
+        // "auto": a scrollbar only when the content is taller than the window.
+        overflow={"auto" as "scroll"}
         backgroundColor="$surface1"
         borderRadius={radius.xl}
         paddingTop={16}

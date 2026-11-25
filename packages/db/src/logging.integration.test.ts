@@ -125,3 +125,51 @@ describe("logging and Top 5 (local stack)", () => {
     expect(entry?.title.name).toBe("Harbor Lights");
   });
 });
+
+describe("diary paging (local stack)", () => {
+  let alice: ScreenbuffClient;
+  let movieId: number;
+
+  beforeAll(async () => {
+    alice = await signedIn("alice@example.test");
+    const ensured = await ensureTitle(alice, "movie", 900000003);
+    if (ensured.status !== "ok") throw new Error("seed movie missing");
+    movieId = ensured.title_id;
+    for (const l of await getMyLogsForTitle(alice, movieId)) await deleteLog(alice, l.id);
+  });
+
+  afterAll(async () => {
+    for (const l of await getMyLogsForTitle(alice, movieId)) await deleteLog(alice, l.id);
+    await alice?.auth.signOut({ scope: "local" });
+  });
+
+  it("pages through same-day logs without skipping or repeating any", async () => {
+    for (let i = 0; i < 3; i++) {
+      await saveLog(alice, {
+        titleId: movieId,
+        kind: "movie",
+        watchedOn: "2026-10-10",
+        rating: 3,
+        review: null,
+        containsSpoilers: false,
+        isRewatch: i > 0,
+        liked: false,
+      });
+    }
+    const { data: me } = await alice.auth.getUser();
+    const userId = me.user!.id;
+    const all = (await getDiary(alice, userId, { limit: 50 })).map((d) => d.id);
+
+    const paged: number[] = [];
+    let before: { watchedOn: string; id: number } | undefined;
+    for (;;) {
+      const page = await getDiary(alice, userId, { before, limit: 2 });
+      if (page.length === 0) break;
+      paged.push(...page.map((d) => d.id));
+      const last = page[page.length - 1]!;
+      before = { watchedOn: last.watched_on, id: last.id };
+    }
+    expect(paged).toEqual(all);
+    expect(new Set(paged).size).toBe(paged.length);
+  });
+});

@@ -35,7 +35,7 @@ export function UsernameForm() {
     // (a code check alone can not tell a new person from a returning one).
     track("signed_up");
     track("username_claimed");
-    window.location.assign("/home");
+    window.location.assign("/welcome/favorites");
   }
 
   return (

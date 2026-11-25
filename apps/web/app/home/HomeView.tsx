@@ -5,11 +5,10 @@ import type { DiaryEntry, TitleCard } from "@screenbuff/db";
 import { Body, DiaryRow, EmptyState, Heading, PosterRow, textLineHeight } from "@screenbuff/ui";
 import { useRouter } from "next/navigation";
 import { YStack } from "tamagui";
+import { diaryDay } from "../../lib/format";
 import { Content } from "../components/Content";
 
 export type HomeRow = { key: string; title: string; titles: TitleCard[] };
-
-const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
 function asTitle(t: TitleCard) {
   return { media_type: t.media_type as "movie" | "tv", tmdb_id: t.tmdb_id, name: t.name };
@@ -42,13 +41,12 @@ export function HomeView({
             <Heading render="h2">Your recent logs</Heading>
             <YStack>
               {recent.map((log) => {
-                // watched_on is a plain date; read it as UTC so the day never shifts.
-                const date = new Date(`${log.watched_on}T00:00:00Z`);
+                const { day, weekday } = diaryDay(log.watched_on);
                 return (
                   <DiaryRow
                     key={log.id}
-                    day={String(date.getUTCDate())}
-                    weekday={WEEKDAYS[date.getUTCDay()] ?? ""}
+                    day={day}
+                    weekday={weekday}
                     title={log.title.name}
                     kind={log.title.media_type === "tv" ? "tv" : "film"}
                     rating={log.rating}

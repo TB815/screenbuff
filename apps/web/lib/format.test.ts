@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { formatRuntime, ratingCountLabel, titleMetaLine, watchedLabel, yearOf } from "./format";
+import {
+  diaryDay,
+  formatRuntime,
+  localToday,
+  monthHeading,
+  ratingCountLabel,
+  titleMetaLine,
+  watchedLabel,
+  yearOf,
+} from "./format";
 
 describe("yearOf", () => {
   it("takes the year from an ISO date", () => {
@@ -45,5 +54,17 @@ describe("ratingCountLabel", () => {
 describe("watchedLabel", () => {
   it("reads like the design: Watched Mar 2", () => {
     expect(watchedLabel("2026-03-02")).toBe("Watched Mar 2");
+  });
+});
+
+describe("diary dates", () => {
+  it("uses the device calendar for today", () => {
+    expect(localToday(new Date(2026, 10, 5, 23, 30))).toBe("2026-11-05");
+  });
+  it("splits a date into day and weekday without shifting it", () => {
+    expect(diaryDay("2026-11-02")).toEqual({ day: "2", weekday: "Mon" });
+  });
+  it("names the month", () => {
+    expect(monthHeading("2026-11-02")).toBe("November 2026");
   });
 });

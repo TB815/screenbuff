@@ -24,6 +24,8 @@ export interface ReviewCardProps {
   imported?: boolean;
   likes: number;
   liked?: boolean;
+  /** False on your own review: no like button, just the count (when there are likes). */
+  canLike?: boolean;
   onLike?: () => void;
   /** Shows a flag button that opens the report flow. */
   onReport?: () => void;
@@ -86,6 +88,7 @@ export function ReviewCard({
   imported = false,
   likes,
   liked = false,
+  canLike = true,
   onLike,
   onReport,
   sticker,
@@ -164,7 +167,22 @@ export function ReviewCard({
         </Text>
       )}
       <XStack alignItems="center" gap={4} marginLeft={-10}>
-        <IconButton icon="heart" label="Like" count={likes} active={liked} onPress={onLike} />
+        {canLike ? (
+          <IconButton icon="heart" label="Like" count={likes} active={liked} onPress={onLike} />
+        ) : likes > 0 ? (
+          <XStack alignItems="center" gap={6} minHeight={44} paddingHorizontal={10}>
+            <Icon name="heart" size={20} color="$textMuted" />
+            <Text
+              color="$textMuted"
+              fontFamily={fontFamilies.ui}
+              fontSize={fontSize.bodySm}
+              lineHeight={textLineHeight(18)}
+              fontWeight={fontWeight.semibold}
+            >
+              {likes === 1 ? "1 like" : `${likes} likes`}
+            </Text>
+          </XStack>
+        ) : null}
         <View flex={1} />
         {onReport ? <IconButton icon="flag" label="Report" onPress={onReport} /> : null}
       </XStack>

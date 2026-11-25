@@ -144,6 +144,11 @@ describe("ReviewCard", () => {
     expect(onLike).toHaveBeenCalledTimes(1);
     expect(onReport).toHaveBeenCalledTimes(1);
   });
+  it("has no like button on your own review, only the count", () => {
+    wrap(<ReviewCard {...base} likes={1} canLike={false} />);
+    expect(screen.queryByRole("button", { name: "Like" })).toBeNull();
+    expect(screen.getByText("1 like")).toBeTruthy();
+  });
   it("shows the imported badge and sticker", () => {
     wrap(<ReviewCard {...base} imported sticker="fan favorite" />);
     expect(screen.getByText("Imported")).toBeTruthy();

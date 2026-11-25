@@ -5,9 +5,12 @@ import { imageUrl } from "@screenbuff/catalog";
 import {
   formatRating,
   type BestEpisode,
+  type Log,
   type RatingSummary,
+  type SeasonWithEpisodes,
   type TitleDetail,
   type TitleReview,
+  type Top5Row,
 } from "@screenbuff/db";
 import {
   Badge,
@@ -19,27 +22,55 @@ import {
   Poster,
   Tabs,
   textLineHeight,
+  type Top5EditorEpisode,
 } from "@screenbuff/ui";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { XStack, YStack } from "tamagui";
 import { titleMetaLine } from "../../lib/format";
 import { Content, Grid } from "./Content";
+import { EpisodesTab } from "./EpisodesTab";
+import { LogDialog } from "./LogDialog";
 import { TextLink } from "./TextLink";
 import { CastTab } from "./title/CastTab";
 import { CommunityRating } from "./title/CommunityRating";
 import { DetailsTab } from "./title/DetailsTab";
+import { MyTop5 } from "./title/MyTop5";
 import { ReviewsTab } from "./title/ReviewsTab";
-import { SeasonsTab } from "./title/SeasonsTab";
+import { Top5Dialog } from "./Top5Dialog";
 
 export interface TitlePageProps {
   title: TitleDetail;
   rating: RatingSummary | null;
   reviews: TitleReview[];
   bestEpisodes: BestEpisode[];
-  signedIn: boolean;
-  /** The signed-in person's latest rating of this title, if they've logged it. */
-  myRating: number | null;
+  /** The signed-in person, or null. */
+  viewerId: string | null;
+  /** The signed-in person's logs of this title (and its seasons), newest first. */
+  myLogs: Log[];
+  /** Their Top 5 for this show, in rank order. */
+  myTop5: Top5Row[];
+  /** Episodes of this show they've checked off. */
+  watchedEpisodeIds: number[];
+}
+
+type Logging = { kind: "movie" | "show" } | { kind: "season"; season: SeasonWithEpisodes };
+
+// The "Pick your Top 5" tip shows once per browser.
+const COACH_KEY = "screenbuff.coach.top5";
+function coachSeen(): boolean {
+  try {
+    return window.localStorage.getItem(COACH_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+function markCoachSeen() {
+  try {
+    window.localStorage.setItem(COACH_KEY, "1");
+  } catch {
+    // Private browsing: the tip may show again, which is fine.
+  }
 }
 
 /** A movie or show page, laid out like the web UI kit's title page. */
@@ -48,13 +79,55 @@ export function TitlePage({
   rating,
   reviews,
   bestEpisodes,
-  signedIn,
-  myRating,
+  viewerId,
+  myLogs,
+  myTop5,
+  watchedEpisodeIds,
 }: TitlePageProps) {
   const router = useRouter();
   const tv = title.media_type === "tv";
   const tabs = tv ? ["Reviews", "Episodes", "Cast"] : ["Reviews", "Cast", "Details"];
   const [tab, setTab] = useState("Reviews");
+  const [logging, setLogging] = useState<Logging | null>(null);
+  const [pickingTop5, setPickingTop5] = useState(false);
+  const [coach, setCoach] = useState(false);
+  const signedIn = viewerId !== null;
+
+  // "You rated it 4.5" shows your latest rating of the whole title (not a single season).
+  const titleLogs = myLogs.filter((log) => log.kind !== "season");
+  const latest = titleLogs[0] ?? null;
+  const myRating = latest?.rating ?? null;
+  const showLog = tv ? (myLogs.find((log) => log.kind === "show") ?? null) : null;
+
+  const episodes = useMemo(
+    () => new Map(title.seasons.flatMap((s) => s.episodes).map((e) => [e.id, e])),
+    [title.seasons],
+  );
+  const top5: Top5EditorEpisode[] = myTop5.flatMap((pick) => {
+    const ep = episodes.get(pick.episode_id);
+    if (!ep) return [];
+    return [
+      {
+        id: ep.id,
+        title: ep.name || `Episode ${ep.episode_number}`,
+        code: episodeCode(ep.season_number, ep.episode_number),
+        note: pick.note,
+      },
+    ];
+  });
+
+  function openLog() {
+    // Signed-out visitors sign in first.
+    if (!signedIn) router.push("/sign-in");
+    else setLogging({ kind: tv ? "show" : "movie" });
+  }
+
+  function onSaved(log: Log, created: boolean) {
+    setLogging(null);
+    // Right after your first rating of a show, point at the Top 5.
+    if (created && log.kind === "show" && top5.length === 0 && !coachSeen()) setCoach(true);
+    router.refresh();
+  }
 
   useEffect(() => {
     track("title_viewed", { media_type: title.media_type });
@@ -80,11 +153,7 @@ export function TitlePage({
             <Button
               label={myRating !== null ? `You rated it ${formatRating(myRating)}` : "Log it"}
               variant={myRating !== null ? "secondary" : "primary"}
-              onPress={() => {
-                // Signed-out visitors sign in first. For signed-in people the log dialog opens
-                // here; it is added with logging.
-                if (!signedIn) router.push("/sign-in");
-              }}
+              onPress={openLog}
             />
             {trailer ? (
               <XStack justifyContent="center" paddingVertical={8}>
@@ -132,15 +201,74 @@ export function TitlePage({
             </Grid>
           ) : null}
 
+          {showLog ? (
+            <MyTop5
+              show={title.name}
+              picks={top5}
+              coach={coach}
+              onDismissCoach={() => {
+                markCoachSeen();
+                setCoach(false);
+              }}
+              onEdit={() => {
+                if (coach) {
+                  markCoachSeen();
+                  setCoach(false);
+                }
+                setPickingTop5(true);
+              }}
+            />
+          ) : null}
+
           <YStack gap={24}>
             <Tabs items={tabs} value={tab} onChange={setTab} />
-            {tab === "Reviews" ? <ReviewsTab titleId={title.id} initial={reviews} /> : null}
+            {tab === "Reviews" ? (
+              <ReviewsTab titleId={title.id} initial={reviews} viewerId={viewerId} />
+            ) : null}
             {tab === "Cast" ? <CastTab credits={title.credits} /> : null}
-            {tab === "Episodes" ? <SeasonsTab seasons={title.seasons} /> : null}
+            {tab === "Episodes" ? (
+              <EpisodesTab
+                seasons={title.seasons}
+                signedIn={signedIn}
+                watched={watchedEpisodeIds}
+                onReviewSeason={(season) => setLogging({ kind: "season", season })}
+              />
+            ) : null}
             {tab === "Details" ? <DetailsTab title={title} /> : null}
           </YStack>
         </YStack>
       </div>
+
+      {logging ? (
+        <LogDialog
+          title={title}
+          kind={logging.kind}
+          season={logging.kind === "season" ? logging.season : undefined}
+          existing={
+            logging.kind === "season"
+              ? (myLogs.find((l) => l.kind === "season" && l.season_id === logging.season.id) ??
+                null)
+              : logging.kind === "show"
+                ? showLog
+                : null
+          }
+          previous={logging.kind === "movie" ? latest : null}
+          onClose={() => setLogging(null)}
+          onSaved={onSaved}
+        />
+      ) : null}
+      {pickingTop5 ? (
+        <Top5Dialog
+          show={title}
+          seasons={title.seasons}
+          initial={top5}
+          onClose={() => setPickingTop5(false)}
+          onSaved={() => {
+            setPickingTop5(false);
+            router.refresh();
+          }}
+        />
+      ) : null}
     </Content>
   );
 }

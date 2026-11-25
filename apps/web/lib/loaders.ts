@@ -1,3 +1,4 @@
+import "server-only";
 // Server-side page loaders (they read the visitor's cookies through the server Supabase client).
 import { parseTitleParam } from "@screenbuff/catalog";
 import {
