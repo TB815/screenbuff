@@ -306,6 +306,9 @@ isOneToOne: false
 "immutable_unaccent":
 { Args: { "": string }; Returns: string
                            },
+"review_like_count":
+{ Args: { "p_log_id": number }; Returns: number
+                           },
 "search_catalog":
 { Args: { "max_results"?: number,"q": string }; Returns: {
               "id": number,"image_path": string,"kind": string,"media_type": string,"name": string,"score": number,"tmdb_id": number,"year": number

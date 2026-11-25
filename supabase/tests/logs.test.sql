@@ -1,5 +1,5 @@
 begin;
-select plan(34);
+select plan(42);
 
 -- Seed fixtures (supabase/seed.sql) are loaded by db reset.
 -- Users: A and B are public, C is private.
@@ -203,6 +203,55 @@ select is(
   array['(user_a,0,f)', '(user_b,1,f)'],
   'anon_sees_public_reviews_only');
 reset role;
+
+-- private liker: C likes B's review; others can't list that like, but the count includes it
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"cccccccc-0000-0000-0000-00000000000c","role":"authenticated"}';
+select lives_ok(
+  $$insert into public.review_likes (user_id, log_id)
+    select auth.uid(), id from public.logs where user_id = 'bbbbbbbb-0000-0000-0000-00000000000b' and review = 'Great'$$,
+  'private_user_can_like');
+select is((select count(*) from public.review_likes where user_id = auth.uid()), 1::bigint,
+  'private_liker_sees_own_like');
+set local request.jwt.claims = '{"sub":"aaaaaaaa-0000-0000-0000-00000000000a","role":"authenticated"}';
+select is((select count(*) from public.review_likes where user_id = 'cccccccc-0000-0000-0000-00000000000c'), 0::bigint,
+  'private_like_hidden_from_other_users');
+select is(
+  (select like_count from public.title_reviews((select id from public.titles where tmdb_id = 900000001 and media_type = 'movie'))
+    where user_id = 'bbbbbbbb-0000-0000-0000-00000000000b'),
+  2, 'like_count_includes_private_likers');
+reset role;
+set local role anon;
+set local request.jwt.claims = '{"role":"anon"}';
+select is((select count(*) from public.review_likes where user_id = 'cccccccc-0000-0000-0000-00000000000c'), 0::bigint,
+  'private_like_hidden_from_anon');
+reset role;
+
+-- like probing: hidden log gives the same error whether or not it has a review
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"aaaaaaaa-0000-0000-0000-00000000000a","role":"authenticated"}';
+select throws_ok(
+  $$insert into public.review_likes (user_id, log_id) select auth.uid(), private_log_id from test_ids$$,
+  '42501', 'insufficient_privilege', 'hidden_log_like_error_is_privilege_error');
+reset role;
+
+-- rating summary: tie-break on identical watched_on, and season logs never count
+insert into public.logs (user_id, title_id, kind, rating, watched_on)
+select 'bbbbbbbb-0000-0000-0000-00000000000b', id, 'movie', 1, current_date - 40 from public.titles where tmdb_id = 900000003;
+insert into public.logs (user_id, title_id, kind, rating, watched_on)
+select 'bbbbbbbb-0000-0000-0000-00000000000b', id, 'movie', 3, current_date - 40 from public.titles where tmdb_id = 900000003;
+select is(
+  (select average from public.title_rating_summary((select id from public.titles where tmdb_id = 900000003))),
+  3.00, 'rating_summary_tie_break_latest_insert_wins');
+
+insert into public.logs (user_id, title_id, kind, rating)
+select 'aaaaaaaa-0000-0000-0000-00000000000a', id, 'show', 3 from public.titles where tmdb_id = 900000002;
+insert into public.logs (user_id, title_id, season_id, kind, rating)
+select 'bbbbbbbb-0000-0000-0000-00000000000b', t.id, s.id, 'season', 5
+from public.titles t join public.seasons s on s.title_id = t.id and s.season_number = 1 where t.tmdb_id = 900000002;
+select is(
+  (select total || '/' || average from public.title_rating_summary((select id from public.titles where tmdb_id = 900000002))),
+  '1/3.00', 'season_logs_excluded_from_show_summary');
 
 -- log_revisions_kept_on_edit
 set local role authenticated;

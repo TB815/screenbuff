@@ -121,8 +121,8 @@ create trigger logs_save_revision
   when (old.rating is distinct from new.rating or old.review is distinct from new.review)
   execute function public.logs_save_revision();
 
--- Runs as the owner so the checks see the real log even when RLS would hide it from the caller
--- (the insert policy then rejects hidden logs).
+-- Runs as the owner, but first applies the same visibility rule as the logs select policy, so it
+-- can't be used to probe whether a hidden log exists or has a review.
 create function public.review_likes_before_insert() returns trigger
 language plpgsql
 security definer
@@ -131,9 +131,16 @@ as $$
 declare
   v_owner uuid;
   v_review text;
+  v_private boolean;
 begin
-  select l.user_id, l.review into v_owner, v_review from public.logs l where l.id = new.log_id;
-  if v_owner is not null and v_owner = new.user_id then
+  select l.user_id, l.review, p.is_private into v_owner, v_review, v_private
+  from public.logs l join public.profiles p on p.id = l.user_id
+  where l.id = new.log_id;
+  if v_owner is null
+     or (v_owner is distinct from (select auth.uid()) and v_private) then
+    raise exception 'insufficient_privilege' using errcode = '42501';
+  end if;
+  if v_owner = new.user_id then
     raise exception 'cannot_like_own_review';
   end if;
   if v_review is null then
@@ -176,8 +183,16 @@ create policy logs_delete_own on public.logs
 
 -- No policies on log_revisions: nobody but the owner role and service role can touch it.
 
-create policy review_likes_select_all on public.review_likes
-  for select to anon, authenticated using (true);
+-- Your own likes; or likes by public accounts on logs you can see (the subquery runs under logs RLS).
+create policy review_likes_select_visible on public.review_likes
+  for select to anon, authenticated
+  using (
+    user_id = (select auth.uid())
+    or (
+      exists (select 1 from public.profiles p where p.id = review_likes.user_id and not p.is_private)
+      and exists (select 1 from public.logs l where l.id = review_likes.log_id)
+    )
+  );
 
 create policy review_likes_insert_own on public.review_likes
   for insert to authenticated
@@ -223,7 +238,7 @@ as $$
     where l.title_id = p_title_id
       and l.rating is not null
       and l.kind = case t.media_type when 'movie' then 'movie' else 'show' end
-    order by l.user_id, l.watched_on desc, l.created_at desc
+    order by l.user_id, l.watched_on desc, l.created_at desc, l.id desc
   )
   select
     round(avg(pp.rating), 2),
@@ -236,6 +251,24 @@ as $$
       order by s
     )
   from per_person pp
+$$;
+
+-- Counts every like (private likers included) but only for logs the caller can see.
+create function public.review_like_count(p_log_id bigint) returns int
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select count(*)::int
+  from public.review_likes rl
+  where rl.log_id = p_log_id
+    and exists (
+      select 1
+      from public.logs l join public.profiles p on p.id = l.user_id
+      where l.id = p_log_id
+        and (l.user_id = (select auth.uid()) or not p.is_private)
+    )
 $$;
 
 -- Runs as the caller, so the logs RLS policy decides whose reviews appear.
@@ -266,7 +299,7 @@ as $$
     select
       l.id, l.user_id, p.username::text as username, p.display_name, p.avatar_url, l.rating, l.review,
       l.contains_spoilers, l.is_rewatch, l.watched_on, l.source, l.created_at,
-      (select count(*)::int from public.review_likes rl where rl.log_id = l.id) as like_count,
+      public.review_like_count(l.id) as like_count,
       exists (
         select 1 from public.review_likes rl
         where rl.log_id = l.id and rl.user_id = (select auth.uid())
@@ -284,6 +317,8 @@ $$;
 
 revoke execute on function public.title_rating_summary(bigint) from public;
 revoke execute on function public.title_reviews(bigint, int, int) from public;
+revoke execute on function public.review_like_count(bigint) from public;
+grant execute on function public.review_like_count(bigint) to anon, authenticated;
 grant execute on function public.title_rating_summary(bigint) to anon, authenticated;
 grant execute on function public.title_reviews(bigint, int, int) to anon, authenticated;
 
