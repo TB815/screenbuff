@@ -50,7 +50,7 @@ jobs:
       # The secrets are given only to this step, not to installs.
       - name: Push new migrations to screenbuff-prod
         run: |
-          encoded="$(python3 -c 'import os, urllib.parse; print(urllib.parse.quote(os.environ["SUPABASE_DB_PASSWORD"], safe=""))')"
+          encoded="$(python3 -c 'import os, urllib.parse; print(urllib.parse.quote(os.environ["SUPABASE_DB_PASSWORD"].strip(), safe=""))')"
           echo "::add-mask::$encoded"
           db_url="postgresql://postgres.sxgpbmbfyqaerxruxsej:${encoded}@aws-1-us-east-1.pooler.supabase.com:5432/postgres"
           pnpm exec supabase db push --remote="$db_url" --yes

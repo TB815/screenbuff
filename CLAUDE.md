@@ -9,11 +9,20 @@ Name chosen 2026-11-19 (working name was "Marquee"); see `docs/naming.md`.
 - Tyler has no coding experience and relies on Claude for all code. Explain choices in plain language.
 - Target launch: March 2027 (around the Oscars), US-only.
 
+## Status
+- Foundation (piece 1) is done and live at https://screenbuff.vercel.app.
+- Logging core (piece 2) is in progress. Its plan: `docs/superpowers/plans/2026-11-25-logging-core.md`.
+- Still to come: pieces 3–10 (listed below).
+
 ## Next steps
-1. Lock in the name: register domains and social handles; trademark attorney clearance before filing the LLC (see `docs/naming.md`).
+1. Business items, which are still open:
+   - Buy the screenbuff.app domain.
+   - Set up the LLC and get a D-U-N-S number.
+   - Get trademark clearance from an attorney before filing the LLC (see `docs/naming.md`).
+   - Pick a TMDB commercial plan before launch.
 2. Visual design in Claude Design (from the brief).
-3. Business setup: LLC, D-U-N-S number; pricing research for TMDB, streaming data, showtimes, box office.
-4. Write implementation plans one piece at a time (superpowers:writing-plans), starting with Foundation:
-   0 Business/pricing · 1 Foundation · 2 Logging core · 3 Lists & social · 4 Import/export ·
+3. Pricing research for streaming data, showtimes, and box office.
+4. Write implementation plans one piece at a time (superpowers:writing-plans). Pieces left:
+   0 Business/pricing · 2 Logging core (in progress) · 3 Lists & social · 4 Import/export ·
    5 Moderation · 6 Recommendations · 7 Stats/Wrapped/share/SEO · 8 Streaming/showtimes/box office ·
    9 Supporter tier + feature board · 10 Launch prep
