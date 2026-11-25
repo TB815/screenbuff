@@ -387,6 +387,9 @@ isOneToOne: false
 "catalog_upsert":
 { Args: { "bundle": Json }; Returns: number
                            },
+"catalog_upsert_person":
+{ Args: { "payload": Json }; Returns: number
+                           },
 "catalog_upsert_stubs":
 { Args: { "stubs": Json }; Returns: number[]
                            },
