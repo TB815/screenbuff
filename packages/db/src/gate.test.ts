@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { routeFor } from "./gate";
 
-const signedOut = { signedIn: false, hasUsername: false };
-const noUsername = { signedIn: true, hasUsername: false };
-const ready = { signedIn: true, hasUsername: true };
+const signedOut = { signedIn: false, hasUsername: false, hasOnboarded: false };
+const noUsername = { signedIn: true, hasUsername: false, hasOnboarded: false };
+const unonboarded = { signedIn: true, hasUsername: true, hasOnboarded: false };
+const ready = { signedIn: true, hasUsername: true, hasOnboarded: true };
 
 describe("routeFor", () => {
   it("sends signed-out users on protected paths to /sign-in", () => {
@@ -44,5 +45,27 @@ describe("routeFor", () => {
     expect(routeFor(ready, "/home")).toBeNull();
     expect(routeFor(ready, "/settings/account")).toBeNull();
     expect(routeFor(ready, "/welcome/username")).toBeNull();
+  });
+
+  it("sends-unonboarded-to-setup", () => {
+    expect(routeFor(unonboarded, "/home")).toBe("/welcome/favorites");
+    expect(routeFor(unonboarded, "/")).toBe("/welcome/favorites");
+    expect(routeFor(unonboarded, "/sign-in")).toBe("/welcome/favorites");
+    expect(routeFor(unonboarded, "/settings/account")).toBe("/welcome/favorites");
+    expect(routeFor(unonboarded, "/welcome/services")).toBeNull();
+    expect(routeFor(unonboarded, "/welcome/favorites")).toBeNull();
+    expect(routeFor(unonboarded, "/auth/callback")).toBeNull();
+  });
+
+  it("keeps public pages public for signed-out visitors", () => {
+    expect(routeFor(signedOut, "/movie/1-x")).toBeNull();
+    expect(routeFor(signedOut, "/tv/1-x")).toBeNull();
+    expect(routeFor(signedOut, "/person/1-x")).toBeNull();
+    expect(routeFor(signedOut, "/search")).toBeNull();
+    expect(routeFor(signedOut, "/u/alice")).toBeNull();
+  });
+
+  it("still asks for a username before setup", () => {
+    expect(routeFor(noUsername, "/welcome/favorites")).toBe("/welcome/username");
   });
 });
