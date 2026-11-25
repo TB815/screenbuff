@@ -1,4 +1,5 @@
 import {
+  AlignLeft,
   BadgeCheck,
   BookmarkPlus,
   Calendar,
@@ -50,6 +51,7 @@ const icons = {
   x: X,
   calendar: Calendar,
   repeat: Repeat,
+  "align-left": AlignLeft, // has a review
 } satisfies Record<string, LucideIcon>;
 
 export type IconName = keyof typeof icons;
