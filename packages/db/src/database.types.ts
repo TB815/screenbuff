@@ -69,6 +69,32 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"episode_watches": {
+                  Row: {
+                    "episode_id": number,"user_id": string,"watched_on": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "episode_id": number,"user_id": string,"watched_on"?: string
+                  }
+                  Update: {
+                    "episode_id"?: number,"user_id"?: string,"watched_on"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "episode_watches_episode_id_fkey"
+      columns: ["episode_id"]
+isOneToOne: false
+      referencedRelation: "episodes"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "episode_watches_user_id_fkey"
+      columns: ["user_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"episodes": {
                   Row: {
                     "air_date": string | null,"episode_number": number,"id": number,"name": string | null,"overview": string | null,"removed_at": string | null,"runtime_minutes": number | null,"season_id": number,"season_number": number,"still_path": string | null,"title_id": number,"tmdb_id": number
@@ -92,6 +118,32 @@ isOneToOne: false
       columns: ["title_id"]
 isOneToOne: false
       referencedRelation: "titles"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"favorites": {
+                  Row: {
+                    "media_type": string,"position": number,"title_id": number,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "media_type": string,"position": number,"title_id": number,"user_id": string
+                  }
+                  Update: {
+                    "media_type"?: string,"position"?: number,"title_id"?: number,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "favorites_title_id_fkey"
+      columns: ["title_id"]
+isOneToOne: false
+      referencedRelation: "titles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "favorites_user_id_fkey"
+      columns: ["user_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
       referencedColumns: ["id"]
     }
                   ]
@@ -163,14 +215,14 @@ isOneToOne: false
                   ]
                 },"profiles": {
                   Row: {
-                    "avatar_url": string | null,"bio": string | null,"country_code": string,"created_at": string,"display_name": string | null,"id": string,"is_founding_member": boolean,"is_private": boolean,"updated_at": string,"username": string | null
+                    "avatar_url": string | null,"bio": string | null,"country_code": string,"created_at": string,"display_name": string | null,"id": string,"is_founding_member": boolean,"is_private": boolean,"onboarded_at": string | null,"updated_at": string,"username": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "avatar_url"?: string | null,"bio"?: string | null,"country_code"?: string,"created_at"?: string,"display_name"?: string | null,"id": string,"is_founding_member"?: boolean,"is_private"?: boolean,"updated_at"?: string,"username"?: string | null
+                    "avatar_url"?: string | null,"bio"?: string | null,"country_code"?: string,"created_at"?: string,"display_name"?: string | null,"id": string,"is_founding_member"?: boolean,"is_private"?: boolean,"onboarded_at"?: string | null,"updated_at"?: string,"username"?: string | null
                   }
                   Update: {
-                    "avatar_url"?: string | null,"bio"?: string | null,"country_code"?: string,"created_at"?: string,"display_name"?: string | null,"id"?: string,"is_founding_member"?: boolean,"is_private"?: boolean,"updated_at"?: string,"username"?: string | null
+                    "avatar_url"?: string | null,"bio"?: string | null,"country_code"?: string,"created_at"?: string,"display_name"?: string | null,"id"?: string,"is_founding_member"?: boolean,"is_private"?: boolean,"onboarded_at"?: string | null,"updated_at"?: string,"username"?: string | null
                   }
                   Relationships: [
                     
@@ -263,13 +315,70 @@ isOneToOne: false
                   Relationships: [
                     
                   ]
+                },"top5_picks": {
+                  Row: {
+                    "episode_id": number,"log_id": number,"note": string | null,"rank": number
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "episode_id": number,"log_id": number,"note"?: string | null,"rank": number
+                  }
+                  Update: {
+                    "episode_id"?: number,"log_id"?: number,"note"?: string | null,"rank"?: number
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "top5_picks_episode_id_fkey"
+      columns: ["episode_id"]
+isOneToOne: false
+      referencedRelation: "episodes"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "top5_picks_log_id_fkey"
+      columns: ["log_id"]
+isOneToOne: false
+      referencedRelation: "logs"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"user_streaming_services": {
+                  Row: {
+                    "provider_id": number,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "provider_id": number,"user_id": string
+                  }
+                  Update: {
+                    "provider_id"?: number,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "user_streaming_services_provider_id_fkey"
+      columns: ["provider_id"]
+isOneToOne: false
+      referencedRelation: "streaming_providers"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "user_streaming_services_user_id_fkey"
+      columns: ["user_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
                 }
           }
           Views: {
             [_ in never]: never
           }
           Functions: {
-            "catalog_replace_list":
+            "best_episodes":
+{ Args: { "p_limit"?: number,"p_title_id": number }; Returns: {
+              "episode_id": number,"episode_number": number,"lists_total": number,"name": string,"points": number,"season_number": number,"share": number,"still_path": string
+            }[]
+                           },
+"catalog_replace_list":
 { Args: { "list_key": string,"title_ids": (number)[] }; Returns: undefined
                            },
 "catalog_slug":
@@ -291,6 +400,7 @@ isOneToOne: false
 "id": string,
 "is_founding_member": boolean,
 "is_private": boolean,
+"onboarded_at": string | null,
 "updated_at": string,
 "username": string | null
             }
@@ -300,6 +410,9 @@ isOneToOne: false
         isOneToOne: true
         isSetofReturn: false
       } },
+"complete_onboarding":
+{ Args: Record<PropertyKey, never>; Returns: undefined
+                           },
 "delete_my_account":
 { Args: Record<PropertyKey, never>; Returns: undefined
                            },
@@ -309,10 +422,19 @@ isOneToOne: false
 "review_like_count":
 { Args: { "p_log_id": number }; Returns: number
                            },
+"save_favorites":
+{ Args: { "p_media_type": string,"p_title_ids": (number)[] }; Returns: undefined
+                           },
+"save_top5":
+{ Args: { "p_picks": Json,"p_title_id": number }; Returns: undefined
+                           },
 "search_catalog":
 { Args: { "max_results"?: number,"q": string }; Returns: {
               "id": number,"image_path": string,"kind": string,"media_type": string,"name": string,"score": number,"tmdb_id": number,"year": number
             }[]
+                           },
+"set_streaming_services":
+{ Args: { "p_provider_ids": (number)[] }; Returns: undefined
                            },
 "title_rating_summary":
 { Args: { "p_title_id": number }; Returns: {
