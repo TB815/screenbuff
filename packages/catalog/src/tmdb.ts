@@ -54,7 +54,8 @@ export function createTmdb(options: TmdbOptions): Tmdb {
 
     let res = await fetchFn(url.toString(), init);
     if (res.status === 429) {
-      const seconds = Number(res.headers.get("retry-after"));
+      const header = res.headers.get("retry-after");
+      const seconds = header === null || header.trim() === "" ? NaN : Number(header);
       const waitMs = Number.isFinite(seconds) && seconds >= 0 ? seconds * 1000 : 1000;
       await sleep(Math.min(waitMs, MAX_RETRY_WAIT_MS));
       res = await fetchFn(url.toString(), init);
@@ -76,7 +77,11 @@ export function createTmdb(options: TmdbOptions): Tmdb {
       const seasons: unknown[] = [];
       for (const group of planSeasonRequests(numbers)) {
         const batch = await get(`/tv/${id}`, { append_to_response: group.join(",") });
-        for (const key of group) if (batch[key]) seasons.push(batch[key]);
+        for (const key of group) {
+          // A missing season would make the database mark its episodes as removed, so refuse the partial bundle.
+          if (!batch[key]) throw new TmdbError(502, `TMDB response for /tv/${id} is missing ${key}`);
+          seasons.push(batch[key]);
+        }
       }
       return mapShow(json, seasons);
     },

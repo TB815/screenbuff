@@ -53,6 +53,26 @@ describe("createTmdb", () => {
     expect((err as TmdbError).status).toBe(404);
   });
 
+  it("uses a 1000 ms default wait for a 429 without Retry-After", async () => {
+    const fetchFn = vi.fn().mockResolvedValueOnce(json({}, 429)).mockResolvedValueOnce(json(person));
+    const sleep = vi.fn(async () => {});
+    const tmdb = createTmdb({ token: "t", fetch: fetchFn as unknown as typeof fetch, sleep });
+    await tmdb.person(17419);
+    expect(sleep).toHaveBeenCalledWith(1000);
+  });
+
+  it("show() rejects with TmdbError when a batch omits a requested season", async () => {
+    const fetchFn = vi.fn(async (input: string) => {
+      const append = new URL(input).searchParams.get("append_to_response") ?? "";
+      if (!append.includes("season/")) return json({ ...tv, seasons: tv.seasons });
+      const body: Record<string, unknown> = {};
+      for (const key of append.split(",").slice(1)) body[key] = { season_number: 2, episodes: [] };
+      return json(body);
+    });
+    const tmdb = createTmdb({ token: "t", fetch: fetchFn as unknown as typeof fetch });
+    await expect(tmdb.show(1396)).rejects.toBeInstanceOf(TmdbError);
+  });
+
   it("show() fetches the show, then every season in batches of 20", async () => {
     const seasons = simpsons.seasons;
     const showBody = { ...tv, seasons: seasons.map((s) => ({ ...s })) };
