@@ -21,3 +21,45 @@ values
 -- The signup trigger already created both profiles (username null); alice claims hers.
 update public.profiles set username = 'alice', display_name = 'Alice'
   where id = '11111111-1111-1111-1111-111111111111';
+
+-- ---------------------------------------------------------------- fictional catalog fixtures
+-- Invented titles (tmdb ids 9000000xx) used by tests and local development; never real titles.
+insert into public.titles
+  (media_type, tmdb_id, name, slug, overview, release_date, status, runtime_minutes, genres, popularity, number_of_seasons, details_synced_at)
+values
+  ('movie', 900000001, 'The Long Intermission', 'the-long-intermission',
+   'A projectionist keeps an empty cinema running through one very long night.',
+   '2026-03-01', 'Released', 104, '{Drama,Comedy}', 12, null, now()),
+  ('tv', 900000002, 'Harbor Lights', 'harbor-lights',
+   'Two seasons in a small port town where the lighthouse keeper knows everyone''s secrets.',
+   '2025-09-12', 'Returning Series', 45, '{Drama,Mystery}', 20, 2, now()),
+  ('movie', 900000003, 'Amélie Rêve', 'amelie-reve',
+   'A daydreaming courier maps the city by the dreams of its residents.',
+   '2025-11-07', 'Released', 98, '{Romance,Fantasy}', 8, null, now());
+
+insert into public.seasons (title_id, season_number, name, air_date, episode_count)
+select t.id, s, 'Season ' || s, date '2025-09-12' + (s - 1) * 365, 6
+from public.titles t, generate_series(1, 2) as s
+where t.tmdb_id = 900000002 and t.media_type = 'tv';
+
+insert into public.episodes (tmdb_id, title_id, season_id, season_number, episode_number, name, air_date, runtime_minutes)
+select 900002000 + s * 100 + e, t.id, se.id, s, e, 'Episode ' || e,
+       date '2025-09-12' + (s - 1) * 365 + (e - 1) * 7, 45
+from public.titles t
+cross join generate_series(1, 2) as s
+cross join generate_series(1, 6) as e
+join public.seasons se on se.title_id = t.id and se.season_number = s
+where t.tmdb_id = 900000002 and t.media_type = 'tv';
+
+insert into public.people (tmdb_id, name, slug, known_for_department, popularity)
+values (900000010, 'Dana Okafor', 'dana-okafor', 'Directing', 5);
+
+insert into public.credits (title_id, person_id, kind, role, department, sort_order)
+select t.id, p.id, 'crew', 'Director', 'Directing', 0
+from public.titles t, public.people p
+where t.tmdb_id in (900000001, 900000003) and t.media_type = 'movie' and p.tmdb_id = 900000010;
+
+insert into public.streaming_providers (id, name, display_priority, country_code) values
+  (900001, 'Lantern+', 1, 'US'),
+  (900002, 'Orbit', 2, 'US'),
+  (900003, 'Reelhouse', 3, 'US');
