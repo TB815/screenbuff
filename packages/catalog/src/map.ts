@@ -312,6 +312,8 @@ export function mapPersonCredits(json: Json): {
   if (!base) throw new Error("mapPersonCredits: person has no id or name");
   const person: PersonDetail = {
     ...base,
+    // personRow drops adult people, so it is called with adult: false and the real flag is kept here.
+    adult: json.adult === true,
     biography: str(json.biography),
     birthday: str(json.birthday),
     deathday: str(json.deathday),

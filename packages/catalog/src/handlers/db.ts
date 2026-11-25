@@ -41,8 +41,8 @@ export type CatalogDb = {
   upsertTitle(bundle: CatalogBundle): Promise<number | null>;
   /** public.catalog_upsert_stubs; the ids of the stored rows, in order. */
   upsertStubs(stubs: CatalogStub[]): Promise<number[]>;
-  /** public.catalog_upsert_person; the person's id. */
-  upsertPerson(payload: PersonPayload): Promise<number>;
+  /** public.catalog_upsert_person; the person's id, or null when the person was refused (adult). */
+  upsertPerson(payload: PersonPayload): Promise<number | null>;
   replaceList(listKey: CatalogListKey, titleIds: number[]): Promise<void>;
   upsertProviders(rows: ProviderRow[]): Promise<void>;
 };

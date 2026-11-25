@@ -1,6 +1,6 @@
 -- Writes one person's TMDB details and filmography (the output of mapPersonCredits in
 -- packages/catalog): the person, bare-bones rows for the titles they worked on, and their credits.
--- Service role only, like the other catalog writers.
+-- Service role only, like the other catalog writers. Returns null (writing nothing) for an adult person.
 create function public.catalog_upsert_person(payload jsonb) returns bigint
 language plpgsql
 security definer
@@ -13,6 +13,10 @@ declare
 begin
   if p is null or jsonb_typeof(p) <> 'object' or p ->> 'tmdb_id' is null or coalesce(p ->> 'name', '') = '' then
     raise exception 'payload_missing_person';
+  end if;
+  -- Adult people are never stored (like adult titles in catalog_upsert): write nothing.
+  if coalesce((p ->> 'adult')::boolean, false) then
+    return null;
   end if;
 
   insert into public.people (

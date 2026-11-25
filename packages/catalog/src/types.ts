@@ -89,6 +89,8 @@ export type CatalogStub = {
 
 /** A person with the extra detail fields TMDB gives on the person endpoint. */
 export type PersonDetail = PersonRow & {
+  /** TMDB's adult flag. catalog_upsert_person refuses (returns null for) adult people. */
+  adult: boolean;
   biography: string | null;
   birthday: string | null;
   deathday: string | null;

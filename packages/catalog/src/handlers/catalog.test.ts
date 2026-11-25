@@ -75,6 +75,24 @@ describe("handleCatalog ensure_title", () => {
     expect(res).toEqual({ status: 200, body: { status: "ok", title_id: 9 } });
   });
 
+  it("serves a stale row when TMDB never answers", async () => {
+    const db = fakeDb({
+      titles: { "movie:693134": { id: 7, details_synced_at: daysAgo(NOW, 30) } },
+    });
+    const hanging = vi.fn(() => new Promise<Response>(() => {}));
+    const tmdb = createTmdb({
+      token: "t",
+      fetch: hanging as unknown as typeof fetch,
+      timeoutMs: 20,
+    });
+    const res = await handleCatalog(
+      { action: "ensure_title", media_type: "movie", tmdb_id: 693134 },
+      { tmdb, db, now },
+    );
+    expect(res).toEqual({ status: 200, body: { status: "ok", title_id: 7 } });
+    expect(hanging).toHaveBeenCalled();
+  });
+
   it("serves a stub row (never synced) when TMDB fails", async () => {
     const db = fakeDb({ titles: { "tv:1396": { id: 9, details_synced_at: null } } });
     const res = await handleCatalog(
@@ -180,6 +198,18 @@ describe("handleCatalog ensure_person", () => {
     const res = await handleCatalog({ action: "ensure_person", tmdb_id: 17419 }, { tmdb, db, now });
     expect(res.body).toEqual({ status: "ok", person_id: 45 });
     expect(db.upsertPerson).toHaveBeenCalledWith(mapped);
+  });
+
+  it("treats an adult person (catalog_upsert_person returns null) as not found", async () => {
+    const db = fakeDb();
+    db.upsertPerson.mockResolvedValueOnce(null);
+    const mapped = mapPersonCredits({ ...person, adult: true });
+    const tmdb = fakeTmdb({ person: vi.fn(async () => mapped) });
+    const res = await handleCatalog({ action: "ensure_person", tmdb_id: 17419 }, { tmdb, db, now });
+    expect(res).toEqual({ status: 200, body: { status: "not_found" } });
+    expect(db.upsertPerson).toHaveBeenCalledWith(
+      expect.objectContaining({ person: expect.objectContaining({ adult: true }) }),
+    );
   });
 
   it("handles TMDB failures like ensure_title", async () => {

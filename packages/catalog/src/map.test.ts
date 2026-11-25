@@ -147,6 +147,10 @@ describe("mapPersonCredits", () => {
     expect(r.person.name).toBe("Bryan Cranston");
     expect(r.person.slug).toBe("bryan-cranston");
     expect(r.person.known_for_department).toBe("Acting");
+    expect(r.person.adult).toBe(false);
+  });
+  it("carries TMDB's adult flag on the person", () => {
+    expect(mapPersonCredits({ ...person, adult: true }).person.adult).toBe(true);
   });
   it("makes unique title stubs and one credit per entry", () => {
     expect(r.stubs.every((s) => s.kind === "title" && s.media_type)).toBe(true);

@@ -24,6 +24,8 @@ export type TmdbOptions = {
   token: string;
   fetch?: typeof fetch;
   baseUrl?: string;
+  /** Gives up on one TMDB request after this many milliseconds (TmdbError 504). Default 8000. */
+  timeoutMs?: number;
   /** Waits this many milliseconds. Replaceable so tests don't really wait. */
   sleep?: (ms: number) => Promise<void>;
 };
@@ -41,28 +43,62 @@ export type Tmdb = {
 
 const DEFAULT_BASE_URL = "https://api.themoviedb.org/3";
 const MAX_RETRY_WAIT_MS = 10_000;
+const DEFAULT_TIMEOUT_MS = 8_000;
 
 export function createTmdb(options: TmdbOptions): Tmdb {
   const fetchFn = options.fetch ?? fetch;
   const baseUrl = (options.baseUrl ?? DEFAULT_BASE_URL).replace(/\/+$/, "");
   const sleep = options.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
+  const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+
+  /**
+   * One HTTP request, including reading its body, limited to timeoutMs. The abort signal cancels
+   * the real request; the race also covers a fetch that ignores the signal.
+   */
+  async function timed(url: string, path: string): Promise<{ status: number; headers: Headers; json: Json }> {
+    const controller = new AbortController();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timedOut = () => new TmdbError(504, `TMDB timed out after ${timeoutMs} ms for ${path}`);
+    const timeout = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => {
+        controller.abort();
+        reject(timedOut());
+      }, timeoutMs);
+    });
+    const attempt = (async () => {
+      const res = await fetchFn(url, {
+        headers: { Authorization: `Bearer ${options.token}`, Accept: "application/json" },
+        signal: controller.signal,
+      });
+      // The body is read inside the time limit too; error bodies aren't needed.
+      return { status: res.status, headers: res.headers, json: res.ok ? await res.json() : null };
+    })();
+    attempt.catch(() => {}); // a late failure after the timeout must not be an unhandled rejection
+    try {
+      return await Promise.race([attempt, timeout]);
+    } catch (err) {
+      if (!(err instanceof TmdbError) && controller.signal.aborted) throw timedOut();
+      throw err;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
 
   async function get(path: string, params: Record<string, string> = {}): Promise<Json> {
     const url = new URL(`${baseUrl}${path}`);
     for (const [k, v] of Object.entries(params)) url.searchParams.set(k, v);
     url.searchParams.set("language", "en-US");
-    const init = { headers: { Authorization: `Bearer ${options.token}`, Accept: "application/json" } };
 
-    let res = await fetchFn(url.toString(), init);
+    let res = await timed(url.toString(), path);
     if (res.status === 429) {
       const header = res.headers.get("retry-after");
       const seconds = header === null || header.trim() === "" ? NaN : Number(header);
       const waitMs = Number.isFinite(seconds) && seconds >= 0 ? seconds * 1000 : 1000;
       await sleep(Math.min(waitMs, MAX_RETRY_WAIT_MS));
-      res = await fetchFn(url.toString(), init);
+      res = await timed(url.toString(), path);
     }
-    if (!res.ok) throw new TmdbError(res.status, `TMDB ${res.status} for ${path}`);
-    return res.json();
+    if (res.status < 200 || res.status > 299) throw new TmdbError(res.status, `TMDB ${res.status} for ${path}`);
+    return res.json;
   }
 
   return {

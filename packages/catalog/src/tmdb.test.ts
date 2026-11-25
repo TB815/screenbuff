@@ -119,6 +119,34 @@ describe("createTmdb", () => {
     expect(urls.every((u) => u.searchParams.get("language") === "en-US")).toBe(true);
   });
 
+  it("times out a request that never settles with TmdbError 504", async () => {
+    let signal: AbortSignal | undefined;
+    const fetchFn = vi.fn((_url: string, init?: RequestInit) => {
+      signal = init?.signal ?? undefined;
+      return new Promise<Response>(() => {});
+    });
+    const tmdb = createTmdb({ token: "t", fetch: fetchFn as unknown as typeof fetch, timeoutMs: 20 });
+    const err = await tmdb.movie(1).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(TmdbError);
+    expect((err as TmdbError).status).toBe(504);
+    expect(signal?.aborted).toBe(true);
+  });
+
+  it("uses an 8 second timeout by default", async () => {
+    vi.useFakeTimers();
+    try {
+      const fetchFn = vi.fn(() => new Promise<Response>(() => {}));
+      const tmdb = createTmdb({ token: "t", fetch: fetchFn as unknown as typeof fetch });
+      const result = tmdb.movie(1).catch((e: unknown) => e);
+      await vi.advanceTimersByTimeAsync(7_999);
+      expect(fetchFn).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(await result).toMatchObject({ name: "TmdbError", status: 504 });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("list passes extra params (region) and providers can ask for TV", async () => {
     const fetchFn = vi.fn(async (input: string) => {
       const u = new URL(input);

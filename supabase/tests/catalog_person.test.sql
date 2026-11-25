@@ -1,5 +1,5 @@
 begin;
-select plan(13);
+select plan(15);
 
 -- Fixtures come from supabase/seed.sql: movie "The Long Intermission" (tmdb 900000001) is fully synced.
 -- Another person's credit on that movie must survive this person's updates.
@@ -113,6 +113,22 @@ select ok(
 
 select throws_ok($$select public.catalog_upsert_person('{"stubs":[]}'::jsonb)$$, 'P0001', 'payload_missing_person',
   'catalog_upsert_person_requires_person');
+
+-- catalog_upsert_person_skips_adult: returns null and writes nothing (no person, stubs or credits).
+select is(
+  public.catalog_upsert_person($${
+    "person": {"tmdb_id":900000070,"name":"Adult Person","adult":true},
+    "stubs": [{"kind":"title","media_type":"movie","tmdb_id":900000071,"name":"Adult Only Stub"}],
+    "credits": [{"person_tmdb_id":900000070,"kind":"cast","role":"X","media_type":"movie","title_tmdb_id":900000071}]
+  }$$::jsonb),
+  null::bigint,
+  'catalog_upsert_person_skips_adult: returns null'
+);
+select ok(
+  not exists (select 1 from public.people where tmdb_id = 900000070)
+  and not exists (select 1 from public.titles where tmdb_id = 900000071),
+  'catalog_upsert_person_skips_adult: writes nothing'
+);
 
 select * from finish();
 rollback;
