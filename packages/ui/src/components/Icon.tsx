@@ -1,0 +1,85 @@
+import {
+  BadgeCheck,
+  BookmarkPlus,
+  Calendar,
+  Check,
+  ChevronDown,
+  ChevronLeft,
+  ChevronUp,
+  Download,
+  EyeOff,
+  Flag,
+  Heart,
+  List,
+  type LucideIcon,
+  MessageCircle,
+  Plus,
+  Repeat,
+  Search,
+  Share,
+  Star,
+  Ticket,
+  Tv,
+  UserPlus,
+  X,
+} from "lucide-react-native";
+import { View } from "tamagui";
+import { useThemeColor } from "./themeColor";
+
+/** Lucide icons the design system names (components/core/Icon.prompt.md), plus the few the app adds. */
+const icons = {
+  plus: Plus, // log
+  star: Star, // rate
+  heart: Heart, // like
+  list: List,
+  "bookmark-plus": BookmarkPlus, // watchlist
+  share: Share,
+  "message-circle": MessageCircle, // comment
+  "user-plus": UserPlus, // follow
+  "eye-off": EyeOff, // spoiler
+  flag: Flag, // report
+  tv: Tv, // streaming
+  ticket: Ticket, // showtimes
+  search: Search,
+  "badge-check": BadgeCheck,
+  download: Download,
+  check: Check,
+  "chevron-left": ChevronLeft,
+  "chevron-up": ChevronUp,
+  "chevron-down": ChevronDown,
+  x: X,
+  calendar: Calendar,
+  repeat: Repeat,
+} satisfies Record<string, LucideIcon>;
+
+export type IconName = keyof typeof icons;
+
+export interface IconProps {
+  name: IconName;
+  /** Points. 20 by default; 22 in the tab bar, 15 in chips. */
+  size?: number;
+  /** Spoken name. Without one the icon is decorative and hidden from screen readers. */
+  label?: string;
+  /** A theme color ("$accent") or a color value. Defaults to the text color. */
+  color?: string;
+}
+
+/** A Lucide line icon: 2px stroke, rounded ends. Works on web (react-native-web) and phones. */
+export function Icon({ name, size = 20, label, color = "$text" }: IconProps) {
+  const resolved = useThemeColor(color);
+  const Glyph = icons[name];
+  return (
+    <View
+      role={label ? "img" : undefined}
+      aria-label={label}
+      aria-hidden={label ? undefined : true}
+      width={size}
+      height={size}
+      flexShrink={0}
+      alignItems="center"
+      justifyContent="center"
+    >
+      <Glyph size={size} color={resolved} strokeWidth={2} />
+    </View>
+  );
+}
