@@ -1,0 +1,34 @@
+# Nightly refresh of the home-page lists (trending, now playing, ...) and streaming providers.
+# It asks the live catalog-refresh Edge Function to do the work; nothing is checked out or built.
+name: catalog-refresh
+
+on:
+  schedule:
+    # 10:00 UTC = early morning in the US.
+    - cron: "0 10 * * *"
+  # A "Run workflow" button on GitHub (Actions → catalog-refresh).
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: catalog-refresh
+  cancel-in-progress: false
+
+jobs:
+  catalog-refresh:
+    name: catalog-refresh
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      # --fail-with-body makes any non-2xx answer fail the run (and prints the answer, which never
+      # contains the secret). The secret is passed through the environment, not the command line.
+      - name: Refresh the catalog lists
+        run: |
+          curl --fail-with-body --silent --show-error --max-time 300 \
+            -X POST \
+            -H "x-cron-secret: ${CATALOG_CRON_SECRET}" \
+            https://sxgpbmbfyqaerxruxsej.supabase.co/functions/v1/catalog-refresh
+        env:
+          CATALOG_CRON_SECRET: ${{ secrets.CATALOG_CRON_SECRET }}

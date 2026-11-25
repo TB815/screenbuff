@@ -38,7 +38,15 @@ The database holds users and (later) logs and lists. Changes to its shape are wr
 
 To see whether it worked, open the repository on GitHub, click **Actions**, and look for `deploy-db`. A green tick means done.
 
-Login settings for the live site (code length, allowed web addresses) are changed in the Supabase dashboard, not through code. The local-only settings file `supabase/config.toml` is never sent to the live project.
+Login settings for the live site (code length, allowed web addresses) are changed in the Supabase dashboard, not through code. The local-only settings file `supabase/config.toml` is never sent to the live project, with one exception: when `deploy-db` ships the Edge Functions (below), it reads each function's `verify_jwt` line from that file.
+
+## Edge Functions (short note; fuller section to come)
+
+Two small server programs run on Supabase and are the only code that talks to TMDB or writes the movie/TV catalog: `catalog` (search and "fetch this title now", called by the apps) and `catalog-refresh` (reloads the home-page lists and streaming services, called every night at 10:00 UTC by the `catalog-refresh` GitHub job). Their logic lives in `packages/catalog/src/handlers`; the files in `supabase/functions` only wire it up.
+
+- **How the shared code gets in:** each function has its own `deno.json` that points `@screenbuff/catalog` at `packages/catalog/src/index.ts`. We tested (2026-11-25, Supabase CLI 3.2.0) that both `supabase start` and `supabase functions serve` follow it: the CLI mounts each file the function imports. No copy step (`build:functions`) is needed. One quirk: a brand-new file under `packages/catalog/src` is only picked up after restarting the local functions (`supabase stop` and `supabase start`, or restarting `functions serve`).
+- **Going live:** `deploy-db` deploys both functions after the database migrations.
+- **Secrets (set once in Supabase, not in the code):** `TMDB_READ_ACCESS_TOKEN` and `CATALOG_CRON_SECRET`. The same `CATALOG_CRON_SECRET` value goes in the GitHub repository secrets, so the nightly job can call `catalog-refresh`. Locally the TMDB token lives in `supabase/functions/.env` (never committed). Without a token the functions still work, using only what's already in the database; that's how CI and the automated tests run them.
 
 ## CI is red: what to do
 

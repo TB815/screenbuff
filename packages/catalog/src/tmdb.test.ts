@@ -118,4 +118,20 @@ describe("createTmdb", () => {
     expect(urls[2]!.searchParams.get("watch_region")).toBe("US");
     expect(urls.every((u) => u.searchParams.get("language") === "en-US")).toBe(true);
   });
+
+  it("list passes extra params (region) and providers can ask for TV", async () => {
+    const fetchFn = vi.fn(async (input: string) => {
+      const u = new URL(input);
+      if (u.pathname.includes("/watch/providers/")) return json(providers);
+      return json(trending);
+    });
+    const tmdb = createTmdb({ token: "t", fetch: fetchFn as unknown as typeof fetch });
+    await tmdb.list("/movie/now_playing", 3, { region: "US" });
+    await tmdb.providers("tv");
+    const urls = fetchFn.mock.calls.map((c) => new URL(c[0] as string));
+    expect(urls[0]!.searchParams.get("region")).toBe("US");
+    expect(urls[0]!.searchParams.get("page")).toBe("3");
+    expect(urls[1]!.pathname).toBe("/3/watch/providers/tv");
+    expect(urls[1]!.searchParams.get("watch_region")).toBe("US");
+  });
 });

@@ -419,6 +419,16 @@ deno_version = 2
 # [edge_runtime.secrets]
 # secret_key = "env(SECRET_VALUE)"
 
+# Edge Functions (supabase/functions). `functions deploy` reads these too.
+# catalog: called by signed-in apps, so Supabase checks the caller's JWT (the default).
+[functions.catalog]
+verify_jwt = true
+
+# catalog-refresh: called by the nightly GitHub Actions job, which has no user JWT. The function
+# checks the x-cron-secret header against the CATALOG_CRON_SECRET secret instead.
+[functions.catalog-refresh]
+verify_jwt = false
+
 [analytics]
 enabled = true
 port = 54327

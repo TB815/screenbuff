@@ -11,3 +11,6 @@ dist
 next-env.d.ts
 playwright-report
 test-results
+
+# Edge Function secrets for local serving (TMDB token). Also covered by .env above.
+supabase/functions/.env

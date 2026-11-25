@@ -33,9 +33,10 @@ export type Tmdb = {
   show(id: number): Promise<CatalogBundle>;
   person(id: number): Promise<{ person: PersonDetail; stubs: CatalogStub[]; credits: FilmographyCreditRow[] }>;
   searchMulti(query: string): Promise<CatalogStub[]>;
-  /** `path` like "/trending/all/week" or "/movie/now_playing". */
-  list(path: string, page: number): Promise<CatalogStub[]>;
-  providers(): Promise<ProviderRow[]>;
+  /** `path` like "/trending/all/week" or "/movie/now_playing"; `params` adds query values such as region. */
+  list(path: string, page: number, params?: Record<string, string>): Promise<CatalogStub[]>;
+  /** US streaming providers for movies (the default) or TV. */
+  providers(media?: MediaType): Promise<ProviderRow[]>;
 };
 
 const DEFAULT_BASE_URL = "https://api.themoviedb.org/3";
@@ -94,13 +95,13 @@ export function createTmdb(options: TmdbOptions): Tmdb {
       return mapSearchResults(await get("/search/multi", { query, page: "1", include_adult: "false" }));
     },
 
-    async list(path, page) {
+    async list(path, page, params = {}) {
       const media: MediaType | undefined = path.startsWith("/movie") ? "movie" : path.startsWith("/tv") ? "tv" : undefined;
-      return mapListResults(await get(path, { page: String(page) }), media);
+      return mapListResults(await get(path, { ...params, page: String(page) }), media);
     },
 
-    async providers() {
-      return mapProviders(await get("/watch/providers/movie", { watch_region: "US" }));
+    async providers(media = "movie") {
+      return mapProviders(await get(`/watch/providers/${media}`, { watch_region: "US" }));
     },
   };
 }

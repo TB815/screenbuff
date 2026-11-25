@@ -57,3 +57,12 @@ jobs:
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
           SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+
+      # Ships the Edge Functions (supabase/functions) after the database they rely on. Each
+      # function's deno.json points at packages/catalog, and the Supabase CLI bundles those files in.
+      # Only the access token is needed here, not the database password. The functions' own secrets
+      # (TMDB_READ_ACCESS_TOKEN, CATALOG_CRON_SECRET) are set once in Supabase; see docs/runbook.md.
+      - name: Deploy Edge Functions to screenbuff-prod
+        run: pnpm exec supabase functions deploy catalog catalog-refresh --remote=sxgpbmbfyqaerxruxsej --yes
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
