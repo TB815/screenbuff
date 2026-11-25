@@ -1,0 +1,36 @@
+# Someone signed in searches with a typo ("harbr"), opens Harbor Lights from the results and
+# lands on the show screen: the fan-ranked Best Episodes card and the "Log it" button.
+# Uses the seed fixtures in supabase/seed.sql (Harbor Lights is tv 900000002).
+appId: app.screenbuff
+name: search_and_title
+---
+- evalScript: ${output.id = 'maestro_' + Date.now()}
+- runFlow:
+    file: common/sign_in.yaml
+    env:
+      EMAIL: ${output.id + '@example.test'}
+- tapOn:
+    id: "username"
+- inputText: ${output.id}
+- hideKeyboard
+- tapOn: "Save username"
+- extendedWaitUntil:
+    visible: ${'Welcome, @' + output.id}
+    timeout: 15000
+- tapOn:
+    id: "tab-search"
+- tapOn:
+    id: "search"
+- inputText: "harbr"
+- hideKeyboard
+# Each result is one button whose spoken name is "Harbor Lights, TV · 2025".
+- extendedWaitUntil:
+    visible: "Harbor Lights, TV.*"
+    timeout: 15000
+- tapOn: "Harbor Lights, TV.*"
+- extendedWaitUntil:
+    visible: "Episodes"
+    timeout: 15000
+# The Best Episodes card ("Fans ranked these the best"); nobody has picked a Top 5 in the seed.
+- assertVisible: "Fans ranked these the best"
+- assertVisible: "Log it"

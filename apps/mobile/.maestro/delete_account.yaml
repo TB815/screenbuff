@@ -17,6 +17,9 @@ name: delete_account
 - extendedWaitUntil:
     visible: ${'Welcome, @' + output.id}
     timeout: 15000
+# Settings live on the Profile tab.
+- tapOn:
+    id: "tab-profile"
 - tapOn: "Account settings"
 - assertVisible: "Your account"
 - tapOn: "Delete my account"

@@ -11,6 +11,8 @@ export interface SearchFieldProps {
   onSubmit?(): void;
   /** Spoken name of the field. */
   label?: string;
+  /** For the phone tests (Maestro) to find the field. */
+  testID?: string;
 }
 
 /** A search box with a magnifier, and a clear button once there is text. */
@@ -20,6 +22,7 @@ export function SearchField({
   placeholder = "Search",
   onSubmit,
   label = "Search movies, shows and people",
+  testID,
 }: SearchFieldProps) {
   return (
     <XStack
@@ -37,6 +40,7 @@ export function SearchField({
       <Input
         role="searchbox"
         aria-label={label}
+        testID={testID}
         value={value}
         onChangeText={onChangeText}
         onSubmitEditing={onSubmit}

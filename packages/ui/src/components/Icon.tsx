@@ -11,6 +11,7 @@ import {
   EyeOff,
   Flag,
   Heart,
+  House,
   List,
   type LucideIcon,
   MessageCircle,
@@ -21,6 +22,7 @@ import {
   Star,
   Ticket,
   Tv,
+  User,
   UserPlus,
   X,
 } from "lucide-react-native";
@@ -52,6 +54,8 @@ const icons = {
   calendar: Calendar,
   repeat: Repeat,
   "align-left": AlignLeft, // has a review
+  house: House, // Home tab
+  user: User, // Profile tab
 } satisfies Record<string, LucideIcon>;
 
 export type IconName = keyof typeof icons;

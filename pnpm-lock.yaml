@@ -233,6 +233,9 @@ importers:
       '@screenbuff/analytics':
         specifier: workspace:*
         version: link:../../packages/analytics
+      '@screenbuff/catalog':
+        specifier: workspace:*
+        version: link:../../packages/catalog
       '@screenbuff/config':
         specifier: workspace:*
         version: link:../../packages/config
