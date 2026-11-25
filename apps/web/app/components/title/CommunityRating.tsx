@@ -1,9 +1,8 @@
 "use client";
 
-import { formatRating, type RatingSummary } from "@screenbuff/db";
+import { formatRating, type RatingSummary, ratingCountLabel } from "@screenbuff/db";
 import { Body, fontFamilies, RatingDisplay, RatingHistogram, textLineHeight } from "@screenbuff/ui";
 import { Text, XStack, YStack } from "tamagui";
-import { ratingCountLabel } from "../../../lib/format";
 
 /** The community rating card: the average, how many rated, and the spread of ratings. */
 export function CommunityRating({ rating }: { rating: RatingSummary | null }) {

@@ -1,12 +1,11 @@
 "use client";
 
 import { titlePath } from "@screenbuff/catalog";
-import { getDiary, type DiaryEntry } from "@screenbuff/db";
+import { getDiary, type DiaryEntry, diaryDay, monthHeading } from "@screenbuff/db";
 import { Body, Button, DiaryRow, EmptyState, Heading } from "@screenbuff/ui";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { YStack } from "tamagui";
-import { diaryDay, monthHeading } from "../../../lib/format";
 import { createClient } from "../../../lib/supabase/browser";
 
 /** Diary entries grouped by the month they were watched, newest first. */

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { decodeParam, loadCatalogItem } from "./catalog-load";
+import { decodeParam, loadCatalogItem } from "./load";
 
 type Row = { id: number; details_synced_at: string | null };
 const full: Row = { id: 1, details_synced_at: "2026-11-25T00:00:00Z" };

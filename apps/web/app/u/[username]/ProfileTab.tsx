@@ -1,10 +1,9 @@
 "use client";
 
 import { imageUrl, titlePath } from "@screenbuff/catalog";
-import type { DiaryEntry, TitleCard } from "@screenbuff/db";
+import { type DiaryEntry, type TitleCard, watchedLabel } from "@screenbuff/db";
 import { Body, EmptyState, Heading, Poster, ReviewCard } from "@screenbuff/ui";
 import { XStack, YStack } from "tamagui";
-import { watchedLabel } from "../../../lib/format";
 import { Grid } from "../../components/Content";
 import { BlockLink, TextLink } from "../../components/TextLink";
 

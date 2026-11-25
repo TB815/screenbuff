@@ -2,7 +2,7 @@
 
 import { track } from "@screenbuff/analytics";
 import { imageUrl } from "@screenbuff/catalog";
-import { formatRating, saveLog, type Log } from "@screenbuff/db";
+import { formatRating, saveLog, type Log, localToday, watchedLabel } from "@screenbuff/db";
 import {
   Body,
   Button,
@@ -16,7 +16,6 @@ import {
 } from "@screenbuff/ui";
 import { useState, type CSSProperties } from "react";
 import { XStack, YStack } from "tamagui";
-import { localToday, watchedLabel } from "../../lib/format";
 import { createClient } from "../../lib/supabase/browser";
 
 export type LogTarget = {

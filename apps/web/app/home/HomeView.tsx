@@ -1,11 +1,10 @@
 "use client";
 
 import { imageUrl, titlePath } from "@screenbuff/catalog";
-import type { DiaryEntry, TitleCard } from "@screenbuff/db";
+import { type DiaryEntry, type TitleCard, diaryDay } from "@screenbuff/db";
 import { Body, DiaryRow, EmptyState, Heading, PosterRow, textLineHeight } from "@screenbuff/ui";
 import { useRouter } from "next/navigation";
 import { YStack } from "tamagui";
-import { diaryDay } from "../../lib/format";
 import { Content } from "../components/Content";
 
 export type HomeRow = { key: string; title: string; titles: TitleCard[] };

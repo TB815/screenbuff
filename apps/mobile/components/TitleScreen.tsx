@@ -1,16 +1,19 @@
 import { track } from "@screenbuff/analytics";
 import { imageUrl, personPath } from "@screenbuff/catalog";
 import {
-  ensureTitle,
   formatRating,
   getBestEpisodes,
   getMyLogsForTitle,
   getRatingSummary,
-  getTitle,
   getTitleReviews,
+  loadTitle,
+  ratingCountLabel,
   REVIEWS_PAGE_SIZE,
+  titleMetaLine,
+  watchedLabel,
   type BestEpisode,
   type CreditWithPerson,
+  type Loaded,
   type Log,
   type RatingSummary,
   type SeasonWithEpisodes,
@@ -38,8 +41,6 @@ import { useEffect, useRef, useState } from "react";
 import { Linking } from "react-native";
 import { XStack, YStack } from "tamagui";
 import { useAuth } from "../lib/auth";
-import { loadCatalogItem, type Loaded } from "../lib/catalog-load";
-import { ratingCountLabel, titleMetaLine, watchedLabel } from "../lib/format";
 import { supabase } from "../lib/supabase";
 import { Loading, NotFound, Unavailable } from "./LoadStates";
 import { PressRow } from "./PressRow";
@@ -64,11 +65,7 @@ async function loadTitleScreen(
   signedIn: boolean,
 ): Promise<Loaded<TitleData>> {
   const client = supabase();
-  const loaded = await loadCatalogItem(
-    param,
-    (id) => getTitle(client, mediaType, id),
-    (id) => ensureTitle(client, mediaType, id),
-  );
+  const loaded = await loadTitle(client, mediaType, param);
   if (loaded.status !== "ok") return loaded;
   const title = loaded.data;
   try {

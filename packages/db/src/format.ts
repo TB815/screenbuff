@@ -1,5 +1,4 @@
-// Small text helpers for the title, person, search and Home screens. The same as
-// apps/web/lib/format.ts, so both apps word things the same way.
+// Small text helpers shared by the web and mobile title, person, search, Home and diary screens.
 
 /** The year of an ISO date ("2026-03-01" → 2026), or null. */
 export function yearOf(date: string | null | undefined): number | null {

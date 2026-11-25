@@ -1,5 +1,12 @@
 import { imageUrl, titlePath } from "@screenbuff/catalog";
-import { ensurePerson, getPerson, type PersonCredit, type PersonPage } from "@screenbuff/db";
+import {
+  loadPerson,
+  loadSeenTitleIds,
+  yearOf,
+  type Loaded,
+  type PersonCredit,
+  type PersonPage,
+} from "@screenbuff/db";
 import { Body, EmptyState, Heading, Poster, Switch, textLineHeight } from "@screenbuff/ui";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
@@ -10,8 +17,6 @@ import { PressRow } from "../../components/PressRow";
 import { Scroller } from "../../components/Scroller";
 import { TopBar } from "../../components/TopBar";
 import { useAuth } from "../../lib/auth";
-import { loadCatalogItem, type Loaded } from "../../lib/catalog-load";
-import { yearOf } from "../../lib/format";
 import { supabase } from "../../lib/supabase";
 
 const GROUPS: { key: keyof PersonPage["credits"]; label: string }[] = [
@@ -27,38 +32,21 @@ type PersonData = {
   seenTitleIds: number[] | null;
 };
 
-/** Which of these titles the signed-in person has logged (any log counts as seen). */
-async function loadSeenTitleIds(titleIds: number[]): Promise<number[]> {
-  const client = supabase();
-  const { data: session } = await client.auth.getSession();
-  const userId = session.session?.user.id;
-  if (!userId || titleIds.length === 0) return [];
-  const { data, error } = await client
-    .from("logs")
-    .select("title_id")
-    .eq("user_id", userId)
-    .in("title_id", titleIds);
-  if (error) throw error;
-  return [...new Set(data.map((row) => row.title_id))];
-}
-
 /** The same as the web's person page: the person, then (signed in) what you've seen. */
 async function loadPersonScreen(
   param: string | string[] | undefined,
   signedIn: boolean,
 ): Promise<Loaded<PersonData>> {
   const client = supabase();
-  const loaded = await loadCatalogItem(
-    param,
-    (id) => getPerson(client, id),
-    (id) => ensurePerson(client, id),
-  );
+  const loaded = await loadPerson(client, param);
   if (loaded.status !== "ok") return loaded;
   const person = loaded.data;
-  if (!signedIn) return { status: "ok", data: { person, seenTitleIds: null } };
+  const { data: session } = await client.auth.getSession();
+  const userId = signedIn ? session.session?.user.id : undefined;
+  if (!userId) return { status: "ok", data: { person, seenTitleIds: null } };
   const titleIds = Object.values(person.credits).flatMap((group) => group.map((c) => c.title.id));
   try {
-    const seen = await loadSeenTitleIds([...new Set(titleIds)]);
+    const seen = await loadSeenTitleIds(client, userId, [...new Set(titleIds)]);
     return { status: "ok", data: { person, seenTitleIds: seen } };
   } catch {
     // The page is still worth showing without "You've seen X of Y".

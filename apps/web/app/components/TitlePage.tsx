@@ -11,6 +11,7 @@ import {
   type TitleDetail,
   type TitleReview,
   type Top5Row,
+  titleMetaLine,
 } from "@screenbuff/db";
 import {
   Badge,
@@ -27,7 +28,6 @@ import {
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { XStack, YStack } from "tamagui";
-import { titleMetaLine } from "../../lib/format";
 import { Content, Grid } from "./Content";
 import { EpisodesTab } from "./EpisodesTab";
 import { LogDialog } from "./LogDialog";

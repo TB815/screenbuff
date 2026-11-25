@@ -11,10 +11,10 @@ import {
   type BestEpisode,
   type Log,
   type Top5Row,
+  yearOf,
 } from "@screenbuff/db";
 import type { Metadata } from "next";
 import { notFound, permanentRedirect } from "next/navigation";
-import { yearOf } from "../../lib/format";
 import { decodeParam, loadTitle, loadViewer } from "../../lib/loaders";
 import { createClient } from "../../lib/supabase/server";
 import { TitlePage } from "./TitlePage";

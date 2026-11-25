@@ -1,12 +1,11 @@
 "use client";
 
 import { imageUrl, titlePath } from "@screenbuff/catalog";
-import type { PersonCredit, PersonPage } from "@screenbuff/db";
+import { type PersonCredit, type PersonPage, yearOf } from "@screenbuff/db";
 import { Body, EmptyState, Heading, Poster, Switch, textLineHeight } from "@screenbuff/ui";
 import Image from "next/image";
 import { useMemo, useState } from "react";
 import { XStack, YStack } from "tamagui";
-import { yearOf } from "../../../lib/format";
 import { Content, Grid } from "../../components/Content";
 import { BlockLink } from "../../components/TextLink";
 

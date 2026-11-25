@@ -7,12 +7,12 @@ import {
   REVIEWS_PAGE_SIZE,
   unlikeReview,
   type TitleReview,
+  watchedLabel,
 } from "@screenbuff/db";
 import { Body, Button, EmptyState, ReviewCard } from "@screenbuff/ui";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { YStack } from "tamagui";
-import { watchedLabel } from "../../../lib/format";
 import { createClient } from "../../../lib/supabase/browser";
 import { Grid } from "../Content";
 

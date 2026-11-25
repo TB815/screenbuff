@@ -1,5 +1,11 @@
 import { imageUrl, titlePath } from "@screenbuff/catalog";
-import { getCatalogList, getDiary, type DiaryEntry, type TitleCard } from "@screenbuff/db";
+import {
+  getCatalogList,
+  getDiary,
+  type DiaryEntry,
+  type TitleCard,
+  diaryDay,
+} from "@screenbuff/db";
 import { Body, DiaryRow, EmptyState, Heading, PosterRow, textLineHeight } from "@screenbuff/ui";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useRef, useState } from "react";
@@ -7,7 +13,6 @@ import { YStack } from "tamagui";
 import { Loading, Unavailable } from "../../components/LoadStates";
 import { Scroller } from "../../components/Scroller";
 import { useAuth } from "../../lib/auth";
-import { diaryDay } from "../../lib/format";
 import { supabase } from "../../lib/supabase";
 
 // The curated lists the nightly refresh keeps, in the order Home shows them (as on the web).
