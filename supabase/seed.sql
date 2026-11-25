@@ -25,15 +25,15 @@ update public.profiles set username = 'alice', display_name = 'Alice'
 -- ---------------------------------------------------------------- fictional catalog fixtures
 -- Invented titles (tmdb ids 9000000xx) used by tests and local development; never real titles.
 insert into public.titles
-  (media_type, tmdb_id, name, slug, overview, release_date, status, runtime_minutes, genres, popularity, number_of_seasons, details_synced_at)
+  (media_type, tmdb_id, name, original_name, slug, overview, release_date, status, runtime_minutes, genres, popularity, number_of_seasons, details_synced_at)
 values
-  ('movie', 900000001, 'The Long Intermission', 'the-long-intermission',
+  ('movie', 900000001, 'The Long Intermission', null, 'the-long-intermission',
    'A projectionist keeps an empty cinema running through one very long night.',
    '2026-03-01', 'Released', 104, '{Drama,Comedy}', 12, null, now()),
-  ('tv', 900000002, 'Harbor Lights', 'harbor-lights',
+  ('tv', 900000002, 'Harbor Lights', null, 'harbor-lights',
    'Two seasons in a small port town where the lighthouse keeper knows everyone''s secrets.',
    '2025-09-12', 'Returning Series', 45, '{Drama,Mystery}', 20, 2, now()),
-  ('movie', 900000003, 'Amélie Rêve', 'amelie-reve',
+  ('movie', 900000003, 'Amélie Rêve', 'Le Fabuleux Rêve d''Amélie Poulain', 'amelie-reve',
    'A daydreaming courier maps the city by the dreams of its residents.',
    '2025-11-07', 'Released', 98, '{Romance,Fantasy}', 8, null, now());
 

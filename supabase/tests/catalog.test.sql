@@ -1,5 +1,5 @@
 begin;
-select plan(15);
+select plan(18);
 
 -- Seed fixtures (supabase/seed.sql) are loaded by db reset.
 
@@ -36,6 +36,15 @@ select is(
   (select name from public.search_catalog('harbr lights') limit 1),
   'Harbor Lights',
   'search_titles_tolerates_typos'
+);
+select is(
+  (select name from public.search_catalog('amelei reve') limit 1),
+  'Amélie Rêve',
+  'search_tolerates_typos_with_long_original_name'
+);
+select ok(
+  (select count(*) from public.search_catalog('harbor', 1000)) <= 50,
+  'search_catalog_clamps_max_results'
 );
 select ok(
   exists (select 1 from public.search_catalog('okafor') where kind = 'person'),
@@ -81,6 +90,11 @@ select public.catalog_upsert($${
 select ok(
   (select removed_at is not null from public.episodes where tmdb_id = 900002103),
   'catalog_upsert_keeps_missing_episodes: missing S1E3 kept and marked removed'
+);
+select is(
+  (select count(*) from public.episodes where tmdb_id between 900002201 and 900002206 and removed_at is not null),
+  0::bigint,
+  'catalog_upsert_only_removes_episodes_in_bundle_seasons'
 );
 select ok(
   (select removed_at is null from public.episodes where tmdb_id = 900002101),

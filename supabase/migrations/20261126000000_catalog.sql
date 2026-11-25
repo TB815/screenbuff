@@ -223,6 +223,7 @@ as $$
     where char_length(p.needle) >= 2
       and (
         t.search_text operator(extensions.%) p.needle
+        or p.needle operator(extensions.<%) t.search_text
         or t.search_text ilike '%' || replace(replace(replace(p.needle, '\', '\\'), '%', '\%'), '_', '\_') || '%'
       )
     union all
@@ -238,13 +239,14 @@ as $$
     where char_length(p.needle) >= 2
       and (
         pe.search_text operator(extensions.%) p.needle
+        or p.needle operator(extensions.<%) pe.search_text
         or pe.search_text ilike '%' || replace(replace(replace(p.needle, '\', '\\'), '%', '\%'), '_', '\_') || '%'
       )
   )
   select h.kind, h.id, h.media_type, h.tmdb_id, h.name, h.year, h.image_path, h.score
   from hits h
   order by h.score desc, h.name
-  limit greatest(coalesce(max_results, 20), 0)
+  limit least(greatest(coalesce(max_results, 20), 0), 50)
 $$;
 
 revoke execute on function public.search_catalog(text, int) from public;
@@ -267,6 +269,7 @@ declare
   p jsonb;
   v_season_id bigint;
   v_episode_tmdb_ids int[] := '{}';
+  v_season_numbers int[] := '{}';
 begin
   if t is null or jsonb_typeof(t) <> 'object' then
     raise exception 'bundle_missing_title';
@@ -329,6 +332,7 @@ begin
 
   -- Seasons
   for s in select * from jsonb_array_elements(coalesce(bundle -> 'seasons', '[]'::jsonb)) loop
+    v_season_numbers := v_season_numbers || (s ->> 'season_number')::int;
     insert into public.seasons (title_id, season_number, name, overview, air_date, poster_path, episode_count)
     values (
       v_title_id,
@@ -393,6 +397,7 @@ begin
     set removed_at = now()
     where title_id = v_title_id
       and removed_at is null
+      and season_number = any (v_season_numbers)  -- a partial bundle can't remove other seasons
       and not (tmdb_id = any (v_episode_tmdb_ids));
 
   -- People (upserted by tmdb_id; never marks a person as fully synced)
