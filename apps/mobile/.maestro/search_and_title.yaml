@@ -12,7 +12,8 @@ name: search_and_title
 - tapOn:
     id: "username"
 - inputText: ${output.id}
-- hideKeyboard
+# (No hideKeyboard: the test phone has no on-screen keyboard, and Maestro "hides" it by
+# pressing Back, which closes the screen instead.)
 - tapOn: "Save username"
 # New accounts see the two setup screens first; skip both.
 - runFlow: common/skip_setup.yaml
@@ -24,7 +25,8 @@ name: search_and_title
 - tapOn:
     id: "search"
 - inputText: "harbr"
-- hideKeyboard
+# (No hideKeyboard: the test phone has no on-screen keyboard, and Maestro "hides" it by
+# pressing Back, which closes the screen instead.)
 # Each result is one button whose spoken name is "Harbor Lights, TV · 2025".
 - extendedWaitUntil:
     visible: "Harbor Lights, TV.*"

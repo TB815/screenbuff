@@ -12,7 +12,8 @@ name: onboarding_setup
 - tapOn:
     id: "username"
 - inputText: ${output.id}
-- hideKeyboard
+# (No hideKeyboard: the test phone has no on-screen keyboard, and Maestro "hides" it by
+# pressing Back, which closes the screen instead.)
 - tapOn: "Save username"
 - extendedWaitUntil:
     visible: "Pick a few favorites"
@@ -20,7 +21,8 @@ name: onboarding_setup
 - tapOn:
     id: "favorites-search"
 - inputText: "intermission"
-- hideKeyboard
+# (No hideKeyboard: the test phone has no on-screen keyboard, and Maestro "hides" it by
+# pressing Back, which closes the screen instead.)
 # Each result is one button whose spoken name is "The Long Intermission, Film, 2026".
 - extendedWaitUntil:
     visible: "The Long Intermission, Film.*"

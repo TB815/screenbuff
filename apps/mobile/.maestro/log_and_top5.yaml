@@ -13,7 +13,8 @@ name: log_and_top5
 - tapOn:
     id: "username"
 - inputText: ${output.id}
-- hideKeyboard
+# (No hideKeyboard: the test phone has no on-screen keyboard, and Maestro "hides" it by
+# pressing Back, which closes the screen instead.)
 - tapOn: "Save username"
 - runFlow: common/skip_setup.yaml
 # A link opens the show straight in the app.
