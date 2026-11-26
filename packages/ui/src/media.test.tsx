@@ -61,6 +61,37 @@ describe("RatingInput", () => {
     expect(s.getAttribute("aria-valuenow")).toBe("4.5");
     expect(s.getAttribute("tabindex")).toBe("0");
   });
+  // Web: the stars sit 100px from the page's left edge and are 200px wide.
+  const placeStars = (el: HTMLElement) => {
+    el.getBoundingClientRect = () =>
+      ({
+        left: 100,
+        top: 0,
+        width: 200,
+        height: 40,
+        right: 300,
+        bottom: 40,
+        x: 100,
+        y: 0,
+      }) as DOMRect;
+  };
+  it("a mouse click on the web picks the half star under the pointer", () => {
+    const onChange = vi.fn();
+    wrap(<RatingInput value={null} onChange={onChange} />);
+    placeStars(slider());
+    fireEvent.mouseDown(slider(), { clientX: 200, buttons: 1 });
+    expect(onChange).toHaveBeenCalledWith(2.5);
+  });
+  it("dragging with the mouse button held moves the rating", () => {
+    const onChange = vi.fn();
+    wrap(<RatingInput value={2.5} onChange={onChange} />);
+    placeStars(slider());
+    fireEvent.mouseMove(slider(), { clientX: 299, buttons: 1 });
+    expect(onChange).toHaveBeenLastCalledWith(5);
+    onChange.mockClear();
+    fireEvent.mouseMove(slider(), { clientX: 150, buttons: 0 });
+    expect(onChange).not.toHaveBeenCalled();
+  });
   it("picks the half star under the finger", () => {
     expect(ratingFromPosition(0, 200)).toBe(0.5);
     expect(ratingFromPosition(1, 200)).toBe(0.5);

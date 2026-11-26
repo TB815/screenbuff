@@ -42,11 +42,52 @@ export interface RatingInputProps {
 export function RatingInput({ value, onChange, size = 40 }: RatingInputProps) {
   const width = starRowWidth(size, GAP);
   const step = (direction: 1 | -1) => onChange(clampHalfStar((value ?? 0) + direction * STEP));
-  const pick = (x: number) => {
-    const next = ratingFromPosition(x, width);
+  const pick = (x: number, rowWidth = width) => {
+    const next = ratingFromPosition(x, rowWidth);
     if (next !== value) onChange(next);
   };
   const touch = (e: { nativeEvent: { locationX: number } }) => pick(e.nativeEvent.locationX);
+
+  // Phones get React Native's touch "responder" events. On the web Tamagui draws a plain
+  // element and ignores those, so read the mouse or finger position from ordinary browser
+  // events instead, measured against where the stars actually are on the page.
+  const fromClientX = (el: Element, clientX: number) => {
+    const box = el.getBoundingClientRect();
+    pick(clientX - box.left, box.width);
+  };
+  // A browser mouse or touch event, whichever Tamagui passes along.
+  type WebPointer = {
+    currentTarget: Element;
+    clientX?: number;
+    buttons?: number;
+    touches?: ArrayLike<{ clientX: number }>;
+  };
+  const clientXOf = (e: WebPointer) => e.touches?.[0]?.clientX ?? e.clientX;
+  const pointerHandlers: object =
+    Platform.OS === "web"
+      ? {
+          // Tamagui fires onPressIn on the web for both mouse-down and touch-start.
+          onPressIn: (e: WebPointer) => {
+            const x = clientXOf(e);
+            if (x !== undefined) fromClientX(e.currentTarget, x);
+          },
+          // Dragging: only while the main mouse button is held down.
+          onMouseMove: (e: WebPointer) => {
+            if (e.clientX !== undefined && (e.buttons ?? 0) & 1)
+              fromClientX(e.currentTarget, e.clientX);
+          },
+          onTouchMove: (e: WebPointer) => {
+            const x = clientXOf(e);
+            if (x !== undefined) fromClientX(e.currentTarget, x);
+          },
+        }
+      : {
+          // Stars ignore touches themselves so locationX is measured from this row.
+          onStartShouldSetResponder: () => true,
+          onMoveShouldSetResponder: () => true,
+          onResponderGrant: touch,
+          onResponderMove: touch,
+        };
 
   const onKeyDown = (e: { key: string; preventDefault?: () => void }) => {
     if (e.key === "ArrowRight" || e.key === "ArrowUp") step(1);
@@ -81,11 +122,7 @@ export function RatingInput({ value, onChange, size = 40 }: RatingInputProps) {
         accessible
         tabIndex={0}
         onKeyDown={onKeyDown}
-        // Stars ignore touches themselves so locationX is measured from this row.
-        onStartShouldSetResponder={() => true}
-        onMoveShouldSetResponder={() => true}
-        onResponderGrant={touch}
-        onResponderMove={touch}
+        {...pointerHandlers}
         width={width}
         cursor="pointer"
         {...focusRing}

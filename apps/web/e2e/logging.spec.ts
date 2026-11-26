@@ -47,6 +47,33 @@ test("log-movie-rating-only", async ({ page }) => {
   await deleteAccount(page);
 });
 
+// People rate with the mouse, not the arrow keys: a click on the stars must set the rating, fill
+// the stars in gold right where they are, and unlock Save. (Both broke on the web once.)
+test("rate-with-mouse-click", async ({ page }) => {
+  await newUserAtHome(page);
+  await page.goto(AMELIE);
+  const dialog = await openLogDialog(page);
+  const slider = page.getByRole("slider", { name: "Your rating" });
+  const box = (await slider.boundingBox())!;
+  // 79% of the way across is the right half of the fourth star: 4.0.
+  await page.mouse.click(box.x + box.width * 0.79, box.y + box.height / 2);
+  await expect(slider).toHaveAttribute("aria-valuenow", "4");
+  // Each gold star sits exactly on top of its grey star (not piled up somewhere else).
+  const stars = await slider.evaluate((el) => {
+    const svgs = [...el.querySelectorAll("svg")];
+    const greyFill = svgs[0]!.getAttribute("fill"); // the first star's empty (grey) layer
+    const left = (s: Element) => Math.round(s.getBoundingClientRect().left);
+    const grey = svgs.filter((s) => s.getAttribute("fill") === greyFill).map(left);
+    const gold = svgs.filter((s) => s.getAttribute("fill") !== greyFill).map(left);
+    return { gold: gold.length, onTop: gold.every((x) => grey.includes(x)) };
+  });
+  expect(stars).toEqual({ gold: 4, onTop: true });
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByRole("button", { name: "You rated it 4.0" })).toBeVisible();
+  await deleteAccount(page);
+});
+
 test("log-review-with-spoiler", async ({ page, browser }) => {
   const a = await newUserAtHome(page);
   await page.goto(AMELIE);
