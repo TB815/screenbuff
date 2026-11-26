@@ -129,7 +129,7 @@ describe("logFromForm", () => {
     through: 2,
   };
   it("treats a blank review as none, so spoilers don't count", () => {
-    const { input, event } = logFromForm(form);
+    const { input, event } = logFromForm(form, true);
     expect(input.review).toBeNull();
     expect(input.containsSpoilers).toBe(false);
     expect(input.watchedThroughSeason).toBe(2);
@@ -142,19 +142,24 @@ describe("logFromForm", () => {
     });
   });
   it("keeps the review and spoiler flag when there's text", () => {
-    const { input, event } = logFromForm({ ...form, review: "Great finale" });
+    const { input, event } = logFromForm({ ...form, review: "Great finale" }, true);
     expect(input.review).toBe("Great finale");
     expect(input.containsSpoilers).toBe(true);
-    expect(event.reviewed).toBe(true);
-    expect(event.spoiler).toBe(true);
+    expect(event?.reviewed).toBe(true);
+    expect(event?.spoiler).toBe(true);
   });
   it("only shows keep 'Watched through season'", () => {
-    const { input } = logFromForm({ ...form, kind: "season", seasonId: 3 });
+    const { input } = logFromForm({ ...form, kind: "season", seasonId: 3 }, true);
     expect(input.watchedThroughSeason).toBeNull();
     expect(input.seasonId).toBe(3);
   });
+  it("counts a log once: no title_logged event when editing a saved log", () => {
+    const { input, event } = logFromForm({ ...form, review: "Changed my mind" }, false);
+    expect(event).toBeNull();
+    expect(input.review).toBe("Changed my mind");
+  });
   it("never puts the title or review text in the event", () => {
-    const { event } = logFromForm({ ...form, review: "secret words" });
+    const { event } = logFromForm({ ...form, review: "secret words" }, true);
     expect(JSON.stringify(event)).not.toContain("secret");
   });
 });

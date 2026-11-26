@@ -1,5 +1,6 @@
 import { getMyStreamingServices, listStreamingProviders } from "@screenbuff/db";
 import type { Metadata } from "next";
+import { loadViewer } from "../../../lib/loaders";
 import { createClient } from "../../../lib/supabase/server";
 import { ServicesForm } from "./ServicesForm";
 
@@ -9,11 +10,16 @@ export function generateMetadata(): Metadata {
 
 export default async function ServicesPage() {
   const client = await createClient();
-  const [providers, mine] = await Promise.all([
+  const [providers, mine, viewer] = await Promise.all([
     listStreamingProviders(client),
     getMyStreamingServices(client),
+    loadViewer(),
   ]);
   return (
-    <ServicesForm providers={providers.map((p) => ({ id: p.id, name: p.name }))} initial={mine} />
+    <ServicesForm
+      providers={providers.map((p) => ({ id: p.id, name: p.name }))}
+      initial={mine}
+      alreadyOnboarded={!!viewer?.onboarded_at}
+    />
   );
 }

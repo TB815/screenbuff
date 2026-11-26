@@ -128,23 +128,26 @@ function LogForm({
     if (rating === null || dayProblem) return;
     setBusy(true);
     setError(undefined);
-    const { input, event } = logFromForm({
-      titleId: title.id,
-      mediaType: title.media_type,
-      kind,
-      seasonId: season?.id,
-      watchedOn: watchedOn.trim(),
-      rating,
-      review,
-      spoilers,
-      rewatch,
-      liked,
-      through,
-    });
+    const { input, event } = logFromForm(
+      {
+        titleId: title.id,
+        mediaType: title.media_type,
+        kind,
+        seasonId: season?.id,
+        watchedOn: watchedOn.trim(),
+        rating,
+        review,
+        spoilers,
+        rewatch,
+        liked,
+        through,
+      },
+      !existing,
+    );
     try {
       const log = await saveLog(supabase(), input, existing?.id);
-      // Only yes/no details: never the title or the review text.
-      track("title_logged", { ...event });
+      // Only new logs count (not edits), and only yes/no details: never the title or review text.
+      if (event) track("title_logged", { ...event });
       onSaved(log, !existing);
     } catch {
       setBusy(false);

@@ -24,7 +24,8 @@ type Provider = { id: number; name: string };
  */
 export default function Services() {
   const router = useRouter();
-  const { refreshProfile } = useAuth();
+  const { state, refreshProfile } = useAuth();
+  const onboarded = state.status === "ready" && state.onboarded;
   const [providers, setProviders] = useState<Provider[] | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
@@ -51,15 +52,17 @@ export default function Services() {
   async function finish(save: boolean) {
     setBusy(save ? "done" : "skip");
     setError(undefined);
+    let completedNow: boolean;
     try {
-      await finishSetup(supabase(), save ? picked : null);
+      ({ completedNow } = await finishSetup(supabase(), save ? picked : null, onboarded));
     } catch {
       setBusy(null);
       setError(SAVE_FAILED_COPY);
       return;
     }
     if (save && picked.length > 0) track("services_picked", { count: picked.length });
-    track("onboarding_completed", { skipped_import: true });
+    // Once per person: not when someone already set up comes back and presses Done.
+    if (completedNow) track("onboarding_completed", { skipped_import: true });
     // Load the finished setup first, so the gate lets us into Home.
     await refreshProfile();
     router.replace("/home");

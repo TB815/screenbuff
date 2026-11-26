@@ -15,9 +15,12 @@ import { WelcomeStep } from "../WelcomeStep";
 export function ServicesForm({
   providers,
   initial,
+  alreadyOnboarded,
 }: {
   providers: { id: number; name: string }[];
   initial: number[];
+  /** Setup was already finished before (someone coming back to this page). */
+  alreadyOnboarded: boolean;
 }) {
   const [picked, setPicked] = useState<number[]>(initial);
   const [busy, setBusy] = useState<"done" | "skip" | null>(null);
@@ -28,15 +31,21 @@ export function ServicesForm({
   async function finish(save: boolean) {
     setBusy(save ? "done" : "skip");
     setError(undefined);
+    let completedNow: boolean;
     try {
-      await finishSetup(createClient(), save ? picked : null);
+      ({ completedNow } = await finishSetup(
+        createClient(),
+        save ? picked : null,
+        alreadyOnboarded,
+      ));
     } catch {
       setBusy(null);
       setError(SAVE_FAILED_COPY);
       return;
     }
     if (save && picked.length > 0) track("services_picked", { count: picked.length });
-    track("onboarding_completed", { skipped_import: true });
+    // Once per person: not when someone already set up comes back and presses Done.
+    if (completedNow) track("onboarding_completed", { skipped_import: true });
     // A full load, so the layout's nav bar sees that setup is finished.
     window.location.assign("/home");
   }

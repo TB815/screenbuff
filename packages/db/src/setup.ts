@@ -97,11 +97,15 @@ export function toggleService(picked: readonly number[], id: number): number[] {
 /**
  * The last setup step. "Done" saves the services you picked (`services`); "Skip for now"
  * passes null. Either way setup is then marked finished, so the gate stops sending you here.
+ * `completedNow` is true only if you weren't set up before (`alreadyOnboarded`), so the
+ * onboarding_completed event is sent once per person, not every time "Done" is pressed.
  */
 export async function finishSetup(
   client: ScreenbuffClient,
   services: readonly number[] | null,
-): Promise<void> {
+  alreadyOnboarded: boolean,
+): Promise<{ completedNow: boolean }> {
   if (services) await setStreamingServices(client, services);
   await completeOnboarding(client);
+  return { completedNow: !alreadyOnboarded };
 }

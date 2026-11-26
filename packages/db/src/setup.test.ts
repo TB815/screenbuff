@@ -98,7 +98,7 @@ describe("savePickedFavorites", () => {
 describe("finishSetup", () => {
   it("saves services on Done, then finishes setup", async () => {
     const { client, rpc } = fakeClient(() => null);
-    await finishSetup(client, [900001]);
+    await finishSetup(client, [900001], false);
     expect(rpc.mock.calls.map((c) => c[0])).toEqual([
       "set_streaming_services",
       "complete_onboarding",
@@ -106,8 +106,15 @@ describe("finishSetup", () => {
   });
   it("only finishes setup on Skip", async () => {
     const { client, rpc } = fakeClient(() => null);
-    await finishSetup(client, null);
+    await finishSetup(client, null, false);
     expect(rpc.mock.calls.map((c) => c[0])).toEqual(["complete_onboarding"]);
+  });
+  it("says setup was just completed the first time only", async () => {
+    const { client } = fakeClient(() => null);
+    expect(await finishSetup(client, [900001], false)).toEqual({ completedNow: true });
+    // Already set up (back on this screen later): pressing Done saves, but isn't a new completion.
+    expect(await finishSetup(client, [900001], true)).toEqual({ completedNow: false });
+    expect(await finishSetup(client, null, true)).toEqual({ completedNow: false });
   });
 });
 

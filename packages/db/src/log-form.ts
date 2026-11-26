@@ -120,8 +120,12 @@ export interface TitleLoggedEvent {
 /**
  * The form turned into what saveLog takes, and the analytics event to send once it's saved.
  * A blank review is no review, and "Contains spoilers" only counts when there's text.
+ * `isNew` is false when editing a saved log: then `event` is null, so each log counts once.
  */
-export function logFromForm(form: LogFormState): { input: LogInput; event: TitleLoggedEvent } {
+export function logFromForm(
+  form: LogFormState,
+  isNew: boolean,
+): { input: LogInput; event: TitleLoggedEvent | null } {
   const reviewed = form.review.trim().length > 0;
   const spoiler = reviewed && form.spoilers;
   return {
@@ -137,13 +141,15 @@ export function logFromForm(form: LogFormState): { input: LogInput; event: Title
       liked: form.liked,
       watchedThroughSeason: form.kind === "show" ? form.through : null,
     },
-    event: {
-      media_type: form.mediaType,
-      rated: true,
-      reviewed,
-      rewatch: form.rewatch,
-      spoiler,
-    },
+    event: isNew
+      ? {
+          media_type: form.mediaType,
+          rated: true,
+          reviewed,
+          rewatch: form.rewatch,
+          spoiler,
+        }
+      : null,
   };
 }
 
