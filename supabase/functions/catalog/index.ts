@@ -1,6 +1,7 @@
 // `catalog` Edge Function: search and on-demand TMDB sync for the web and mobile apps, called with
-// supabase.functions.invoke("catalog", { body }). Supabase checks the caller's JWT before this runs
-// (verify_jwt). The logic lives in packages/catalog/src/handlers/catalog.ts.
+// supabase.functions.invoke("catalog", { body }). It needs no signed-in user and never reads the
+// Authorization header: verify_jwt is off (supabase/config.toml), since the app key callers send
+// is public anyway. The logic lives in packages/catalog/src/handlers/catalog.ts.
 import { handleCatalog } from "@screenbuff/catalog";
 import { catalogDbFromEnv, CORS_HEADERS, json, tmdbFromEnv } from "../_shared/catalog-db.ts";
 

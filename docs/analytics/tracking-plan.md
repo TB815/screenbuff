@@ -55,7 +55,7 @@ Each chart has a one-line description. Charts for features that aren't built yet
 |---|---|---|
 | `title_searched` | Runs a search (never the search words) | `results`: how many |
 | `title_viewed` | Opens a movie or show page | `media_type`: `movie` or `tv` |
-| `title_logged` | Logs a movie or show | `media_type`, `rated`, `reviewed`, `rewatch`, `spoiler` (all true/false; `rated` is always true for now, since a rating is required) |
+| `title_logged` | Logs a movie or show (a new log; editing a saved one sends nothing) | `media_type`, `rated`, `reviewed`, `rewatch`, `spoiler` (all true/false; `rated` is always true for now, since a rating is required) |
 | `top5_saved` | Saves their Top 5 episodes for a show | `count` (1–5) |
 | `review_liked` | Likes someone's review | — |
 

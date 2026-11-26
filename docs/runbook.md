@@ -85,8 +85,8 @@ The two functions above are deployed automatically: `deploy-db` ships both right
 #### For Claude / developers
 
 - **Shared code:** each function has its own `deno.json` that points `@screenbuff/catalog` at `packages/catalog/src/index.ts`. We tested (2026-11-25, Supabase CLI 3.2.0) that both `supabase start` and `supabase functions serve` follow it: the CLI mounts each file the function imports. No copy step (`build:functions`) is needed. Quirk: a brand-new file under `packages/catalog/src` is only picked up after restarting the local functions (`supabase stop` and `supabase start`, or restarting `functions serve`).
-- **Access rules:** `deploy-db` reads each function's `verify_jwt` line from `supabase/config.toml`. `catalog` needs a valid app key or signed-in user token (what `verify_jwt` checks); `catalog-refresh` skips that check because it verifies its own `x-cron-secret` header.
-- **Local token:** the TMDB token lives in `supabase/functions/.env` (never committed). Without a token the functions work from what's already in the database; that's how CI and the automated tests run them.
+- **Access rules:** `deploy-db` reads each function's `verify_jwt` line from `supabase/config.toml`, and both are off. `catalog` is open to anyone with the public app key: that key is in every copy of the website and app anyway, the function does nothing person-specific, and Supabase's new-style publishable keys aren't the JWTs `verify_jwt` checks, so leaving it on would turn signed-out callers away with 401. `catalog-refresh` checks its own `x-cron-secret` header instead.
+- **Local token:** the TMDB token lives in `supabase/functions/.env` (never committed). Without it, `catalog` still works from what's already in the database (that's how CI and the automated tests run it), but `catalog-refresh` answers `tmdb_unavailable` (503) even with the right secret, because it has nothing to download from.
 
 ### Before piece 2 goes live
 
