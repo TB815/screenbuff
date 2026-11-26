@@ -69,8 +69,8 @@ Nothing breaks for people. They keep seeing the previous lists, and searching an
 1. Open GitHub, **Actions**, **catalog-refresh**, and click the red run to read the message at the bottom.
 2. Run it again by hand: on that page click **Run workflow**. (Or ask Claude to run `gh workflow run catalog-refresh.yml`.) A short TMDB outage is a common cause, and a rerun a bit later fixes it.
 3. Read the message:
-   - `unauthorized` (401): the secret password is missing or doesn't match, on either the GitHub side or the Supabase side. Both must have the same `CATALOG_CRON_SECRET`. Ask Claude to set them again.
-   - `tmdb_unavailable` (503): the TMDB key isn't set in Supabase, or isn't working. Ask Claude to check `TMDB_READ_ACCESS_TOKEN`.
+   - `unauthorized` (401): the secret password is missing in GitHub, or Supabase hasn't received it yet. Check `CATALOG_CRON_SECRET` is saved in GitHub, then rerun `deploy-db` (it copies the secrets to Supabase).
+   - `tmdb_unavailable` (503): the TMDB key isn't set, or isn't working. Check `TMDB_READ_ACCESS_TOKEN` is saved in GitHub, then rerun `deploy-db`. If it still fails, ask Claude.
    - 502 with names listed under `failed`: TMDB didn't answer for those lists. Rerun later. Lists that did arrive were saved.
 4. If it fails several nights in a row, ask Claude.
 
@@ -80,7 +80,7 @@ If TMDB can't be reached, everything Screenbuff already saved still works. The o
 
 ### Edge Functions
 
-The two functions above are deployed automatically: `deploy-db` ships both right after the database changes, so a green `deploy-db` means both are live. Their two secrets (`TMDB_READ_ACCESS_TOKEN` and `CATALOG_CRON_SECRET`) are set once in Supabase, never in the code, and the same `CATALOG_CRON_SECRET` also goes in GitHub so the nightly job can call `catalog-refresh`. If anything about them looks wrong, ask Claude.
+The two functions above are deployed automatically: `deploy-db` ships both right after the database changes, so a green `deploy-db` means both are live. Their two secrets (`TMDB_READ_ACCESS_TOKEN` and `CATALOG_CRON_SECRET`) are kept in one place, GitHub's repository secrets (Settings → Secrets and variables → Actions), never in the code. Every `deploy-db` run copies them into Supabase, and the nightly job uses `CATALOG_CRON_SECRET` to call `catalog-refresh`. To change one, update it in GitHub and rerun `deploy-db`. If anything about them looks wrong, ask Claude.
 
 #### For Claude / developers
 
@@ -92,9 +92,9 @@ The two functions above are deployed automatically: `deploy-db` ships both right
 
 These steps are not done yet. They change the live service, so they wait for Tyler's go-ahead. Claude does them; nothing needs copying by hand. Steps 1 to 5 change the live service; steps 6 and 7 do not (they are a logo swap and a TMDB account decision).
 
-1. Set the two Supabase function secrets, `TMDB_READ_ACCESS_TOKEN` and `CATALOG_CRON_SECRET`.
-2. Set the GitHub secret `CATALOG_CRON_SECRET` to the same value.
-3. Merge, then check that `deploy-db` is green (database changes plus both functions).
+1. Save the GitHub secret `TMDB_READ_ACCESS_TOKEN` (the TMDB key).
+2. Save the GitHub secret `CATALOG_CRON_SECRET` (a long random password). `deploy-db` copies both into Supabase.
+3. Merge, then check that `deploy-db` is green (database changes, secrets copied, both functions).
 4. Run `catalog-refresh` once by hand and check it is green and the six Home lists appear.
 5. Do a live check on https://screenbuff.vercel.app: search a misspelled title, open it, rate it, pick a Top 5, and see it in Best Episodes. Delete the test log afterwards.
 6. Swap in the official TMDB logo (it is a placeholder badge for now).
