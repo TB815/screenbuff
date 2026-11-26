@@ -10,7 +10,8 @@ name: signup
 - tapOn:
     id: "username"
 - inputText: ${output.id}
-- hideKeyboard
+# (No hideKeyboard: the test phone has no on-screen keyboard, and Maestro "hides" it by
+# pressing Back, which closes the screen instead.)
 - tapOn: "Save username"
 - extendedWaitUntil:
     visible: ${'Welcome, @' + output.id}
