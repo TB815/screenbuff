@@ -17,7 +17,11 @@ export default async function ServicesPage() {
   ]);
   return (
     <ServicesForm
-      providers={providers.map((p) => ({ id: p.id, name: p.name }))}
+      providers={providers.map((p) => ({
+        id: p.id,
+        name: p.name,
+        display_priority: p.display_priority,
+      }))}
       initial={mine}
       alreadyOnboarded={!!viewer?.onboarded_at}
     />
