@@ -1,11 +1,12 @@
 import { routeFor, type GateState } from "@screenbuff/db";
 
-// Screens only the app has (the web uses /u/[username] instead), which also need you signed in.
-const APP_ONLY_PROTECTED = ["/profile"];
+// Screens only the app has, which also need you signed in: the Profile tab (the web uses
+// /u/[username] for your own profile too) and the Top 5 editor (a dialog on the web).
+const APP_ONLY_PROTECTED = ["/profile", "/top5"];
 
 /**
  * Where the app should send someone on `path` instead, or null to let them stay. The same rules
- * as the web (routeFor), plus the app's own Profile tab, which needs you signed in.
+ * as the web (routeFor), plus the app's own screens that need you signed in.
  */
 export function appRouteFor(state: GateState, path: string): string | null {
   if (!state.signedIn && APP_ONLY_PROTECTED.some((p) => path === p || path.startsWith(`${p}/`))) {

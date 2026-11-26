@@ -62,8 +62,7 @@ function Gate({ fontsReady }: { fontsReady: boolean }) {
           {
             signedIn: state.signedIn,
             hasUsername: state.username !== null,
-            // Task 13 wires the real profiles.onboarded_at value once the setup screens exist.
-            hasOnboarded: true,
+            hasOnboarded: state.onboarded,
           },
           pathname,
         )

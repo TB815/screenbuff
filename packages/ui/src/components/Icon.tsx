@@ -10,6 +10,7 @@ import {
   Download,
   EyeOff,
   Flag,
+  GripVertical,
   Heart,
   House,
   List,
@@ -56,6 +57,7 @@ const icons = {
   "align-left": AlignLeft, // has a review
   house: House, // Home tab
   user: User, // Profile tab
+  "grip-vertical": GripVertical, // drag handle (Top 5 reorder)
 } satisfies Record<string, LucideIcon>;
 
 export type IconName = keyof typeof icons;

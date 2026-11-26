@@ -14,6 +14,8 @@ name: search_and_title
 - inputText: ${output.id}
 - hideKeyboard
 - tapOn: "Save username"
+# New accounts see the two setup screens first; skip both.
+- runFlow: common/skip_setup.yaml
 - extendedWaitUntil:
     visible: ${'Welcome, @' + output.id}
     timeout: 15000

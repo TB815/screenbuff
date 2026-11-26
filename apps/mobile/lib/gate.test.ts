@@ -10,6 +10,20 @@ describe("appRouteFor", () => {
     expect(appRouteFor(signedOut, "/profile/anything")).toBe("/sign-in");
   });
 
+  it("sends signed-out people from the Top 5 editor to sign-in", () => {
+    expect(appRouteFor(signedOut, "/top5/900000002-harbor-lights")).toBe("/sign-in");
+    expect(appRouteFor(ready, "/top5/900000002-harbor-lights")).toBeNull();
+  });
+
+  it("sends people who haven't finished setup there, but lets them through setup", () => {
+    const setup = { ...ready, hasOnboarded: false };
+    expect(appRouteFor(setup, "/home")).toBe("/welcome/favorites");
+    expect(appRouteFor(setup, "/profile")).toBe("/welcome/favorites");
+    expect(appRouteFor(setup, "/welcome/favorites")).toBeNull();
+    expect(appRouteFor(setup, "/welcome/services")).toBeNull();
+    expect(appRouteFor(ready, "/welcome/favorites")).toBeNull();
+  });
+
   it("lets anyone look at search, titles and people", () => {
     expect(appRouteFor(signedOut, "/search")).toBeNull();
     expect(appRouteFor(signedOut, "/movie/900000001-the-long-intermission")).toBeNull();

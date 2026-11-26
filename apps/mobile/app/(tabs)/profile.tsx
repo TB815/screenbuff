@@ -1,15 +1,18 @@
 import { resetAnalytics, track } from "@screenbuff/analytics";
 import { signOut } from "@screenbuff/db";
-import { Body, Button, Heading } from "@screenbuff/ui";
+import { Button } from "@screenbuff/ui";
 import { useRouter } from "expo-router";
 import { useState } from "react";
 import { YStack } from "tamagui";
+import { ProfileView } from "../../components/ProfileView";
 import { Scroller } from "../../components/Scroller";
 import { useAuth } from "../../lib/auth";
 import { supabase } from "../../lib/supabase";
 
-// A stand-in until your profile and diary screens are built. For now it holds the account
-// settings and signing out, which used to sit on Home.
+/**
+ * Your own profile: the same as anyone's (/u/{username}), with its Profile and Diary tabs, plus
+ * account settings and signing out at the bottom.
+ */
 export default function Profile() {
   const router = useRouter();
   const { state } = useAuth();
@@ -33,23 +36,25 @@ export default function Profile() {
 
   return (
     <Scroller>
-      <YStack gap={6}>
-        <Heading>@{state.username}</Heading>
-        <Body color="$textSoft">Your profile and diary will live here. More soon.</Body>
-      </YStack>
-      <YStack gap={12}>
-        <Button
-          label="Account settings"
-          variant="secondary"
-          onPress={() => router.push("/settings/account")}
-        />
-        <Button
-          label="Sign out"
-          variant="ghost"
-          loading={signingOut}
-          onPress={() => void handleSignOut()}
-        />
-      </YStack>
+      <ProfileView
+        username={state.username}
+        viewerId={state.userId}
+        footer={
+          <YStack gap={12} paddingTop={8}>
+            <Button
+              label="Account settings"
+              variant="secondary"
+              onPress={() => router.push("/settings/account")}
+            />
+            <Button
+              label="Sign out"
+              variant="ghost"
+              loading={signingOut}
+              onPress={() => void handleSignOut()}
+            />
+          </YStack>
+        }
+      />
     </Scroller>
   );
 }

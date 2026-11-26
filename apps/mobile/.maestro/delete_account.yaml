@@ -14,12 +14,18 @@ name: delete_account
 - inputText: ${output.id}
 - hideKeyboard
 - tapOn: "Save username"
+# New accounts see the two setup screens first; skip both.
+- runFlow: common/skip_setup.yaml
 - extendedWaitUntil:
     visible: ${'Welcome, @' + output.id}
     timeout: 15000
 # Settings live on the Profile tab.
 - tapOn:
     id: "tab-profile"
+# Below your profile and diary.
+- scrollUntilVisible:
+    element: "Account settings"
+    direction: DOWN
 - tapOn: "Account settings"
 - assertVisible: "Your account"
 - tapOn: "Delete my account"

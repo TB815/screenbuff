@@ -1,4 +1,10 @@
-import { claimUsername, UsernameError, usernameErrorCopy, validateUsername } from "@screenbuff/db";
+import {
+  claimUsername,
+  SAVE_FAILED_COPY,
+  UsernameError,
+  usernameErrorCopy,
+  validateUsername,
+} from "@screenbuff/db";
 import { track } from "@screenbuff/analytics";
 import { Body, Button, Heading, TextField } from "@screenbuff/ui";
 import { useRouter } from "expo-router";
@@ -6,8 +12,6 @@ import { useState } from "react";
 import { Page } from "../../components/Page";
 import { useAuth } from "../../lib/auth";
 import { supabase } from "../../lib/supabase";
-
-const saveFailed = "We couldn't save that just now. Try again in a moment.";
 
 export default function PickUsername() {
   const router = useRouter();
@@ -29,7 +33,9 @@ export default function PickUsername() {
     } catch (claimError) {
       setBusy(false);
       setError(
-        claimError instanceof UsernameError ? usernameErrorCopy(claimError.reason) : saveFailed,
+        claimError instanceof UsernameError
+          ? usernameErrorCopy(claimError.reason)
+          : SAVE_FAILED_COPY,
       );
       return;
     }
@@ -37,9 +43,9 @@ export default function PickUsername() {
     // (a code check alone can not tell a new person from a returning one).
     track("signed_up");
     track("username_claimed");
-    // Load the new username first, so the gate lets us into Home.
+    // Load the new username first, so the gate lets us on to setup (favorites, then services).
     await refreshProfile();
-    router.replace("/home");
+    router.replace("/welcome/favorites");
   }
 
   return (

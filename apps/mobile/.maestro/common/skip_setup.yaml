@@ -1,0 +1,21 @@
+# Shared steps, right after "Save username": skip both setup screens ("Pick a few favorites",
+# then "Which services do you have?") with "Skip for now", ending on Home. Someone who already
+# finished setup goes straight to Home, so the skipping only runs when the setup screen shows.
+appId: app.screenbuff
+---
+# Either the first setup screen or Home (text matches are full-string patterns).
+- extendedWaitUntil:
+    visible: "Pick a few favorites|Welcome, @.*"
+    timeout: 15000
+- runFlow:
+    when:
+      visible: "Pick a few favorites"
+    commands:
+      - tapOn: "Skip for now"
+      - extendedWaitUntil:
+          visible: "Which services do you have?"
+          timeout: 15000
+      - tapOn: "Skip for now"
+- extendedWaitUntil:
+    visible: "Welcome, @.*"
+    timeout: 15000

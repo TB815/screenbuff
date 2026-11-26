@@ -13,6 +13,7 @@ import {
   UIProvider,
   episodeCode,
 } from "./index";
+import { dropIndex, moveTo } from "./components/Top5Editor";
 
 afterEach(cleanup);
 const wrap = (ui: React.ReactElement) => render(<UIProvider>{ui}</UIProvider>);
@@ -25,6 +26,25 @@ const two = [
 describe("episodeCode", () => {
   it("formats season and episode", () => {
     expect(episodeCode(2, 7)).toBe("S2 E7");
+  });
+});
+
+describe("Top5Editor drag to reorder (phones)", () => {
+  it("lands one slot per row height dragged, within the picks", () => {
+    expect(dropIndex(0, 10, 76, 3)).toBe(0);
+    expect(dropIndex(0, 80, 76, 3)).toBe(1);
+    expect(dropIndex(2, -160, 76, 3)).toBe(0);
+    expect(dropIndex(1, 1000, 76, 3)).toBe(2);
+    expect(dropIndex(1, -1000, 76, 3)).toBe(0);
+  });
+  it("moves a pick and shifts the ones between", () => {
+    expect(moveTo(["a", "b", "c", "d"], 3, 1)).toEqual(["a", "d", "b", "c"]);
+    expect(moveTo(["a", "b", "c"], 0, 2)).toEqual(["b", "c", "a"]);
+  });
+  it("has no drag grip on the web; Move up and down stay", () => {
+    const { container } = wrap(<Top5Editor episodes={two} onChange={() => {}} onAdd={() => {}} />);
+    expect(container.querySelector('[data-testid="top5-drag-handle"]')).toBeNull();
+    expect(screen.getByLabelText("Move Low Tide up")).toBeTruthy();
   });
 });
 

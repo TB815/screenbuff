@@ -1,9 +1,18 @@
 import { track } from "@screenbuff/analytics";
-import { imageUrl, personPath } from "@screenbuff/catalog";
+import { imageUrl, personPath, titlePath } from "@screenbuff/catalog";
 import {
   formatRating,
   getBestEpisodes,
+  getMyEpisodeWatches,
   getMyLogsForTitle,
+  getTop5,
+  likeReview,
+  myTitleLogs,
+  seasonLogFor,
+  showsTop5Coach,
+  top5EditorPicks,
+  unlikeReview,
+  withLike,
   getRatingSummary,
   getTitleReviews,
   loadTitle,
@@ -20,29 +29,35 @@ import {
   type TitleDetail,
   type TitleReview,
   type TitleRow,
+  type Top5Row,
 } from "@screenbuff/db";
 import {
   Badge,
   BestEpisodesList,
   Body,
   Button,
+  CoachMark,
   EmptyState,
   episodeCode,
-  fontFamilies,
   Heading,
   Poster,
   RatingDisplay,
   ReviewCard,
   Tabs,
   textLineHeight,
+  Top5List,
+  type Top5EditorEpisode,
 } from "@screenbuff/ui";
-import { useRouter } from "expo-router";
-import { useEffect, useRef, useState } from "react";
+import { useFocusEffect, useRouter, type Href } from "expo-router";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Linking } from "react-native";
 import { XStack, YStack } from "tamagui";
 import { useAuth } from "../lib/auth";
+import { coachSeen, markCoachSeen } from "../lib/coach";
 import { supabase } from "../lib/supabase";
+import { EpisodesTab } from "./EpisodesTab";
 import { Loading, NotFound, Unavailable } from "./LoadStates";
+import { LogSheet } from "./LogSheet";
 import { PressRow } from "./PressRow";
 import { Scroller } from "./Scroller";
 import { TopBar } from "./TopBar";
@@ -56,6 +71,10 @@ interface TitleData {
   bestEpisodes: BestEpisode[];
   /** The signed-in person's logs of this title (and its seasons), newest first. */
   myLogs: Log[];
+  /** Their Top 5 for this show, in rank order. */
+  myTop5: Top5Row[];
+  /** Episodes of this show they've checked off. */
+  watchedEpisodeIds: number[];
 }
 
 /** Everything the screen shows, loaded the same way as the web's title page (titleRoute.tsx). */
@@ -75,7 +94,25 @@ async function loadTitleScreen(
       mediaType === "tv" ? getBestEpisodes(client, title.id) : Promise.resolve<BestEpisode[]>([]),
       signedIn ? getMyLogsForTitle(client, title.id) : Promise.resolve<Log[]>([]),
     ]);
-    return { status: "ok", data: { title, rating, reviews, bestEpisodes, myLogs } };
+    const { showLog } = myTitleLogs(myLogs, mediaType === "tv");
+    const [myTop5, watched] = await Promise.all([
+      showLog ? getTop5(client, showLog.id) : Promise.resolve<Top5Row[]>([]),
+      signedIn && mediaType === "tv"
+        ? getMyEpisodeWatches(client, title.id)
+        : Promise.resolve(new Set<number>()),
+    ]);
+    return {
+      status: "ok",
+      data: {
+        title,
+        rating,
+        reviews,
+        bestEpisodes,
+        myLogs,
+        myTop5,
+        watchedEpisodeIds: [...watched],
+      },
+    };
   } catch {
     return { status: "unavailable" };
   }
@@ -112,6 +149,22 @@ export function TitleScreen({
     };
   }, [authKnown, mediaType, param, signedIn, attempt]);
 
+  // After logging, or coming back from the Top 5 editor: load again without the skeleton, so
+  // the screen (and the tab you were on) stays put while it refreshes.
+  const reload = useCallback(() => {
+    void loadTitleScreen(mediaType, param, signedIn).then((next) => {
+      if (next.status === "ok") setLoaded(next);
+    });
+  }, [mediaType, param, signedIn]);
+  const focused = useRef(false);
+  useFocusEffect(
+    useCallback(() => {
+      // The first focus is the first load above.
+      if (focused.current) reload();
+      focused.current = true;
+    }, [reload]),
+  );
+
   // Once per title shown, as on the web (a reload of the same title doesn't count again).
   const titleId = loaded?.status === "ok" ? loaded.data.title.id : null;
   const tracked = useRef<number | null>(null);
@@ -128,25 +181,66 @@ export function TitleScreen({
       {loaded?.status === "unavailable" ? (
         <Unavailable onRetry={() => setAttempt((n) => n + 1)} />
       ) : null}
-      {loaded?.status === "ok" ? <TitleBody data={loaded.data} signedIn={signedIn} /> : null}
+      {loaded?.status === "ok" ? (
+        <TitleBody
+          data={loaded.data}
+          signedIn={signedIn}
+          viewerId={state.status === "ready" ? state.userId : null}
+          onChanged={reload}
+        />
+      ) : null}
     </Scroller>
   );
 }
 
-function TitleBody({ data, signedIn }: { data: TitleData; signedIn: boolean }) {
+type Logging = { kind: "movie" | "show" } | { kind: "season"; season: SeasonWithEpisodes };
+
+function TitleBody({
+  data,
+  signedIn,
+  viewerId,
+  onChanged,
+}: {
+  data: TitleData;
+  signedIn: boolean;
+  /** The signed-in person, or null. */
+  viewerId: string | null;
+  /** Something was saved here: load the screen again. */
+  onChanged(): void;
+}) {
   const router = useRouter();
   const { title, rating, bestEpisodes, myLogs } = data;
   const tv = title.media_type === "tv";
   const tabs = tv ? ["Reviews", "Episodes", "Cast"] : ["Reviews", "Cast", "Details"];
   const [tab, setTab] = useState("Reviews");
+  const [logging, setLogging] = useState<Logging | null>(null);
+  const [coach, setCoach] = useState(false);
 
   // "You rated it 4.5" shows your latest rating of the whole title (not a single season).
-  const latest = myLogs.find((log) => log.kind !== "season") ?? null;
-  const myRating = latest?.rating ?? null;
+  const { latest, myRating, showLog } = myTitleLogs(myLogs, tv);
+  const top5: Top5EditorEpisode[] = top5EditorPicks(title.seasons, data.myTop5, episodeCode);
 
   function openLog() {
-    // Signed-out visitors sign in first. Logging itself arrives with the log sheet.
+    // Signed-out visitors sign in first.
     if (!signedIn) router.push("/sign-in");
+    else setLogging({ kind: tv ? "show" : "movie" });
+  }
+
+  async function onSaved(log: Log, created: boolean) {
+    setLogging(null);
+    // Right after your first rating of a show, point at the Top 5.
+    if (showsTop5Coach(log, created, top5.length, await coachSeen())) setCoach(true);
+    onChanged();
+  }
+
+  function editTop5() {
+    if (coach) {
+      markCoachSeen();
+      setCoach(false);
+    }
+    // The editor's link ends with the show's own "{tmdbId}-{slug}".
+    const path = titlePath({ media_type: "tv", tmdb_id: title.tmdb_id, name: title.name });
+    router.push(path.replace(/^\/tv\//, "/top5/") as Href);
   }
 
   const meta = titleMetaLine(title);
@@ -198,6 +292,35 @@ function TitleBody({ data, signedIn }: { data: TitleData; signedIn: boolean }) {
         ) : null}
       </YStack>
 
+      {/* Right under the button, so the tip is on screen as soon as the sheet closes. */}
+      {showLog ? (
+        <YStack gap={12}>
+          <Heading fontSize={20}>Your Top 5</Heading>
+          {top5.length > 0 ? (
+            <Top5List
+              show={title.name}
+              episodes={top5.map((p) => ({ title: p.title, code: p.code, note: p.note }))}
+            />
+          ) : null}
+          <Button
+            label={top5.length > 0 ? "Edit your Top 5" : "Pick your Top 5"}
+            variant={top5.length > 0 ? "secondary" : "primary"}
+            onPress={editTop5}
+          />
+          {coach ? (
+            <CoachMark
+              title="Pick your Top 5"
+              onDismiss={() => {
+                markCoachSeen();
+                setCoach(false);
+              }}
+            >
+              You just rated a show. Rank your five favorite episodes and see how fans voted.
+            </CoachMark>
+          ) : null}
+        </YStack>
+      ) : null}
+
       {title.overview ? <Body color="$textSoft">{title.overview}</Body> : null}
 
       {/* Always shown on a show, so "No Top 5s yet" invites the first pick (as in the UI kit). */}
@@ -216,28 +339,53 @@ function TitleBody({ data, signedIn }: { data: TitleData; signedIn: boolean }) {
       <YStack gap={20}>
         <Tabs items={tabs} value={tab} onChange={setTab} />
         {tab === "Reviews" ? (
-          <ReviewsTab titleId={title.id} initial={data.reviews} signedIn={signedIn} />
+          <ReviewsTab titleId={title.id} initial={data.reviews} viewerId={viewerId} />
         ) : null}
         {tab === "Cast" ? <CastTab credits={title.credits} /> : null}
-        {tab === "Episodes" ? <EpisodesList seasons={title.seasons} /> : null}
+        {tab === "Episodes" ? (
+          <EpisodesTab
+            seasons={title.seasons}
+            signedIn={signedIn}
+            watched={data.watchedEpisodeIds}
+            onReviewSeason={(season) => setLogging({ kind: "season", season })}
+          />
+        ) : null}
         {tab === "Details" ? <DetailsTab title={title} /> : null}
       </YStack>
+
+      {logging ? (
+        <LogSheet
+          title={title}
+          kind={logging.kind}
+          season={logging.kind === "season" ? logging.season : undefined}
+          existing={
+            logging.kind === "season"
+              ? seasonLogFor(myLogs, logging.season.id)
+              : logging.kind === "show"
+                ? showLog
+                : null
+          }
+          previous={logging.kind === "movie" ? latest : null}
+          onClose={() => setLogging(null)}
+          onSaved={(log, created) => void onSaved(log, created)}
+        />
+      ) : null}
     </YStack>
   );
 }
 
 /**
- * Reviews, most liked first, 20 at a time. Signed out, the heart goes to sign-in (as on the
- * web); liking from the app arrives with logging.
+ * Reviews, most liked first, 20 at a time. You can like other people's reviews (signed out,
+ * the heart goes to sign-in, as on the web); your own have no like button.
  */
 function ReviewsTab({
   titleId,
   initial,
-  signedIn,
+  viewerId,
 }: {
   titleId: number;
   initial: TitleReview[];
-  signedIn: boolean;
+  viewerId: string | null;
 }) {
   const router = useRouter();
   const [reviews, setReviews] = useState(initial);
@@ -245,6 +393,35 @@ function ReviewsTab({
   const [hasMore, setHasMore] = useState(initial.length === REVIEWS_PAGE_SIZE);
   const [loading, setLoading] = useState(false);
   const [failed, setFailed] = useState(false);
+  const [likeFailed, setLikeFailed] = useState(false);
+
+  // A fresh first page (after you log or edit something) starts the list over.
+  useEffect(() => {
+    setReviews(initial);
+    setPage(0);
+    setHasMore(initial.length === REVIEWS_PAGE_SIZE);
+  }, [initial]);
+
+  async function toggleLike(review: TitleReview) {
+    if (!viewerId) {
+      router.push("/sign-in");
+      return;
+    }
+    const like = !review.liked_by_me;
+    const update = (liked: boolean) =>
+      setReviews((current) => withLike(current, review.log_id, liked));
+    update(like);
+    setLikeFailed(false);
+    try {
+      const client = supabase();
+      if (like) await likeReview(client, review.log_id);
+      else await unlikeReview(client, review.log_id);
+      if (like) track("review_liked");
+    } catch {
+      update(!like);
+      setLikeFailed(true);
+    }
+  }
 
   async function showMore() {
     setLoading(true);
@@ -282,10 +459,15 @@ function ReviewsTab({
           imported={r.source === "import"}
           likes={r.like_count}
           liked={r.liked_by_me}
-          canLike={!signedIn}
-          onLike={() => router.push("/sign-in")}
+          canLike={r.user_id !== viewerId}
+          onLike={() => void toggleLike(r)}
         />
       ))}
+      {likeFailed ? (
+        <Body role="alert" color="$danger">
+          We couldn&apos;t save that like. Try again.
+        </Body>
+      ) : null}
       {failed ? (
         <Body role="alert" color="$danger">
           We couldn&apos;t load more reviews. Try again.
@@ -341,43 +523,6 @@ function CastTab({ credits }: { credits: CreditWithPerson[] }) {
             ))}
           </YStack>
         ))}
-    </YStack>
-  );
-}
-
-/** A show's seasons and episodes. Checking episodes off arrives with logging. */
-function EpisodesList({ seasons }: { seasons: SeasonWithEpisodes[] }) {
-  if (seasons.length === 0) return <EmptyState title="No episodes listed yet" />;
-  return (
-    <YStack gap={28}>
-      {seasons.map((season) => {
-        const label = season.name || `Season ${season.season_number}`;
-        return (
-          <YStack key={season.id} gap={4} role="region" aria-label={label}>
-            <Heading fontSize={20}>{label}</Heading>
-            {season.episodes.map((ep) => (
-              <XStack
-                key={ep.id}
-                gap={14}
-                minHeight={44}
-                alignItems="center"
-                borderBottomWidth={1}
-                borderBottomColor="$border"
-              >
-                <Body color="$textMuted" width={64} fontFamily={fontFamilies.mono} fontSize={13}>
-                  {episodeCode(ep.season_number, ep.episode_number)}
-                </Body>
-                <Body flex={1}>{ep.name || `Episode ${ep.episode_number}`}</Body>
-                {ep.air_date ? (
-                  <Body color="$textMuted" fontSize={13}>
-                    {ep.air_date}
-                  </Body>
-                ) : null}
-              </XStack>
-            ))}
-          </YStack>
-        );
-      })}
     </YStack>
   );
 }

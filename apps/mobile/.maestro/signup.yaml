@@ -1,4 +1,5 @@
-# A new person signs up: email, then the code from their inbox, then a username, then Home.
+# A new person signs up: email, then the code from their inbox, then a username, then (after
+# skipping setup) Home.
 appId: app.screenbuff
 name: signup
 ---
@@ -12,6 +13,8 @@ name: signup
 - inputText: ${output.id}
 - hideKeyboard
 - tapOn: "Save username"
+# New accounts see the two setup screens first; skip both.
+- runFlow: common/skip_setup.yaml
 - extendedWaitUntil:
     visible: ${'Welcome, @' + output.id}
     timeout: 15000

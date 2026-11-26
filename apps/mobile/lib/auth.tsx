@@ -18,13 +18,13 @@ export type { AuthState } from "./auth-state";
 
 interface AuthContextValue {
   state: AuthState;
-  /** Loads the profile again: after choosing a username, or "Try again" when offline. */
+  /** Loads the profile again: after choosing a username, finishing setup, or "Try again" offline. */
   refreshProfile: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
-/** Keeps track of who is signed in and whether they have a username yet. */
+/** Keeps track of who is signed in, whether they have a username yet and whether setup is done. */
 export function AuthProvider({ children }: { children: ReactNode }) {
   // undefined until Supabase has read the saved session from secure storage.
   const [session, setSession] = useState<Session | null | undefined>(undefined);
@@ -58,7 +58,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     try {
       // Throws when it can't check (no connection): that becomes "offline", not "no username".
       const loaded = await getMyProfile(supabase());
-      setProfile({ userId, username: loaded?.username ?? null });
+      setProfile({
+        userId,
+        username: loaded?.username ?? null,
+        onboarded: !!loaded?.onboarded_at,
+      });
     } catch {
       setFailedUserId(userId);
     }

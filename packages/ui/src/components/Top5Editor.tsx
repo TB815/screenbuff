@@ -1,3 +1,5 @@
+import { useMemo, useRef, useState } from "react";
+import { PanResponder, Platform } from "react-native";
 import { Button as TamaguiButton, Input, Text, View, XStack, YStack } from "tamagui";
 import { fontFamilies } from "../fonts";
 import { textLineHeight } from "../textLineHeight";
@@ -38,8 +40,71 @@ const emptyFrame = {
   borderRadius: radius.md,
 } as const;
 
-/** The edit view of a Top 5: five numbered slots, reorder with up and down, optional note per pick. */
+/** Where a pick dragged `dy` points from slot `from` lands, one slot per `step` points. */
+export function dropIndex(from: number, dy: number, step: number, count: number): number {
+  if (step <= 0 || count <= 0) return from;
+  return Math.min(count - 1, Math.max(0, from + Math.round(dy / step)));
+}
+
+/** Moves the pick at `from` to `to`, shifting the ones between. */
+export function moveTo<T>(list: readonly T[], from: number, to: number): T[] {
+  const next = list.slice();
+  const [item] = next.splice(from, 1);
+  if (item !== undefined) next.splice(to, 0, item);
+  return next;
+}
+
+/**
+ * Phones only: a grip to press and drag a pick up or down. Screen readers skip it; the Move up
+ * and Move down buttons do the same job for them (and on the web).
+ */
+function DragHandle({ onMove, onDrop }: { onMove(dy: number): void; onDrop(dy: number): void }) {
+  // The responder is made once, so it reads the latest callbacks through a ref.
+  const latest = useRef({ onMove, onDrop });
+  latest.current = { onMove, onDrop };
+  const responder = useMemo(
+    () =>
+      PanResponder.create({
+        onStartShouldSetPanResponder: () => true,
+        onMoveShouldSetPanResponder: () => true,
+        // Keep the drag even if the sheet's scroll view wants the gesture.
+        onPanResponderTerminationRequest: () => false,
+        onPanResponderMove: (_e, g) => latest.current.onMove(g.dy),
+        onPanResponderRelease: (_e, g) => latest.current.onDrop(g.dy),
+        onPanResponderTerminate: () => latest.current.onDrop(0),
+      }),
+    [],
+  );
+  return (
+    <View
+      testID="top5-drag-handle"
+      aria-hidden
+      importantForAccessibility="no-hide-descendants"
+      width={28}
+      height={layout.tapMin}
+      alignItems="center"
+      justifyContent="center"
+      {...responder.panHandlers}
+    >
+      <Icon name="grip-vertical" size={20} color="$textMuted" />
+    </View>
+  );
+}
+
+/**
+ * The edit view of a Top 5: five numbered slots, reorder with up and down (and, on phones, by
+ * dragging the grip), optional note per pick.
+ */
 export function Top5Editor({ episodes, onChange, onAdd }: Top5EditorProps) {
+  const native = Platform.OS !== "web";
+  const [drag, setDrag] = useState<{ index: number; dy: number } | null>(null);
+  // One row's height plus the gap, measured from the first pick.
+  const step = useRef(76);
+  const drop = (i: number, dy: number) => {
+    setDrag(null);
+    const to = dropIndex(i, dy, step.current, episodes.length);
+    if (to !== i) onChange(moveTo(episodes, i, to));
+  };
   const move = (i: number, d: -1 | 1) => {
     const j = i + d;
     if (j < 0 || j >= episodes.length) return;
@@ -93,17 +158,25 @@ export function Top5Editor({ episodes, onChange, onAdd }: Top5EditorProps) {
           );
         }
         const note = ep.note ?? "";
+        const dragging = drag?.index === i;
         return (
           <XStack
             key={ep.id}
+            onLayout={i === 0 ? (e) => (step.current = e.nativeEvent.layout.height + 8) : undefined}
+            zIndex={dragging ? 1 : 0}
+            opacity={dragging ? 0.9 : 1}
+            transform={dragging ? [{ translateY: drag.dy }] : undefined}
             alignItems="center"
             gap={10}
             paddingVertical={8}
-            paddingLeft={10}
+            paddingLeft={native ? 0 : 10}
             paddingRight={2}
             borderRadius={radius.md}
             backgroundColor="$surface2"
           >
+            {native ? (
+              <DragHandle onMove={(dy) => setDrag({ index: i, dy })} onDrop={(dy) => drop(i, dy)} />
+            ) : null}
             <RankNumeral rank={i + 1} size={40} label={false} />
             <YStack flex={1} minWidth={0}>
               <Text

@@ -12,7 +12,9 @@ describe("authStateFrom", () => {
     expect(authStateFrom({ userId: null, ...none })).toEqual({
       status: "ready",
       signedIn: false,
+      userId: null,
       username: null,
+      onboarded: false,
     });
   });
 
@@ -30,24 +32,34 @@ describe("authStateFrom", () => {
     expect(
       authStateFrom({
         userId: "a",
-        profile: { userId: "a", username: null },
+        profile: { userId: "a", username: null, onboarded: false },
         failedUserId: undefined,
       }),
-    ).toEqual({ status: "ready", signedIn: true, username: null });
+    ).toEqual({ status: "ready", signedIn: true, userId: "a", username: null, onboarded: false });
   });
 
   it("is ready with the username once loaded", () => {
     expect(
       authStateFrom({
         userId: "a",
-        profile: { userId: "a", username: "ana" },
+        profile: { userId: "a", username: "ana", onboarded: true },
         failedUserId: undefined,
       }),
-    ).toEqual({ status: "ready", signedIn: true, username: "ana" });
+    ).toEqual({ status: "ready", signedIn: true, userId: "a", username: "ana", onboarded: true });
+  });
+
+  it("passes on whether setup is finished", () => {
+    expect(
+      authStateFrom({
+        userId: "a",
+        profile: { userId: "a", username: "ana", onboarded: false },
+        failedUserId: undefined,
+      }),
+    ).toEqual({ status: "ready", signedIn: true, userId: "a", username: "ana", onboarded: false });
   });
 
   it("ignores another person's profile or failure", () => {
-    const old = { userId: "a", username: "ana" };
+    const old = { userId: "a", username: "ana", onboarded: true };
     expect(authStateFrom({ userId: "b", profile: old, failedUserId: "a" })).toEqual({
       status: "loading",
     });
