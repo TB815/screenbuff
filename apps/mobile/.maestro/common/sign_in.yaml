@@ -13,7 +13,8 @@ appId: app.screenbuff
 - tapOn:
     id: "code"
 - inputText: ${output.code}
-- hideKeyboard
+# (No hideKeyboard: the test phone has no on-screen keyboard, and Maestro "hides" it by
+# pressing Back, which closes the screen instead.)
 - tapOn: "Sign in"
 - extendedWaitUntil:
     visible: "Pick your username"

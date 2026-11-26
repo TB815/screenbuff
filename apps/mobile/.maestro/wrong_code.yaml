@@ -10,7 +10,8 @@ name: wrong_code
 - tapOn:
     id: "code"
 - inputText: "000000"
-- hideKeyboard
+# (No hideKeyboard: the test phone has no on-screen keyboard, and Maestro "hides" it by
+# pressing Back, which closes the screen instead.)
 - tapOn: "Sign in"
 - assertVisible: "That code didn't work. Check your email or send a new one."
 # Still on the code screen, and the field still takes a new code.

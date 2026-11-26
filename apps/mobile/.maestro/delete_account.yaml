@@ -12,7 +12,8 @@ name: delete_account
 - tapOn:
     id: "username"
 - inputText: ${output.id}
-- hideKeyboard
+# (No hideKeyboard: the test phone has no on-screen keyboard, and Maestro "hides" it by
+# pressing Back, which closes the screen instead.)
 - tapOn: "Save username"
 # New accounts see the two setup screens first; skip both.
 - runFlow: common/skip_setup.yaml

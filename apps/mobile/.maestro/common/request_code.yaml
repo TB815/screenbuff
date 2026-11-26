@@ -15,6 +15,7 @@ appId: app.screenbuff
 - tapOn:
     id: "email"
 - inputText: ${EMAIL}
-- hideKeyboard
+# (No hideKeyboard: the test phone has no on-screen keyboard, and Maestro "hides" it by
+# pressing Back, which closes the screen instead.)
 - tapOn: "Send me a code"
 - assertVisible: "Check your email"
