@@ -18,7 +18,7 @@ import { useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import { Pressable } from "react-native";
 import { View, XStack, YStack } from "tamagui";
-import { Loading } from "../../components/LoadStates";
+import { Loading, Unavailable } from "../../components/LoadStates";
 import { WelcomeStep } from "../../components/WelcomeStep";
 import { useAuth } from "../../lib/auth";
 import { supabase } from "../../lib/supabase";
@@ -38,17 +38,22 @@ export default function Favorites() {
   const editing = state.status === "ready" && state.onboarded;
   // Start from what you picked before (editing from your profile); null while that loads.
   const [picks, setPicks] = useState<FavoritePick[] | null>(null);
+  // If loading fails we show "Try again", never an empty form: saving an empty form would
+  // replace (wipe) the favorites we couldn't load.
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     if (!userId) return;
     let stale = false;
+    setLoadFailed(false);
     getFavorites(supabase(), userId)
       .then((saved) => !stale && setPicks(favoritesFromSaved(saved)))
-      .catch(() => !stale && setPicks([]));
+      .catch(() => !stale && setLoadFailed(true));
     return () => {
       stale = true;
     };
-  }, [userId]);
+  }, [userId, attempt]);
 
   function leave() {
     if (!editing) router.replace("/welcome/services");
@@ -56,10 +61,11 @@ export default function Favorites() {
     else router.replace("/profile");
   }
 
+  // The form (and its Save button) only appears once your saved favorites have loaded.
   if (!picks)
     return (
       <WelcomeStep step={1} title="Pick a few favorites" help="" actions={null}>
-        <Loading />
+        {loadFailed ? <Unavailable onRetry={() => setAttempt((n) => n + 1)} /> : <Loading />}
       </WelcomeStep>
     );
   return <FavoritesForm initial={picks} editing={editing} onDone={leave} />;
