@@ -86,6 +86,19 @@ describe("catalog edge function (local stack)", () => {
     expect(await res.json()).toEqual({ error: "bad_request" });
   });
 
+  // verify_jwt is off for catalog (supabase/config.toml): it works with just the public app key
+  // and no signed-in token, so new-style publishable keys (not JWTs) don't get a 401.
+  it("catalog answers without an Authorization header", async () => {
+    const res = await fetch(`${url}/functions/v1/catalog`, {
+      method: "POST",
+      headers: { apikey: anonKey!, "content-type": "application/json" },
+      body: JSON.stringify({ action: "search", q: "harbor" }),
+    });
+    expect(res.status).toBe(200);
+    const { results } = (await res.json()) as { results: { name: string }[] };
+    expect(results[0]?.name).toBe("Harbor Lights");
+  });
+
   it("catalog-refresh refuses a call without the cron secret", async () => {
     const res = await fetch(`${url}/functions/v1/catalog-refresh`, {
       method: "POST",

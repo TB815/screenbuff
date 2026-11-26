@@ -420,9 +420,12 @@ deno_version = 2
 # secret_key = "env(SECRET_VALUE)"
 
 # Edge Functions (supabase/functions). `functions deploy` reads these too.
-# catalog: called by signed-in apps, so Supabase checks the caller's JWT (the default).
+# catalog: called by the web and phone apps with the public app key (anon or publishable key).
+# verify_jwt is off because that key is public anyway and the function does nothing
+# user-specific, and because new-style publishable keys (sb_publishable_...) aren't JWTs, so
+# Supabase's JWT check would answer 401 to callers who aren't signed in.
 [functions.catalog]
-verify_jwt = true
+verify_jwt = false
 
 # catalog-refresh: called by the nightly GitHub Actions job, which has no user JWT. The function
 # checks the x-cron-secret header against the CATALOG_CRON_SECRET secret instead.

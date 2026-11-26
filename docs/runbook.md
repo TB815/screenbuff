@@ -46,7 +46,7 @@ Two small server programs run on Supabase and are the only code that talks to TM
 
 - **How the shared code gets in:** each function has its own `deno.json` that points `@screenbuff/catalog` at `packages/catalog/src/index.ts`. We tested (2026-11-25, Supabase CLI 3.2.0) that both `supabase start` and `supabase functions serve` follow it: the CLI mounts each file the function imports. No copy step (`build:functions`) is needed. One quirk: a brand-new file under `packages/catalog/src` is only picked up after restarting the local functions (`supabase stop` and `supabase start`, or restarting `functions serve`).
 - **Going live:** `deploy-db` deploys both functions after the database migrations.
-- **Secrets (set once in Supabase, not in the code):** `TMDB_READ_ACCESS_TOKEN` and `CATALOG_CRON_SECRET`. The same `CATALOG_CRON_SECRET` value goes in the GitHub repository secrets, so the nightly job can call `catalog-refresh`. Locally the TMDB token lives in `supabase/functions/.env` (never committed). Without a token the functions still work, using only what's already in the database; that's how CI and the automated tests run them.
+- **Secrets (kept in GitHub, not in the code):** `TMDB_READ_ACCESS_TOKEN` and `CATALOG_CRON_SECRET` are GitHub repository secrets. Every `deploy-db` run copies them into Supabase, and the nightly job uses `CATALOG_CRON_SECRET` to call `catalog-refresh`. To change one, update it in GitHub and rerun `deploy-db`. Locally the TMDB token lives in `supabase/functions/.env` (never committed). Without a token, `catalog` works from what's already in the database (that's how CI and the automated tests run it), and `catalog-refresh` answers 503.
 
 ## CI is red: what to do
 
