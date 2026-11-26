@@ -5,7 +5,7 @@
 appId: app.screenbuff
 name: log_and_top5
 ---
-- evalScript: ${output.id = 'maestro_' + Date.now()}
+- evalScript: ${output.id = 'm_' + Date.now()}  # 15 characters; usernames allow at most 20
 - runFlow:
     file: common/sign_in.yaml
     env:
