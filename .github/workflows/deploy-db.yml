@@ -72,7 +72,7 @@ jobs:
           printf 'TMDB_READ_ACCESS_TOKEN=%s\nCATALOG_CRON_SECRET=%s\n' \
             "$(printf %s "$TMDB_READ_ACCESS_TOKEN" | tr -d '\r\n')" \
             "$(printf %s "$CATALOG_CRON_SECRET" | tr -d '\r\n')" > "$secrets_file"
-          pnpm exec supabase secrets set --env-file "$secrets_file" --remote=sxgpbmbfyqaerxruxsej
+          pnpm exec supabase secrets set --env-file "$secrets_file" --remote=sxgpbmbfyqaerxruxsej --yes
           rm -f "$secrets_file"
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
