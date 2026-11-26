@@ -94,21 +94,52 @@ export async function getMyLogsForTitle(client: ScreenbuffClient, titleId: numbe
   return data;
 }
 
-/** A person's diary: logs joined to their titles, newest watched first. `before` is a watched_on cursor. */
+/** Where the next diary page starts: the last entry of the page before. */
+export type DiaryCursor = { watchedOn: string; id: number };
+
+/**
+ * A person's diary: logs joined to their titles, newest watched first (same-day logs newest
+ * added first). Pass the last entry of a page as `before` to get the next page; the cursor
+ * holds the id too, so logs that share a day are never skipped or repeated across pages.
+ */
 export async function getDiary(
   client: ScreenbuffClient,
   userId: string,
-  options: { before?: string; limit?: number } = {},
+  options: { before?: DiaryCursor; limit?: number } = {},
 ): Promise<DiaryEntry[]> {
   let query = client
     .from("logs")
     .select(`*, title:titles!inner(${TITLE_CARD_COLUMNS})`)
     .eq("user_id", userId)
     .order("watched_on", { ascending: false })
-    .order("created_at", { ascending: false })
+    .order("id", { ascending: false })
     .limit(options.limit ?? 50);
-  if (options.before) query = query.lt("watched_on", options.before);
+  if (options.before) {
+    const { watchedOn, id } = options.before;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(watchedOn) || !Number.isInteger(id)) {
+      throw new Error("invalid_diary_cursor");
+    }
+    query = query.or(`watched_on.lt.${watchedOn},and(watched_on.eq.${watchedOn},id.lt.${id})`);
+  }
   const { data, error } = await query;
+  if (error) throw error;
+  return data as unknown as DiaryEntry[];
+}
+
+/** A person's latest reviews (logs with text), newest watched first. */
+export async function getRecentReviews(
+  client: ScreenbuffClient,
+  userId: string,
+  limit = 6,
+): Promise<DiaryEntry[]> {
+  const { data, error } = await client
+    .from("logs")
+    .select(`*, title:titles!inner(${TITLE_CARD_COLUMNS})`)
+    .eq("user_id", userId)
+    .not("review", "is", null)
+    .order("watched_on", { ascending: false })
+    .order("id", { ascending: false })
+    .limit(limit);
   if (error) throw error;
   return data as unknown as DiaryEntry[];
 }

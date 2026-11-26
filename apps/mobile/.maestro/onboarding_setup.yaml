@@ -1,0 +1,48 @@
+# A new person goes through setup: a username, then a favorite film, then a streaming service,
+# then Home. Their profile shows the favorite. Uses the seed fixtures in supabase/seed.sql
+# (The Long Intermission is movie 900000001; Lantern+ is a streaming provider).
+appId: app.screenbuff
+name: onboarding_setup
+---
+- evalScript: ${output.id = 'm_' + Date.now()}  # 15 characters; usernames allow at most 20
+- runFlow:
+    file: common/sign_in.yaml
+    env:
+      EMAIL: ${output.id + '@example.test'}
+- tapOn:
+    id: "username"
+- inputText: ${output.id}
+# (No hideKeyboard: the test phone has no on-screen keyboard, and Maestro "hides" it by
+# pressing Back, which closes the screen instead.)
+- tapOn: "Save username"
+- extendedWaitUntil:
+    visible: "Pick a few favorites"
+    timeout: 15000
+- tapOn:
+    id: "favorites-search"
+- inputText: "intermission"
+# (No hideKeyboard: the test phone has no on-screen keyboard, and Maestro "hides" it by
+# pressing Back, which closes the screen instead.)
+# Each result is one button whose spoken name is "The Long Intermission, Film, 2026".
+- extendedWaitUntil:
+    visible: "The Long Intermission, Film.*"
+    timeout: 15000
+- tapOn: "The Long Intermission, Film.*"
+- assertVisible: "Movies 1 of 5 · Shows 0 of 5"
+- tapOn: "Next"
+- extendedWaitUntil:
+    visible: "Which services do you have?"
+    timeout: 15000
+- tapOn: "Lantern+"
+- tapOn: "Done"
+- extendedWaitUntil:
+    visible: ${'Welcome, @' + output.id}
+    timeout: 15000
+# The favorite is on their profile.
+- tapOn:
+    id: "tab-profile"
+- extendedWaitUntil:
+    visible: "Five favorite movies"
+    timeout: 15000
+# Its poster is read out as "The Long Intermission, Film poster".
+- assertVisible: "The Long Intermission.*"

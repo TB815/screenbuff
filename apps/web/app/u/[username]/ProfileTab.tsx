@@ -1,0 +1,100 @@
+"use client";
+
+import { imageUrl, titlePath } from "@screenbuff/catalog";
+import { type DiaryEntry, type TitleCard, watchedLabel } from "@screenbuff/db";
+import { Body, EmptyState, Heading, Poster, ReviewCard } from "@screenbuff/ui";
+import { XStack, YStack } from "tamagui";
+import { Grid } from "../../components/Content";
+import { BlockLink, TextLink } from "../../components/TextLink";
+
+const asTitle = (t: TitleCard) => ({
+  media_type: t.media_type as "movie" | "tv",
+  tmdb_id: t.tmdb_id,
+  name: t.name,
+});
+
+function FavoriteRow({ heading, titles }: { heading: string; titles: TitleCard[] }) {
+  return (
+    <section aria-label={heading}>
+      <YStack gap={12}>
+        <Heading render="h2" fontSize={20}>
+          {heading}
+        </Heading>
+        {titles.length === 0 ? (
+          <Body color="$textMuted">None picked yet.</Body>
+        ) : (
+          <XStack gap={12} flexWrap="wrap">
+            {titles.map((t) => (
+              <BlockLink key={t.id} href={titlePath(asTitle(t))} label={t.name}>
+                <Poster
+                  title={t.name}
+                  kind={t.media_type === "tv" ? "tv" : "film"}
+                  imageUrl={imageUrl(t.poster_path, "w185")}
+                  size="sm"
+                />
+              </BlockLink>
+            ))}
+          </XStack>
+        )}
+      </YStack>
+    </section>
+  );
+}
+
+/** Five Favorites (movies row, shows row) and recent reviews. Your own profile can edit favorites. */
+export function ProfileTab({
+  isSelf,
+  author,
+  favorites,
+  reviews,
+}: {
+  isSelf: boolean;
+  author: string;
+  favorites: { movie: TitleCard[]; tv: TitleCard[] };
+  reviews: DiaryEntry[];
+}) {
+  return (
+    <YStack gap={40}>
+      <YStack gap={24}>
+        {isSelf ? (
+          <XStack>
+            <TextLink href="/welcome/favorites">Edit</TextLink>
+          </XStack>
+        ) : null}
+        <FavoriteRow heading="Five favorite movies" titles={favorites.movie} />
+        <FavoriteRow heading="Five favorite shows" titles={favorites.tv} />
+      </YStack>
+
+      <section aria-label="Recent reviews">
+        <YStack gap={16}>
+          <Heading render="h2" fontSize={20}>
+            Recent reviews
+          </Heading>
+          {reviews.length === 0 ? (
+            <EmptyState title="No reviews yet" />
+          ) : (
+            <Grid>
+              {reviews.map((r) => (
+                <YStack key={r.id} gap={8}>
+                  <TextLink href={titlePath(asTitle(r.title))} color="$text">
+                    {r.title.name}
+                  </TextLink>
+                  <ReviewCard
+                    author={author}
+                    date={watchedLabel(r.watched_on)}
+                    rating={r.rating}
+                    text={r.review ?? ""}
+                    spoiler={r.contains_spoilers}
+                    imported={r.source === "import"}
+                    likes={0}
+                    canLike={false}
+                  />
+                </YStack>
+              ))}
+            </Grid>
+          )}
+        </YStack>
+      </section>
+    </YStack>
+  );
+}

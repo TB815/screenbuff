@@ -5,7 +5,6 @@ import { Figtree_600SemiBold } from "@expo-google-fonts/figtree/600SemiBold";
 import { Gabarito_700Bold } from "@expo-google-fonts/gabarito/700Bold";
 import { JetBrainsMono_400Regular } from "@expo-google-fonts/jetbrains-mono/400Regular";
 import { Newsreader_400Regular } from "@expo-google-fonts/newsreader/400Regular";
-import { routeFor } from "@screenbuff/db";
 import { Body, Button, fontFamilies, Heading, nativeFontFaces, UIProvider } from "@screenbuff/ui";
 import { themes } from "@screenbuff/ui/tokens";
 import * as Sentry from "@sentry/react-native";
@@ -17,6 +16,7 @@ import { useEffect, useState } from "react";
 import { StyleSheet } from "react-native";
 import { YStack } from "tamagui";
 import { AuthProvider, useAuth } from "../lib/auth";
+import { appRouteFor } from "../lib/gate";
 import { startTelemetry } from "../lib/telemetry";
 
 // Before anything else runs, so early errors are caught. Does nothing without keys.
@@ -49,7 +49,7 @@ function RootLayout() {
   );
 }
 
-/** Sends people to the right screen, by the same rules as the web app (routeFor). */
+/** Sends people to the right screen, by the same rules as the web app (see lib/gate.ts). */
 function Gate({ fontsReady }: { fontsReady: boolean }) {
   const { state, refreshProfile } = useAuth();
   const [retrying, setRetrying] = useState(false);
@@ -58,12 +58,11 @@ function Gate({ fontsReady }: { fontsReady: boolean }) {
 
   const target =
     state.status === "ready"
-      ? routeFor(
+      ? appRouteFor(
           {
             signedIn: state.signedIn,
             hasUsername: state.username !== null,
-            // Task 13 wires the real profiles.onboarded_at value once the setup screens exist.
-            hasOnboarded: true,
+            hasOnboarded: state.onboarded,
           },
           pathname,
         )

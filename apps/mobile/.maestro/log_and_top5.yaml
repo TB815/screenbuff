@@ -1,0 +1,74 @@
+# Someone rates Harbor Lights, sees the "Pick your Top 5" tip, picks two episodes and saves
+# them; back on the show, both are listed under "Your Top 5" and in the fans' Best Episodes.
+# Uses the seed fixtures in supabase/seed.sql (Harbor Lights is tv 900000002, two seasons of
+# six episodes named "Episode 1" to "Episode 6").
+appId: app.screenbuff
+name: log_and_top5
+---
+- evalScript: ${output.id = 'm_' + Date.now()}  # 15 characters; usernames allow at most 20
+- runFlow:
+    file: common/sign_in.yaml
+    env:
+      EMAIL: ${output.id + '@example.test'}
+- tapOn:
+    id: "username"
+- inputText: ${output.id}
+# (No hideKeyboard: the test phone has no on-screen keyboard, and Maestro "hides" it by
+# pressing Back, which closes the screen instead.)
+- tapOn: "Save username"
+- runFlow: common/skip_setup.yaml
+# A link opens the show straight in the app.
+- openLink: "screenbuff://tv/900000002-harbor-lights"
+- extendedWaitUntil:
+    visible: "Log it"
+    timeout: 15000
+- tapOn: "Log it"
+- extendedWaitUntil:
+    visible: "What did you think?"
+    timeout: 10000
+# Shows also ask how far you've watched.
+- assertVisible: "Watched through season"
+# A tap on the stars rates it (the middle of the row is two and a half stars). Android reads the
+# label and value together ("Your rating, Not rated yet"), so match the start of it.
+- tapOn: "Your rating.*"
+# Save is at the bottom of the sheet.
+- scrollUntilVisible:
+    element: "Save"
+    direction: DOWN
+- tapOn: "Save"
+- extendedWaitUntil:
+    visible: "You rated it .*"
+    timeout: 15000
+# The first rating of a show points at the Top 5.
+- extendedWaitUntil:
+    visible: "You just rated a show. Rank your five favorite episodes and see how fans voted."
+    timeout: 15000
+- tapOn: "Dismiss tip"
+- assertNotVisible: "You just rated a show.*"
+- tapOn: "Pick your Top 5"
+- extendedWaitUntil:
+    visible: "Rank your five favorite episodes of.*"
+    timeout: 15000
+# Two picks from season 2.
+- tapOn: "Pick your number 1"
+- tapOn: "Season 2"
+- tapOn: "S2 E3, Episode 3"
+- tapOn: "Pick your number 2"
+- tapOn: "Season 2"
+- tapOn: "S2 E5, Episode 5"
+- assertVisible: "Move Episode 5 up"
+- scrollUntilVisible:
+    element: "Save Top 5"
+    direction: DOWN
+- tapOn: "Save Top 5"
+# Back on the show, which reloads with the new picks.
+- extendedWaitUntil:
+    visible: "Edit your Top 5"
+    timeout: 15000
+- assertVisible: "Top 5 episodes, Harbor Lights"
+- assertVisible:
+    text: "S2 E3"
+    index: 0
+- assertVisible:
+    text: "S2 E5"
+    index: 0

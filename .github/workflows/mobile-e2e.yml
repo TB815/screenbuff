@@ -71,9 +71,10 @@ jobs:
       - run: pnpm install --frozen-lockfile
 
       - name: Start local Supabase
-        # The phone flows only need sign-in (auth), the API (rest/kong), the database and
-        # Mailpit for the codes, so skip the other services to save disk.
-        run: pnpm exec supabase start -x studio,imgproxy,edge-runtime,logflare,vector,realtime,storage-api,postgres-meta,supavisor
+        # The phone flows need sign-in (auth), the API (rest/kong), the database, Mailpit for the
+        # codes and the catalog Edge Function (search and the title screens; with no TMDB token
+        # here it uses the seed's local data only). Skip the other services to save disk.
+        run: pnpm exec supabase start -x studio,imgproxy,logflare,vector,realtime,storage-api,postgres-meta,supavisor
 
       - name: Read the local public key
         run: |

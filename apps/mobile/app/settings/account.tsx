@@ -1,6 +1,6 @@
 import { resetAnalytics, track } from "@screenbuff/analytics";
 import { deleteMyAccount } from "@screenbuff/db";
-import { Body, Button, Heading } from "@screenbuff/ui";
+import { Body, Button, Heading, TmdbAttribution } from "@screenbuff/ui";
 import { useRouter } from "expo-router";
 import { useState } from "react";
 import { Modal } from "react-native";
@@ -46,8 +46,14 @@ export default function AccountSettings() {
         Deleting your account removes your profile and everything you&apos;ve logged.
       </Body>
       <Button label="Delete my account" variant="secondary" onPress={() => setConfirming(true)} />
+      {/* TMDB's terms ask for its attribution wherever its data is shown; the web puts it in
+          every page's footer, the app here. */}
+      <YStack role="region" aria-label="About" gap={12} paddingTop={12}>
+        <Heading fontSize={20}>About</Heading>
+        <TmdbAttribution />
+      </YStack>
       <Button
-        label="Back to home"
+        label="Back"
         variant="ghost"
         onPress={() => (router.canGoBack() ? router.back() : router.replace("/home"))}
       />

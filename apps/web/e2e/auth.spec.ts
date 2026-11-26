@@ -1,45 +1,8 @@
-import { expect, test, type Page } from "@playwright/test";
-import { seenMessages, waitForCode } from "./mailpit";
+import { expect, test } from "@playwright/test";
+import { claim, newEmail, newUserAtHome, requestCode, signInWithCode } from "./helpers";
 
-const random = () => Math.random().toString(36).slice(2, 10);
 // The signed-out landing page, exactly (not just any URL ending in a slash).
 const LANDING = /^https?:\/\/[^/]+\/$/;
-const newEmail = () => `e2e_${random()}@example.test`;
-
-async function requestCode(page: Page, email: string): Promise<Set<string>> {
-  const seen = await seenMessages(email);
-  await page.goto("/sign-in");
-  await page.getByRole("textbox", { name: "Email" }).fill(email);
-  await page.getByRole("button", { name: "Send me a code" }).click();
-  await expect(page.getByRole("textbox", { name: "6-digit code" })).toBeVisible();
-  return seen;
-}
-
-/** Signs in with an email code and waits for the username screen. */
-async function signInWithCode(page: Page, email: string) {
-  const seen = await requestCode(page, email);
-  const code = await waitForCode(email, seen);
-  await page.getByRole("textbox", { name: "6-digit code" }).fill(code);
-  await page.getByRole("button", { name: "Sign in", exact: true }).click();
-  await expect(page).toHaveURL(/\/welcome\/username$/);
-  await expect(page.getByRole("heading", { name: "Pick your username" })).toBeVisible();
-}
-
-async function claim(page: Page, username: string) {
-  await page.getByRole("textbox", { name: "Username" }).fill(username);
-  await page.getByRole("button", { name: "Save username" }).click();
-}
-
-/** A brand-new user with a username, sitting on Home. */
-async function newUserAtHome(page: Page): Promise<{ email: string; username: string }> {
-  const email = newEmail();
-  const username = `e2e_${random()}`;
-  await signInWithCode(page, email);
-  await claim(page, username);
-  await expect(page).toHaveURL(/\/home$/);
-  await expect(page.getByText(`Welcome, @${username}`)).toBeVisible();
-  return { email, username };
-}
 
 test("email-code-signup", async ({ page }) => {
   await newUserAtHome(page);
@@ -88,6 +51,7 @@ test("username-taken", async ({ page }) => {
 
 test("sign-out", async ({ page }) => {
   await newUserAtHome(page);
+  await page.getByRole("button", { name: "Your account" }).click();
   await page.getByRole("button", { name: "Sign out" }).click();
   await expect(page).toHaveURL(LANDING);
   await page.goto("/home");
@@ -96,6 +60,7 @@ test("sign-out", async ({ page }) => {
 
 test("delete-account", async ({ page }) => {
   const { email } = await newUserAtHome(page);
+  await page.getByRole("button", { name: "Your account" }).click();
   await page.getByRole("button", { name: "Account settings" }).click();
   await expect(page).toHaveURL(/\/settings\/account$/);
   await page.getByRole("button", { name: "Delete my account", exact: true }).click();

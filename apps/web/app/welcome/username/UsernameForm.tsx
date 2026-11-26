@@ -1,13 +1,17 @@
 "use client";
 
 import { track } from "@screenbuff/analytics";
-import { claimUsername, UsernameError, usernameErrorCopy, validateUsername } from "@screenbuff/db";
+import {
+  claimUsername,
+  SAVE_FAILED_COPY,
+  UsernameError,
+  usernameErrorCopy,
+  validateUsername,
+} from "@screenbuff/db";
 import { Body, Button, Heading, TextField } from "@screenbuff/ui";
 import { useState } from "react";
 import { createClient } from "../../../lib/supabase/browser";
 import { Page } from "../../components/Page";
-
-const saveFailed = "We couldn't save that just now. Try again in a moment.";
 
 export function UsernameForm() {
   const [username, setUsername] = useState("");
@@ -27,7 +31,9 @@ export function UsernameForm() {
     } catch (claimError) {
       setBusy(false);
       setError(
-        claimError instanceof UsernameError ? usernameErrorCopy(claimError.reason) : saveFailed,
+        claimError instanceof UsernameError
+          ? usernameErrorCopy(claimError.reason)
+          : SAVE_FAILED_COPY,
       );
       return;
     }
@@ -35,7 +41,7 @@ export function UsernameForm() {
     // (a code check alone can not tell a new person from a returning one).
     track("signed_up");
     track("username_claimed");
-    window.location.assign("/home");
+    window.location.assign("/welcome/favorites");
   }
 
   return (

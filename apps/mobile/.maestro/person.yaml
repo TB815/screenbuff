@@ -1,0 +1,37 @@
+# A link opens a film straight in the app (no sign-in needed to look around). From the Cast tab
+# the director's name opens her page, which lists both of her films. Signed out, "Log it" asks
+# you to sign in. Uses the seed fixtures in supabase/seed.sql: The Long Intermission
+# (movie 900000001) and Amélie Rêve (movie 900000003), both directed by Dana Okafor.
+appId: app.screenbuff
+name: person
+---
+- launchApp:
+    clearState: true
+# Slow test phones sometimes pop up "System UI isn't responding" over the app; wait it out.
+- tapOn:
+    text: "Wait"
+    optional: true
+- extendedWaitUntil:
+    visible: "Get started"
+    timeout: 30000
+# A wrong name after the id still opens the right film.
+- openLink: "screenbuff://movie/900000001-oops"
+- extendedWaitUntil:
+    visible: "Log it"
+    timeout: 15000
+- assertVisible: "The Long Intermission"
+- tapOn: "Cast"
+- assertVisible: "Crew"
+- tapOn: "Dana Okafor.*"
+- extendedWaitUntil:
+    visible: "Known for Directing"
+    timeout: 15000
+- assertVisible: "Dana Okafor"
+- assertVisible: "The Long Intermission.*"
+- assertVisible: "Amélie Rêve.*"
+# Back to the film: signed out, logging starts with signing in.
+- tapOn: "Back"
+- tapOn: "Log it"
+- extendedWaitUntil:
+    visible: "Sign in or sign up"
+    timeout: 15000

@@ -1,0 +1,41 @@
+import "server-only";
+// Server-side page loaders (they read the visitor's cookies through the server Supabase client).
+// The loading itself is shared with the app (@screenbuff/db load.ts); these add per-request
+// caching, so generateMetadata and the page share one lookup.
+import {
+  getMyProfile,
+  loadPerson as loadPersonShared,
+  loadSeenTitleIds as loadSeenTitleIdsShared,
+  loadTitle as loadTitleShared,
+  type Loaded,
+  type PersonPage,
+  type Profile,
+  type TitleDetail,
+} from "@screenbuff/db";
+import { cache } from "react";
+import { createClient } from "./supabase/server";
+
+export { decodeParam, type Loaded } from "@screenbuff/db";
+
+/** Cached per request, so generateMetadata and the page share one lookup. */
+export const loadTitle = cache(
+  async (mediaType: "movie" | "tv", param: string): Promise<Loaded<TitleDetail>> =>
+    loadTitleShared(await createClient(), mediaType, param),
+);
+
+export const loadPerson = cache(async (param: string): Promise<Loaded<PersonPage>> =>
+  loadPersonShared(await createClient(), param),
+);
+
+/** Which of these titles the signed-in person has logged (any log counts as seen). */
+export async function loadSeenTitleIds(userId: string, titleIds: number[]): Promise<number[]> {
+  return loadSeenTitleIdsShared(await createClient(), userId, titleIds);
+}
+
+/**
+ * The signed-in person's profile, or null when signed out. Cached per request, so the layout's
+ * nav bar and the page share one lookup. Throws when we can't tell (see getMyProfile).
+ */
+export const loadViewer = cache(async (): Promise<Profile | null> =>
+  getMyProfile(await createClient()),
+);

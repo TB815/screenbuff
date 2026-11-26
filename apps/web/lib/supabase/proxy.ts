@@ -34,7 +34,11 @@ export async function updateSession(request: NextRequest): Promise<NextResponse>
   } = await supabase.auth.getUser();
 
   const profile = user
-    ? await supabase.from("profiles").select("username").eq("id", user.id).maybeSingle()
+    ? await supabase
+        .from("profiles")
+        .select("username, onboarded_at")
+        .eq("id", user.id)
+        .maybeSingle()
     : undefined;
 
   const destination = proxyDestination({ user, profile }, request.nextUrl.pathname);

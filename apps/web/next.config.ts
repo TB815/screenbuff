@@ -5,15 +5,25 @@ const nextConfig: NextConfig = {
   // The shared packages ship TypeScript source, so Next.js compiles them too.
   transpilePackages: [
     "@screenbuff/analytics",
+    "@screenbuff/catalog",
     "@screenbuff/config",
     "@screenbuff/db",
     "@screenbuff/ui",
   ],
   // The shared UI is written for React Native; on the web, react-native-web stands in for it.
   turbopack: {
-    resolveAlias: { "react-native": "react-native-web" },
+    resolveAlias: {
+      "react-native": "react-native-web",
+      // Icons come from lucide-react-native, which draws with react-native-svg. In a browser they
+      // are plain SVG elements, so this stand-in replaces it (phones use the real one).
+      "react-native-svg": "@screenbuff/ui/webSvg",
+    },
   },
   env: { TAMAGUI_TARGET: "web" },
+  // Posters, stills and headshots come straight from TMDB's image server.
+  images: {
+    remotePatterns: [{ protocol: "https", hostname: "image.tmdb.org", pathname: "/t/p/**" }],
+  },
   // Supabase sends people back to 127.0.0.1:3000 locally, so dev tools must work there too.
   allowedDevOrigins: ["127.0.0.1"],
 };

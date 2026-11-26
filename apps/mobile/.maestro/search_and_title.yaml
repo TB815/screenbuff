@@ -1,0 +1,40 @@
+# Someone signed in searches with a typo ("harbr"), opens Harbor Lights from the results and
+# lands on the show screen: the fan-ranked Best Episodes card and the "Log it" button.
+# Uses the seed fixtures in supabase/seed.sql (Harbor Lights is tv 900000002).
+appId: app.screenbuff
+name: search_and_title
+---
+- evalScript: ${output.id = 'm_' + Date.now()}  # 15 characters; usernames allow at most 20
+- runFlow:
+    file: common/sign_in.yaml
+    env:
+      EMAIL: ${output.id + '@example.test'}
+- tapOn:
+    id: "username"
+- inputText: ${output.id}
+# (No hideKeyboard: the test phone has no on-screen keyboard, and Maestro "hides" it by
+# pressing Back, which closes the screen instead.)
+- tapOn: "Save username"
+# New accounts see the two setup screens first; skip both.
+- runFlow: common/skip_setup.yaml
+- extendedWaitUntil:
+    visible: ${'Welcome, @' + output.id}
+    timeout: 15000
+- tapOn:
+    id: "tab-search"
+- tapOn:
+    id: "search"
+- inputText: "harbr"
+# (No hideKeyboard: the test phone has no on-screen keyboard, and Maestro "hides" it by
+# pressing Back, which closes the screen instead.)
+# Each result is one button whose spoken name is "Harbor Lights, TV · 2025".
+- extendedWaitUntil:
+    visible: "Harbor Lights, TV.*"
+    timeout: 15000
+- tapOn: "Harbor Lights, TV.*"
+- extendedWaitUntil:
+    visible: "Episodes"
+    timeout: 15000
+# The Best Episodes card ("Fans ranked these the best"); nobody has picked a Top 5 in the seed.
+- assertVisible: "Fans ranked these the best"
+- assertVisible: "Log it"

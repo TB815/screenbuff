@@ -41,21 +41,21 @@ Each chart has a one-line description. Charts for features that aren't built yet
 | `signed_out` | Someone signs out | — |
 | `account_deleted` | Someone deletes their account | — |
 
-### First-time setup (piece 2)
+### First-time setup (live now)
 
 | Moment | When it's counted | Details |
 |---|---|---|
 | `favorites_picked` | Finishes "pick a few favorites" | `count` |
 | `services_picked` | Finishes choosing streaming services | `count` |
-| `onboarding_completed` | Reaches Home for the first time | `skipped_import`: true/false |
+| `onboarding_completed` | Reaches Home for the first time | `skipped_import`: true/false (always true for now, since import isn't built yet) |
 
-### Finding and logging (piece 2)
+### Finding and logging (live now)
 
 | Moment | When it's counted | Details |
 |---|---|---|
 | `title_searched` | Runs a search (never the search words) | `results`: how many |
 | `title_viewed` | Opens a movie or show page | `media_type`: `movie` or `tv` |
-| `title_logged` | Logs a movie or show | `media_type`, `rated`, `reviewed`, `rewatch`, `spoiler` (all true/false) |
+| `title_logged` | Logs a movie or show (a new log; editing a saved one sends nothing) | `media_type`, `rated`, `reviewed`, `rewatch`, `spoiler` (all true/false; `rated` is always true for now, since a rating is required) |
 | `top5_saved` | Saves their Top 5 episodes for a show | `count` (1–5) |
 | `review_liked` | Likes someone's review | — |
 
