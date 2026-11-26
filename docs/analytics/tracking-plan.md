@@ -41,7 +41,7 @@ Each chart has a one-line description. Charts for features that aren't built yet
 | `signed_out` | Someone signs out | — |
 | `account_deleted` | Someone deletes their account | — |
 
-### First-time setup (piece 2)
+### First-time setup (live now)
 
 | Moment | When it's counted | Details |
 |---|---|---|
@@ -49,7 +49,7 @@ Each chart has a one-line description. Charts for features that aren't built yet
 | `services_picked` | Finishes choosing streaming services | `count` |
 | `onboarding_completed` | Reaches Home for the first time | `skipped_import`: true/false |
 
-### Finding and logging (piece 2)
+### Finding and logging (live now)
 
 | Moment | When it's counted | Details |
 |---|---|---|

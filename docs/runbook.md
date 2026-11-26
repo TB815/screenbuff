@@ -40,13 +40,61 @@ To see whether it worked, open the repository on GitHub, click **Actions**, and 
 
 Login settings for the live site (code length, allowed web addresses) are changed in the Supabase dashboard, not through code. The local-only settings file `supabase/config.toml` is never sent to the live project, with one exception: when `deploy-db` ships the Edge Functions (below), it reads each function's `verify_jwt` line from that file.
 
-## Edge Functions (short note; fuller section to come)
+## The movie and TV catalog
 
-Two small server programs run on Supabase and are the only code that talks to TMDB or writes the movie/TV catalog: `catalog` (search and "fetch this title now", called by the apps) and `catalog-refresh` (reloads the home-page lists and streaming services, called every night at 10:00 UTC by the `catalog-refresh` GitHub job). Their logic lives in `packages/catalog/src/handlers`; the files in `supabase/functions` only wire it up.
+Screenbuff keeps its own copy of the movie and TV catalog (titles, shows, seasons, episodes, people, streaming services) in the database. The data comes from **TMDB** (The Movie Database), a catalog that many movie apps rely on. TMDB's rules require a credit wherever its data is shown. It is in the website footer and in the phone app's Account settings. It currently uses a placeholder badge; see the checklist below.
+
+Two things fill the catalog:
+
+- **On demand.** When someone searches, Screenbuff first looks in its own copy. If it finds few good matches, it also asks TMDB and saves what it learns. When someone opens a movie, show or person we haven't fully saved yet, Screenbuff fetches the details from TMDB at that moment and saves them. A saved title counts as fresh for 7 days; after that, the next person to open it triggers a quiet re-fetch. If TMDB can't be reached during a re-fetch, people simply see the version we already have.
+- **Nightly.** A job refreshes the lists on the Home page (trending this week, now playing, coming soon, on the air, popular movies, popular shows) and the list of US streaming services. See the next section.
+
+Only two small server programs ever talk to TMDB, so the TMDB key is never in the website or the phone app. They are called Edge Functions, and they run on Supabase (the service that hosts our database):
+
+- `catalog` does search and "fetch this title or person now". The website and phone app call it.
+- `catalog-refresh` does the nightly reload of the lists. Only the nightly job may call it, and it refuses anyone who doesn't have the secret password.
+
+Their logic lives in `packages/catalog/src/handlers`; the files in `supabase/functions` only wire it up.
+
+### What the nightly job does
+
+A GitHub job named `catalog-refresh` runs every day at 10:00 UTC (early morning in the US). It asks the `catalog-refresh` function to download the first three pages of each of the six Home lists, plus the movie and TV streaming services, and save them. A list is only replaced when all three of its pages arrived; if one page failed, that list keeps yesterday's version rather than becoming half-empty. TMDB is asked politely, four requests at a time.
+
+To see whether it worked: GitHub, **Actions**, **catalog-refresh**. A green tick means every list and the streaming services were refreshed.
+
+### If the nightly refresh fails
+
+Nothing breaks for people. They keep seeing the previous lists, and searching and opening titles still work. Home just stops getting fresh lists until the job succeeds.
+
+1. Open GitHub, **Actions**, **catalog-refresh**, and click the red run to read the message at the bottom.
+2. Run it again by hand: on that page click **Run workflow**. (Or ask Claude to run `gh workflow run catalog-refresh.yml`.) A short TMDB outage is the most common cause, and a rerun a bit later fixes it.
+3. Read the message:
+   - `unauthorized` (401): the secret password in GitHub doesn't match the one in Supabase. Both must be the same `CATALOG_CRON_SECRET`. Ask Claude to set them again.
+   - `tmdb_unavailable` (503): the TMDB key isn't set in Supabase, or isn't working. Ask Claude to check `TMDB_READ_ACCESS_TOKEN`.
+   - 502 with names listed under `failed`: TMDB didn't answer for those lists. Rerun later. Lists that did arrive were saved.
+4. If it fails several nights in a row, ask Claude.
+
+### What "TMDB unavailable" means for people
+
+If TMDB can't be reached, everything Screenbuff already saved still works. The only thing that fails is opening a movie, show or person we have never saved before (for example, an obscure title someone found in search). They see "We couldn't load this right now. Try again in a minute." with a **Try again** button. Each request to TMDB gives up after 8 seconds, so a slow TMDB shows up as this message rather than a page that hangs. A title we already saved is never blocked by a TMDB outage, even if its saved copy is older than 7 days.
+
+### Edge Functions
 
 - **How the shared code gets in:** each function has its own `deno.json` that points `@screenbuff/catalog` at `packages/catalog/src/index.ts`. We tested (2026-11-25, Supabase CLI 3.2.0) that both `supabase start` and `supabase functions serve` follow it: the CLI mounts each file the function imports. No copy step (`build:functions`) is needed. One quirk: a brand-new file under `packages/catalog/src` is only picked up after restarting the local functions (`supabase stop` and `supabase start`, or restarting `functions serve`).
-- **Going live:** `deploy-db` deploys both functions after the database migrations.
+- **Going live:** `deploy-db` deploys both functions right after the database migrations, so a green `deploy-db` means both are live. It reads each function's `verify_jwt` line from `supabase/config.toml`: `catalog` requires the caller to be one of our signed-in apps, and `catalog-refresh` doesn't, because it checks its own secret instead.
 - **Secrets (set once in Supabase, not in the code):** `TMDB_READ_ACCESS_TOKEN` and `CATALOG_CRON_SECRET`. The same `CATALOG_CRON_SECRET` value goes in the GitHub repository secrets, so the nightly job can call `catalog-refresh`. Locally the TMDB token lives in `supabase/functions/.env` (never committed). Without a token the functions still work, using only what's already in the database; that's how CI and the automated tests run them.
+
+### Before piece 2 goes live
+
+These steps are not done yet. They change the live service, so they wait for Tyler's go-ahead. Claude does them; nothing needs copying by hand.
+
+1. Set the two Supabase function secrets, `TMDB_READ_ACCESS_TOKEN` and `CATALOG_CRON_SECRET`.
+2. Set the GitHub secret `CATALOG_CRON_SECRET` to the same value.
+3. Merge, then check that `deploy-db` is green (database changes plus both functions).
+4. Run `catalog-refresh` once by hand and check it is green and the Home lists fill in.
+5. Do a live check on https://screenbuff.vercel.app: search a misspelled title, open it, rate it, pick a Top 5, and see it in Best Episodes. Delete the test log afterwards.
+6. Swap in the official TMDB logo (it is a placeholder badge for now).
+7. Get TMDB's commercial plan before the public launch.
 
 ## CI is red: what to do
 
