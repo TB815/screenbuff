@@ -28,8 +28,9 @@ name: log_and_top5
     timeout: 10000
 # Shows also ask how far you've watched.
 - assertVisible: "Watched through season"
-# A tap on the stars rates it (the middle of the row is two and a half stars).
-- tapOn: "Your rating"
+# A tap on the stars rates it (the middle of the row is two and a half stars). Android reads the
+# label and value together ("Your rating, Not rated yet"), so match the start of it.
+- tapOn: "Your rating.*"
 # Save is at the bottom of the sheet.
 - scrollUntilVisible:
     element: "Save"
