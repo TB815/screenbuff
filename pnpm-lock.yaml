@@ -385,6 +385,8 @@ importers:
 
   packages/analytics: {}
 
+  packages/catalog: {}
+
   packages/config:
     dependencies:
       zod:
@@ -393,6 +395,9 @@ importers:
 
   packages/db:
     dependencies:
+      '@screenbuff/catalog':
+        specifier: workspace:*
+        version: link:../catalog
       '@screenbuff/config':
         specifier: workspace:*
         version: link:../config

@@ -1,0 +1,66 @@
+{
+ "results": [
+  {
+   "id": 1396,
+   "media_type": "tv",
+   "name": "Breaking Bad",
+   "poster_path": "/anFx9aTOOYqgS3v7x3R84Kz67ly.jpg",
+   "first_air_date": "2008-01-20",
+   "popularity": 146.0243,
+   "adult": false
+  },
+  {
+   "id": 328174,
+   "media_type": "tv",
+   "name": "Breaking Italy",
+   "poster_path": "/bXKCO8zonuQxI4DGYNa7CA7gavo.jpg",
+   "first_air_date": "2011-08-09",
+   "popularity": 13.512,
+   "adult": false
+  },
+  {
+   "id": 203942,
+   "media_type": "tv",
+   "name": "Breaking News: No Laugh Newsroom",
+   "poster_path": "/upDguFeVhmMwGXeayxUwww6vzXQ.jpg",
+   "first_air_date": "2018-07-07",
+   "popularity": 22.5655,
+   "adult": false
+  },
+  {
+   "id": 34541,
+   "media_type": "tv",
+   "name": "Breaking In",
+   "poster_path": "/cDEglbhl4g6yFg203agZAOm8m3b.jpg",
+   "first_air_date": "2011-04-06",
+   "popularity": 7.3596,
+   "adult": false
+  },
+  {
+   "id": 16377,
+   "media_type": "tv",
+   "name": "Breaking Point",
+   "poster_path": "/zgb5jQ6wOreapkVXSdAH5hDmVd1.jpg",
+   "first_air_date": "1963-09-16",
+   "popularity": 5.675,
+   "adult": false
+  },
+  {
+   "id": 17419,
+   "media_type": "person",
+   "name": "Bryan Cranston",
+   "profile_path": "/7Jahy5LZX2Fo8fGJltMreAI49hC.jpg",
+   "popularity": 3.776,
+   "adult": false
+  },
+  {
+   "id": 999000001,
+   "media_type": "movie",
+   "title": "Fake Adult Result",
+   "poster_path": "/adult.jpg",
+   "release_date": "2020-01-01",
+   "popularity": 5,
+   "adult": true
+  }
+ ]
+}

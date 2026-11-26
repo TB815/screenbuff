@@ -9,9 +9,10 @@
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "test": "vitest run --exclude \"**/*.integration.test.ts\"",
-    "test:integration": "vitest run src/profile.integration.test.ts"
+    "test:integration": "vitest run integration.test.ts"
   },
   "dependencies": {
+    "@screenbuff/catalog": "workspace:*",
     "@screenbuff/config": "workspace:*",
     "@supabase/supabase-js": "^2"
   },

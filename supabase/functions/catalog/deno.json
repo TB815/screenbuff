@@ -1,0 +1,6 @@
+{
+  "imports": {
+    "@screenbuff/catalog": "../../../packages/catalog/src/index.ts",
+    "@supabase/supabase-js": "npm:@supabase/supabase-js@2.119.2"
+  }
+}

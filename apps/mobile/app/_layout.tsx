@@ -58,7 +58,15 @@ function Gate({ fontsReady }: { fontsReady: boolean }) {
 
   const target =
     state.status === "ready"
-      ? routeFor({ signedIn: state.signedIn, hasUsername: state.username !== null }, pathname)
+      ? routeFor(
+          {
+            signedIn: state.signedIn,
+            hasUsername: state.username !== null,
+            // Task 13 wires the real profiles.onboarded_at value once the setup screens exist.
+            hasOnboarded: true,
+          },
+          pathname,
+        )
       : null;
 
   useEffect(() => {

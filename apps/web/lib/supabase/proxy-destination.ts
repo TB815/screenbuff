@@ -14,5 +14,7 @@ export function proxyDestination(lookup: ProxyLookup, path: string): string | nu
   // Otherwise someone with a username could be sent to pick a new one.
   if (lookup.user && lookup.profile?.error) return null;
   const hasUsername = !!lookup.profile?.data?.username;
-  return routeFor({ signedIn: !!lookup.user, hasUsername }, path);
+  // Task 11 wires the real profiles.onboarded_at value once the /welcome/favorites and
+  // /welcome/services pages exist; until then nobody is sent to setup.
+  return routeFor({ signedIn: !!lookup.user, hasUsername, hasOnboarded: true }, path);
 }

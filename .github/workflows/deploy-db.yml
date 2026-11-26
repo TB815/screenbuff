@@ -50,10 +50,39 @@ jobs:
       # The secrets are given only to this step, not to installs.
       - name: Push new migrations to screenbuff-prod
         run: |
-          encoded="$(python3 -c 'import os, urllib.parse; print(urllib.parse.quote(os.environ["SUPABASE_DB_PASSWORD"], safe=""))')"
+          encoded="$(python3 -c 'import os, urllib.parse; print(urllib.parse.quote(os.environ["SUPABASE_DB_PASSWORD"].strip(), safe=""))')"
           echo "::add-mask::$encoded"
           db_url="postgresql://postgres.sxgpbmbfyqaerxruxsej:${encoded}@aws-1-us-east-1.pooler.supabase.com:5432/postgres"
           pnpm exec supabase db push --remote="$db_url" --yes
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
           SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+
+      # Copies the functions' own secrets from GitHub into Supabase, so GitHub is the one place
+      # they're kept. Written to a temporary file (not the command line) and deleted afterwards.
+      # Skipped with a warning if either secret hasn't been saved in GitHub yet.
+      - name: Copy function secrets to screenbuff-prod
+        run: |
+          if [ -z "$TMDB_READ_ACCESS_TOKEN" ] || [ -z "$CATALOG_CRON_SECRET" ]; then
+            echo "::warning::TMDB_READ_ACCESS_TOKEN or CATALOG_CRON_SECRET isn't set in GitHub; skipping. See docs/runbook.md."
+            exit 0
+          fi
+          secrets_file="$RUNNER_TEMP/function-secrets.env"
+          umask 077
+          printf 'TMDB_READ_ACCESS_TOKEN=%s\nCATALOG_CRON_SECRET=%s\n' \
+            "$(printf %s "$TMDB_READ_ACCESS_TOKEN" | tr -d '\r\n')" \
+            "$(printf %s "$CATALOG_CRON_SECRET" | tr -d '\r\n')" > "$secrets_file"
+          pnpm exec supabase secrets set --env-file "$secrets_file" --remote=sxgpbmbfyqaerxruxsej
+          rm -f "$secrets_file"
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          TMDB_READ_ACCESS_TOKEN: ${{ secrets.TMDB_READ_ACCESS_TOKEN }}
+          CATALOG_CRON_SECRET: ${{ secrets.CATALOG_CRON_SECRET }}
+
+      # Ships the Edge Functions (supabase/functions) after the database they rely on. Each
+      # function's deno.json points at packages/catalog, and the Supabase CLI bundles those files in.
+      # Only the access token is needed here, not the database password.
+      - name: Deploy Edge Functions to screenbuff-prod
+        run: pnpm exec supabase functions deploy catalog catalog-refresh --remote=sxgpbmbfyqaerxruxsej --yes
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}

@@ -44,10 +44,11 @@ jobs:
       - name: Web build without settings
         run: pnpm --filter @screenbuff/web build
 
-      # The local Supabase stack (database, login, API, fake inbox) runs in Docker on the runner.
-      # Studio, image resizing, edge functions and logging are not needed for the tests.
+      # The local Supabase stack (database, login, API, fake inbox, Edge Functions) runs in Docker on
+      # the runner. The Edge Functions run without a TMDB token here, so they use local data only.
+      # Studio, image resizing and logging are not needed for the tests.
       - name: Start local Supabase
-        run: pnpm exec supabase start -x studio,imgproxy,edge-runtime,logflare,vector
+        run: pnpm exec supabase start -x studio,imgproxy,logflare,vector
 
       - name: Database tests (pgTAP)
         run: pnpm db:test
@@ -74,6 +75,7 @@ jobs:
       - name: Unit tests
         run: pnpm test
 
+      # Every packages/db/src/*.integration.test.ts, including the catalog Edge Function checks.
       - name: Integration tests (against the local stack)
         run: pnpm --filter @screenbuff/db test:integration
 

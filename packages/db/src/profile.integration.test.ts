@@ -38,8 +38,8 @@ describe("claimUsername (local stack)", () => {
 
   afterAll(async () => {
     // Usernames can only be changed via claim_username, so reruns use fresh random names instead.
-    await alice?.auth.signOut();
-    await bob?.auth.signOut();
+    await alice?.auth.signOut({ scope: "local" });
+    await bob?.auth.signOut({ scope: "local" });
   });
 
   it("returns the caller's profile", async () => {

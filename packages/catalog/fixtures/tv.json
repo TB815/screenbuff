@@ -1,0 +1,684 @@
+{
+ "id": 1396,
+ "name": "Breaking Bad",
+ "original_name": "Breaking Bad",
+ "overview": "Walter White, a New Mexico chemistry teacher, is diagnosed with Stage III cancer and given a prognosis of only two years left to live. He becomes filled with a sense of fearlessness and an unrelenting desire to secure his family's financial future at any cost as he enters the dangerous world of drugs and crime.",
+ "tagline": "Change the equation.",
+ "first_air_date": "2008-01-20",
+ "last_air_date": "2013-09-29",
+ "status": "Ended",
+ "episode_run_time": [],
+ "poster_path": "/anFx9aTOOYqgS3v7x3R84Kz67ly.jpg",
+ "backdrop_path": "/tsRy63Mu5cu8etL1X7ZLyf7UP1M.jpg",
+ "original_language": "en",
+ "popularity": 146.0243,
+ "number_of_seasons": 5,
+ "adult": false,
+ "genres": [
+  {
+   "name": "Drama"
+  },
+  {
+   "name": "Crime"
+  }
+ ],
+ "created_by": [
+  {
+   "id": 66633,
+   "name": "Vince Gilligan",
+   "profile_path": "/wJIxATESjzsjSgvRhVavOmdamXc.jpg"
+  }
+ ],
+ "seasons": [
+  {
+   "season_number": 1,
+   "name": "Season 1",
+   "overview": "High school chemistry teacher Walter White's life is suddenly transformed by a dire medical diagnosis. Street-savvy former student Jesse Pinkman \"teaches\" Walter a new trade.",
+   "air_date": "2008-01-20",
+   "poster_path": "/1BP4xYv9ZG4ZVHkL7ocOziBbSYH.jpg",
+   "episode_count": 7
+  },
+  {
+   "season_number": 2,
+   "name": "Season 2",
+   "overview": "Walt must deal with the chain reaction of his choice, as he and Jesse face new and severe consequences. When danger and suspicion around Walt escalate, he is pushed to new levels of desperation. Just how much higher will the stakes rise? How far is Walt willing to go to ensure his family's security? Will his grand plan spiral out of control?",
+   "air_date": "2009-03-08",
+   "poster_path": "/e3oGYpoTUhOFK0BJfloru5ZmGV.jpg",
+   "episode_count": 13
+  }
+ ],
+ "aggregate_credits": {
+  "cast": [
+   {
+    "id": 17419,
+    "name": "Bryan Cranston",
+    "profile_path": "/7Jahy5LZX2Fo8fGJltMreAI49hC.jpg",
+    "known_for_department": "Acting",
+    "popularity": 3.776,
+    "adult": false,
+    "roles": [
+     {
+      "character": "Walter White",
+      "episode_count": 62
+     }
+    ],
+    "order": 0
+   },
+   {
+    "id": 84497,
+    "name": "Aaron Paul",
+    "profile_path": "/8Ac9uuoYwZoYVAIJfRLzzLsGGJn.jpg",
+    "known_for_department": "Acting",
+    "popularity": 3.4433,
+    "adult": false,
+    "roles": [
+     {
+      "character": "Jesse Pinkman",
+      "episode_count": 62
+     }
+    ],
+    "order": 1
+   },
+   {
+    "id": 134531,
+    "name": "Anna Gunn",
+    "profile_path": "/adppyeu1a4REN3khtgmXusrapFi.jpg",
+    "known_for_department": "Acting",
+    "popularity": 2.4772,
+    "adult": false,
+    "roles": [
+     {
+      "character": "Skyler White",
+      "episode_count": 62
+     }
+    ],
+    "order": 2
+   },
+   {
+    "id": 209674,
+    "name": "RJ Mitte",
+    "profile_path": "/sNPA92ZrssYhlaB1UA2pWcLD9db.jpg",
+    "known_for_department": "Acting",
+    "popularity": 2.0232,
+    "adult": false,
+    "roles": [
+     {
+      "character": "Walter White Jr.",
+      "episode_count": 62
+     }
+    ],
+    "order": 3
+   },
+   {
+    "id": 14329,
+    "name": "Dean Norris",
+    "profile_path": "/mKRrEbsxAX3ro700HsViFArRM7l.jpg",
+    "known_for_department": "Acting",
+    "popularity": 3.3549,
+    "adult": false,
+    "roles": [
+     {
+      "character": "Hank Schrader",
+      "episode_count": 62
+     }
+    ],
+    "order": 4
+   },
+   {
+    "id": 1217934,
+    "name": "Betsy Brandt",
+    "profile_path": "/xAnuzyjdMbQq9L1c4JNwXL52Wm4.jpg",
+    "known_for_department": "Acting",
+    "popularity": 1.6047,
+    "adult": false,
+    "roles": [
+     {
+      "character": "Marie Schrader",
+      "episode_count": 62
+     }
+    ],
+    "order": 5
+   },
+   {
+    "id": 59410,
+    "name": "Bob Odenkirk",
+    "profile_path": "/rF0Lb6SBhGSTvjRffmlKRSeI3jE.jpg",
+    "known_for_department": "Acting",
+    "popularity": 3.585,
+    "adult": false,
+    "roles": [
+     {
+      "character": "Saul Goodman",
+      "episode_count": 43
+     }
+    ],
+    "order": 7
+   },
+   {
+    "id": 783,
+    "name": "Jonathan Banks",
+    "profile_path": "/lIZZPQLEstz7DkETN4Q9fHp7jjV.jpg",
+    "known_for_department": "Acting",
+    "popularity": 3.8079,
+    "adult": false,
+    "roles": [
+     {
+      "character": "Mike Ehrmantraut",
+      "episode_count": 36
+     }
+    ],
+    "order": 9
+   },
+   {
+    "id": 61535,
+    "name": "Steven Michael Quezada",
+    "profile_path": "/pVYrDkwI6GWvCNL2kJhpDJfBFyd.jpg",
+    "known_for_department": "Acting",
+    "popularity": 1.1466,
+    "adult": false,
+    "roles": [
+     {
+      "character": "Steven Gomez",
+      "episode_count": 33
+     }
+    ],
+    "order": 8
+   },
+   {
+    "id": 4808,
+    "name": "Giancarlo Esposito",
+    "profile_path": "/MJOo4QZgMAb3y8QzOUDVFQusQZ.jpg",
+    "known_for_department": "Acting",
+    "popularity": 3.9569,
+    "adult": false,
+    "roles": [
+     {
+      "character": "Gustavo Fring",
+      "episode_count": 28
+     }
+    ],
+    "order": 6
+   },
+   {
+    "id": 82945,
+    "name": "Charles Baker",
+    "profile_path": "/l2plWtvYRcLX4CXf8azXIyANq.jpg",
+    "known_for_department": "Acting",
+    "popularity": 1.355,
+    "adult": false,
+    "roles": [
+     {
+      "character": "Skinny Pete",
+      "episode_count": 15
+     }
+    ],
+    "order": 656
+   },
+   {
+    "id": 20379,
+    "name": "Christopher Cousins",
+    "profile_path": "/9fmoeZLGbJfiYU6mIbrUkjF9wsR.jpg",
+    "known_for_department": "Acting",
+    "popularity": 2.1001,
+    "adult": false,
+    "roles": [
+     {
+      "character": "Ted Beneke",
+      "episode_count": 13
+     }
+    ],
+    "order": 604
+   },
+   {
+    "id": 191202,
+    "name": "Matt Jones",
+    "profile_path": "/x13vFDaJHY1CxNvSPWujYe12bMc.jpg",
+    "known_for_department": "Acting",
+    "popularity": 1.6448,
+    "adult": false,
+    "roles": [
+     {
+      "character": "Badger",
+      "episode_count": 12
+     }
+    ],
+    "order": 658
+   },
+   {
+    "id": 9291,
+    "name": "Michael Shamus Wiles",
+    "profile_path": "/qfCBvbCac2LO8ayIY2pre0eIMkv.jpg",
+    "known_for_department": "Acting",
+    "popularity": 0.8306,
+    "adult": false,
+    "roles": [
+     {
+      "character": "ASAC George Merkert",
+      "episode_count": 11
+     }
+    ],
+    "order": 606
+   },
+   {
+    "id": 564348,
+    "name": "Lavell Crawford",
+    "profile_path": "/mvDs3bWKicnC98nGJNqrm4NaALd.jpg",
+    "known_for_department": "Acting",
+    "popularity": 1.0591,
+    "adult": false,
+    "roles": [
+     {
+      "character": "Huell",
+      "episode_count": 11
+     }
+    ],
+    "order": 637
+   },
+   {
+    "id": 88124,
+    "name": "Jesse Plemons",
+    "profile_path": "/v6WBJbm02mfzLhs8zeUzFRDtoly.jpg",
+    "known_for_department": "Acting",
+    "popularity": 8.5776,
+    "adult": false,
+    "roles": [
+     {
+      "character": "Todd",
+      "episode_count": 11
+     }
+    ],
+    "order": 724
+   },
+   {
+    "id": 159334,
+    "name": "Ray Campbell",
+    "profile_path": "/nbapP8LvO1KZrmlpNWthEP40H75.jpg",
+    "known_for_department": "Acting",
+    "popularity": 0.8347,
+    "adult": false,
+    "roles": [
+     {
+      "character": "Tyrus Kitt",
+      "episode_count": 10
+     }
+    ],
+    "order": 599
+   },
+   {
+    "id": 147085,
+    "name": "Tina Parker",
+    "profile_path": "/qa4BFhrCGQKwqdTgLJ8S2rr95hD.jpg",
+    "known_for_department": "Acting",
+    "popularity": 0.8425,
+    "adult": false,
+    "roles": [
+     {
+      "character": "Francesca (voice)",
+      "episode_count": 1
+     },
+     {
+      "character": "Francesca",
+      "episode_count": 8
+     }
+    ],
+    "order": 628
+   },
+   {
+    "id": 115688,
+    "name": "Carmen Serano",
+    "profile_path": "/nzJEe2UqvvMIBJZP1aeFEj4EunN.jpg",
+    "known_for_department": "Acting",
+    "popularity": 0.9046,
+    "adult": false,
+    "roles": [
+     {
+      "character": "Carmen Molina",
+      "episode_count": 9
+     }
+    ],
+    "order": 643
+   },
+   {
+    "id": 211474,
+    "name": "Emily Rios",
+    "profile_path": "/h8d9eg0wpyXcvJlunpZklh2asVY.jpg",
+    "known_for_department": "Acting",
+    "popularity": 1.2821,
+    "adult": false,
+    "roles": [
+     {
+      "character": "Andrea Cantillo",
+      "episode_count": 9
+     }
+    ],
+    "order": 645
+   },
+   {
+    "id": 78080,
+    "name": "Krysten Ritter",
+    "profile_path": "/sOlFqP13d3GFp7ccCHgcfTgWIWu.jpg",
+    "known_for_department": "Acting",
+    "popularity": 3.3757,
+    "adult": false,
+    "roles": [
+     {
+      "character": "Jane Margolis",
+      "episode_count": 9
+     }
+    ],
+    "order": 704
+   },
+   {
+    "id": 42279,
+    "name": "Laura Fraser",
+    "profile_path": "/4aD3xDLA22CIf6jdK0IAs75h8pp.jpg",
+    "known_for_department": "Acting",
+    "popularity": 2.3303,
+    "adult": false,
+    "roles": [
+     {
+      "character": "Lydia Rodarte-Quayle",
+      "episode_count": 9
+     }
+    ],
+    "order": 723
+   },
+   {
+    "id": 582668,
+    "name": "Jeremiah Bitsui",
+    "profile_path": "/jB4u8jekprqQeB0xhdB4YSgO8FG.jpg",
+    "known_for_department": "Acting",
+    "popularity": 0.6562,
+    "adult": false,
+    "roles": [
+     {
+      "character": "Gus' Messenger",
+      "episode_count": 1
+     },
+     {
+      "character": "Victor",
+      "episode_count": 7
+     }
+    ],
+    "order": 622
+   },
+   {
+    "id": 1173,
+    "name": "Mark Margolis",
+    "profile_path": "/rT5TYJIPLBkTqsrUs00AixGeaMM.jpg",
+    "known_for_department": "Acting",
+    "popularity": 1.345,
+    "adult": false,
+    "roles": [
+     {
+      "character": "Tío Salamanca",
+      "episode_count": 8
+     }
+    ],
+    "order": 673
+   },
+   {
+    "id": 2162380,
+    "name": "Ian Posada",
+    "profile_path": "/7iI6saMN1wROXgTUdQWCgYJfzoo.jpg",
+    "known_for_department": "Acting",
+    "popularity": 0.3637,
+    "adult": false,
+    "roles": [
+     {
+      "character": "Brock Cantillo",
+      "episode_count": 8
+     }
+    ],
+    "order": 788
+   },
+   {
+    "id": 79211,
+    "name": "David House",
+    "profile_path": "/t67HnLsCMecFLMdhtJQbkiQiyXq.jpg",
+    "known_for_department": "Acting",
+    "popularity": 0.552,
+    "adult": false,
+    "roles": [
+     {
+      "character": "Dr. Delcavoli",
+      "episode_count": 7
+     }
+    ],
+    "order": 532
+   },
+   {
+    "id": 82167,
+    "name": "David Costabile",
+    "profile_path": "/jTouM1QK24TXy5Q3T40t4AhR8GH.jpg",
+    "known_for_department": "Acting",
+    "popularity": 3.0933,
+    "adult": false,
+    "roles": [
+     {
+      "character": "Gale Boetticher",
+      "episode_count": 7
+     }
+    ],
+    "order": 584
+   },
+   {
+    "id": 2234,
+    "name": "Michael Bowen",
+    "profile_path": "/dYIzQQ4yozTIlpqJbmDkSyDd86C.jpg",
+    "known_for_department": "Acting",
+    "popularity": 1.4436,
+    "adult": false,
+    "roles": [
+     {
+      "character": "Uncle Jack",
+      "episode_count": 7
+     }
+    ],
+    "order": 660
+   },
+   {
+    "id": 114000,
+    "name": "Kevin Rankin",
+    "profile_path": "/fOW5R6BSgRvMrt2R7KAxSk7L4H2.jpg",
+    "known_for_department": "Acting",
+    "popularity": 1.9785,
+    "adult": false,
+    "roles": [
+     {
+      "character": "Kenny",
+      "episode_count": 7
+     }
+    ],
+    "order": 661
+   },
+   {
+    "id": 1268114,
+    "name": "Patrick Sane",
+    "profile_path": "/AnT9tInB0UNpZszdUiT5wT1AzpI.jpg",
+    "known_for_department": "Acting",
+    "popularity": 0.5304,
+    "adult": false,
+    "roles": [
+     {
+      "character": "Frankie",
+      "episode_count": 6
+     }
+    ],
+    "order": 663
+   },
+   {
+    "id": 1371007,
+    "name": "Daniel Moncada",
+    "profile_path": "/pfR9dEo0RWq62rNqzclqx0zUQmp.jpg",
+    "known_for_department": "Acting",
+    "popularity": 0.8619,
+    "adult": false,
+    "roles": [
+     {
+      "character": "Leonel Salamanca",
+      "episode_count": 6
+     }
+    ],
+    "order": 667
+   },
+   {
+    "id": 945491,
+    "name": "Luis Moncada",
+    "profile_path": "/t3H7bTAu3lYKvHAEYtevOd91kzx.jpg",
+    "known_for_department": "Acting",
+    "popularity": 0.9003,
+    "adult": false,
+    "roles": [
+     {
+      "character": "Marco Salamanca",
+      "episode_count": 5
+     }
+    ],
+    "order": 551
+   },
+   {
+    "id": 1223197,
+    "name": "Marius Stan",
+    "profile_path": "/zX8fpNkyKEtQX3zTvks1hVhrOz7.jpg",
+    "known_for_department": "Acting",
+    "popularity": 0.215,
+    "adult": false,
+    "roles": [
+     {
+      "character": "Bogdan Wolynetz",
+      "episode_count": 5
+     }
+    ],
+    "order": 575
+   },
+   {
+    "id": 109708,
+    "name": "Bill Burr",
+    "profile_path": "/4U95TX23X97OK9csaKVwzqAjFUV.jpg",
+    "known_for_department": "Acting",
+    "popularity": 1.9135,
+    "adult": false,
+    "roles": [
+     {
+      "character": "Kuby",
+      "episode_count": 5
+     }
+    ],
+    "order": 632
+   },
+   {
+    "id": 1178637,
+    "name": "Todd Terry",
+    "profile_path": "/vB9zZNg8qZPlSijYs84F4LpwVpo.jpg",
+    "known_for_department": "Acting",
+    "popularity": 0.5652,
+    "adult": false,
+    "roles": [
+     {
+      "character": "SAC Ramey",
+      "episode_count": 5
+     }
+    ],
+    "order": 650
+   },
+   {
+    "id": 14984,
+    "name": "Jessica Hecht",
+    "profile_path": "/5JVd1ZLnhdZVFInDy8Zut9M1M5C.jpg",
+    "known_for_department": "Acting",
+    "popularity": 2.3207,
+    "adult": false,
+    "roles": [
+     {
+      "character": "Gretchen Schwartz",
+      "episode_count": 5
+     }
+    ],
+    "order": 655
+   },
+   {
+    "id": 1105706,
+    "name": "Tait Fletcher",
+    "profile_path": "/zAVsHT2GBLPaQ4RpTopnHvIrCbv.jpg",
+    "known_for_department": "Acting",
+    "popularity": 0.8347,
+    "adult": false,
+    "roles": [
+     {
+      "character": "Lester",
+      "episode_count": 5
+     }
+    ],
+    "order": 662
+   },
+   {
+    "id": 3471782,
+    "name": "Rodney Rush",
+    "profile_path": "/vJiq3Gf1L7XEDJuaLkS2Doma4wm.jpg",
+    "known_for_department": "Acting",
+    "popularity": 0.1682,
+    "adult": false,
+    "roles": [
+     {
+      "character": "Combo",
+      "episode_count": 5
+     }
+    ],
+    "order": 666
+   },
+   {
+    "id": 3627380,
+    "name": "Kaija Bales",
+    "profile_path": "/b9sbXXwftPLRG2ZU7XUZ7qvWdMT.jpg",
+    "known_for_department": "Acting",
+    "popularity": 0.2716,
+    "adult": false,
+    "roles": [
+     {
+      "character": "Kaylee Ehrmantraut",
+      "episode_count": 5
+     }
+    ],
+    "order": 670
+   },
+   {
+    "id": 1719996,
+    "name": "Matthew T. Metzler",
+    "profile_path": "/ivNVgsAbsyoBMFSt4Ek3kujxqWF.jpg",
+    "known_for_department": "Acting",
+    "popularity": 0.3914,
+    "adult": false,
+    "roles": [
+     {
+      "character": "Matt",
+      "episode_count": 5
+     }
+    ],
+    "order": 834
+   }
+  ]
+ },
+ "content_ratings": {
+  "results": [
+   {
+    "iso_3166_1": "GB",
+    "rating": "18"
+   },
+   {
+    "iso_3166_1": "US",
+    "rating": "TV-MA"
+   }
+  ]
+ },
+ "videos": {
+  "results": [
+   {
+    "key": "VFkjBy2b50Q",
+    "site": "YouTube",
+    "type": "Trailer",
+    "official": false
+   }
+  ]
+ }
+}
