@@ -88,7 +88,11 @@ export function ensurePerson(
 
 const PERSON_CARD_COLUMNS = "id, tmdb_id, name, slug, profile_path";
 
-/** One request: the title, its cast/crew with people, and seasons with their (non-removed) episodes. */
+/**
+ * One request: the title, its cast/crew with people, and seasons with their (non-removed) episodes.
+ * Only the title's own credit list (source 'title'): the extra credits person pages store
+ * (source 'person') would otherwise push past the title's top-30 cast and fixed crew set.
+ */
 export async function getTitle(
   client: ScreenbuffClient,
   mediaType: "movie" | "tv",
@@ -102,6 +106,7 @@ export async function getTitle(
     )
     .eq("media_type", mediaType)
     .eq("tmdb_id", tmdbId)
+    .eq("credits.source", "title")
     .is("seasons.episodes.removed_at", null)
     .order("sort_order", { referencedTable: "credits", nullsFirst: false })
     .order("season_number", { referencedTable: "seasons" })
@@ -120,6 +125,27 @@ function groupFor(credit: Pick<PersonCredit, "kind" | "department">): (typeof GR
   return "other";
 }
 
+/**
+ * A person's credits come from two places: title pages (source 'title') and their own person
+ * page (source 'person'), and often both stored the same one. Shows each (title, kind, role)
+ * once, keeping the title page's copy, in first-seen order.
+ */
+export function dedupePersonCredits(
+  credits: readonly (PersonCredit & { source: string })[],
+): PersonCredit[] {
+  const byKey = new Map<string, PersonCredit & { source: string }>();
+  for (const credit of credits) {
+    const key = `${credit.title.id}|${credit.kind}|${credit.role}`;
+    const seen = byKey.get(key);
+    if (!seen || (seen.source !== "title" && credit.source === "title")) byKey.set(key, credit);
+  }
+  return [...byKey.values()].map((credit) => {
+    const copy: PersonCredit & { source?: string } = { ...credit };
+    delete copy.source;
+    return copy;
+  });
+}
+
 export async function getPerson(
   client: ScreenbuffClient,
   tmdbId: number,
@@ -127,15 +153,17 @@ export async function getPerson(
   const { data, error } = await client
     .from("people")
     .select(
-      `*, credits(kind, role, department, sort_order, title:titles!inner(${TITLE_CARD_COLUMNS}))`,
+      `*, credits(kind, role, department, sort_order, source, title:titles!inner(${TITLE_CARD_COLUMNS}))`,
     )
     .eq("tmdb_id", tmdbId)
     .maybeSingle();
   if (error) throw error;
   if (!data) return null;
-  const { credits, ...person } = data as unknown as PersonRow & { credits: PersonCredit[] };
+  const { credits, ...person } = data as unknown as PersonRow & {
+    credits: (PersonCredit & { source: string })[];
+  };
   const grouped: PersonPage["credits"] = { acting: [], directing: [], writing: [], other: [] };
-  for (const credit of credits) grouped[groupFor(credit)].push(credit);
+  for (const credit of dedupePersonCredits(credits)) grouped[groupFor(credit)].push(credit);
   for (const group of GROUP_ORDER) {
     // Newest first; undated (upcoming or unknown) titles sink to the end.
     grouped[group].sort((a, b) =>

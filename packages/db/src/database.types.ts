@@ -45,14 +45,14 @@ isOneToOne: false
                   ]
                 },"credits": {
                   Row: {
-                    "department": string | null,"kind": string,"person_id": number,"role": string,"sort_order": number | null,"title_id": number
+                    "department": string | null,"kind": string,"person_id": number,"role": string,"sort_order": number | null,"source": string,"title_id": number
                   }
                   ComputedFields: never
                   Insert: {
-                    "department"?: string | null,"kind": string,"person_id": number,"role"?: string,"sort_order"?: number | null,"title_id": number
+                    "department"?: string | null,"kind": string,"person_id": number,"role"?: string,"sort_order"?: number | null,"source"?: string,"title_id": number
                   }
                   Update: {
-                    "department"?: string | null,"kind"?: string,"person_id"?: number,"role"?: string,"sort_order"?: number | null,"title_id"?: number
+                    "department"?: string | null,"kind"?: string,"person_id"?: number,"role"?: string,"sort_order"?: number | null,"source"?: string,"title_id"?: number
                   }
                   Relationships: [
                     {
