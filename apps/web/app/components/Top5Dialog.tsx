@@ -1,7 +1,17 @@
 "use client";
 
 import { track } from "@screenbuff/analytics";
-import { saveTop5, Top5Error, validateTop5, type SeasonWithEpisodes } from "@screenbuff/db";
+import {
+  episodeName,
+  SAVE_FAILED_COPY,
+  saveTop5,
+  seasonName,
+  Top5Error,
+  TOP5_PROBLEM_COPY,
+  top5Payload,
+  validateTop5,
+  type SeasonWithEpisodes,
+} from "@screenbuff/db";
 import {
   Body,
   Button,
@@ -25,17 +35,6 @@ export interface Top5DialogProps {
   onSaved(): void;
 }
 
-const problems: Record<string, string> = {
-  too_many: "Pick up to five episodes.",
-  duplicate: "That episode is already in your Top 5.",
-  note_too_long: "Notes can be up to 140 characters.",
-  needs_review: "Rate the show first, then pick your Top 5.",
-  wrong_show: "One of those episodes isn't from this show. Remove it and try again.",
-};
-const saveFailed = "We couldn't save that just now. Try again in a moment.";
-
-const seasonLabel = (s: SeasonWithEpisodes) => s.name || `Season ${s.season_number}`;
-
 /** "Your Top 5": rank up to five episodes. Empty slots open the episode picker. */
 export function Top5Dialog({ show, seasons, initial, onClose, onSaved }: Top5DialogProps) {
   const [picks, setPicks] = useState(initial);
@@ -44,10 +43,10 @@ export function Top5Dialog({ show, seasons, initial, onClose, onSaved }: Top5Dia
   const [error, setError] = useState<string | undefined>();
 
   async function save() {
-    const payload = picks.map((p) => ({ episodeId: p.id, note: p.note?.trim() || null }));
+    const payload = top5Payload(picks);
     const check = validateTop5(payload);
     if (!check.ok) {
-      setError(problems[check.reason]);
+      setError(TOP5_PROBLEM_COPY[check.reason]);
       return;
     }
     setBusy(true);
@@ -56,7 +55,7 @@ export function Top5Dialog({ show, seasons, initial, onClose, onSaved }: Top5Dia
       await saveTop5(createClient(), show.id, payload);
     } catch (e) {
       setBusy(false);
-      setError(e instanceof Top5Error ? problems[e.reason] : saveFailed);
+      setError(e instanceof Top5Error ? TOP5_PROBLEM_COPY[e.reason] : SAVE_FAILED_COPY);
       return;
     }
     track("top5_saved", { count: payload.length });
@@ -116,8 +115,8 @@ function EpisodePicker({
   onPick(episode: Top5EditorEpisode): void;
   onBack(): void;
 }) {
-  const [tab, setTab] = useState(seasons[0] ? seasonLabel(seasons[0]) : "");
-  const season = seasons.find((s) => seasonLabel(s) === tab) ?? seasons[0];
+  const [tab, setTab] = useState(seasons[0] ? seasonName(seasons[0]) : "");
+  const season = seasons.find((s) => seasonName(s) === tab) ?? seasons[0];
 
   return (
     <YStack gap={12} paddingTop={8}>
@@ -128,11 +127,11 @@ function EpisodePicker({
         <Body color="$textMuted">No episodes listed yet.</Body>
       ) : (
         <>
-          <Tabs items={seasons.map(seasonLabel)} value={tab} onChange={setTab} />
+          <Tabs items={seasons.map(seasonName)} value={tab} onChange={setTab} />
           <YStack role="list" aria-label={tab}>
             {(season?.episodes ?? []).map((ep) => {
               const code = episodeCode(ep.season_number, ep.episode_number);
-              const name = ep.name || `Episode ${ep.episode_number}`;
+              const name = episodeName(ep);
               const taken = picked.has(ep.id);
               return (
                 <TamaguiButton

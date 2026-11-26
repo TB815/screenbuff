@@ -1,24 +1,12 @@
 "use client";
 
 import { titlePath } from "@screenbuff/catalog";
-import { getDiary, type DiaryEntry, diaryDay, monthHeading } from "@screenbuff/db";
+import { getDiary, groupByMonth, type DiaryEntry, diaryDay } from "@screenbuff/db";
 import { Body, Button, DiaryRow, EmptyState, Heading } from "@screenbuff/ui";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { YStack } from "tamagui";
 import { createClient } from "../../../lib/supabase/browser";
-
-/** Diary entries grouped by the month they were watched, newest first. */
-function byMonth(entries: DiaryEntry[]): { month: string; entries: DiaryEntry[] }[] {
-  const groups: { month: string; entries: DiaryEntry[] }[] = [];
-  for (const entry of entries) {
-    const month = monthHeading(entry.watched_on);
-    const last = groups[groups.length - 1];
-    if (last?.month === month) last.entries.push(entry);
-    else groups.push({ month, entries: [entry] });
-  }
-  return groups;
-}
 
 /** Everything a person logged, under month headers, with "Show more" for older entries. */
 export function DiaryTab({
@@ -63,7 +51,7 @@ export function DiaryTab({
   }
   return (
     <YStack gap={32} maxWidth={640}>
-      {byMonth(entries).map((group) => (
+      {groupByMonth(entries).map((group) => (
         <section key={group.month} aria-label={group.month}>
           <YStack gap={4}>
             <Heading render="h2" fontSize={20}>

@@ -11,6 +11,8 @@ export * from "./onboarding";
 export * from "./rating";
 export * from "./format";
 export * from "./load";
+export * from "./log-form";
+export * from "./setup";
 export { claimUsername, deleteMyAccount, getMyProfile, getProfileByUsername } from "./profile";
 export { signOut } from "./session";
 export type { Profile } from "./profile";

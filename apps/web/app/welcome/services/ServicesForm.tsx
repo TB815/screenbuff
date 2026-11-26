@@ -1,14 +1,12 @@
 "use client";
 
 import { track } from "@screenbuff/analytics";
-import { completeOnboarding, setStreamingServices } from "@screenbuff/db";
+import { finishSetup, SAVE_FAILED_COPY, toggleService } from "@screenbuff/db";
 import { Body, Button, Chip } from "@screenbuff/ui";
 import { useState } from "react";
 import { XStack } from "tamagui";
 import { createClient } from "../../../lib/supabase/browser";
 import { WelcomeStep } from "../WelcomeStep";
-
-const saveFailed = "We couldn't save that just now. Try again in a moment.";
 
 /**
  * Setup step 2: tap the streaming services you have. "Done" saves them; both buttons then mark
@@ -25,21 +23,16 @@ export function ServicesForm({
   const [busy, setBusy] = useState<"done" | "skip" | null>(null);
   const [error, setError] = useState<string | undefined>();
 
-  const toggle = (id: number) =>
-    setPicked((current) =>
-      current.includes(id) ? current.filter((x) => x !== id) : [...current, id],
-    );
+  const toggle = (id: number) => setPicked((current) => toggleService(current, id));
 
   async function finish(save: boolean) {
     setBusy(save ? "done" : "skip");
     setError(undefined);
     try {
-      const client = createClient();
-      if (save) await setStreamingServices(client, picked);
-      await completeOnboarding(client);
+      await finishSetup(createClient(), save ? picked : null);
     } catch {
       setBusy(null);
-      setError(saveFailed);
+      setError(SAVE_FAILED_COPY);
       return;
     }
     if (save && picked.length > 0) track("services_picked", { count: picked.length });

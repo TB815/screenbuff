@@ -1,6 +1,13 @@
 "use client";
 
-import { toggleEpisodeWatched, type SeasonWithEpisodes } from "@screenbuff/db";
+import {
+  episodeName,
+  SAVE_FAILED_COPY,
+  seasonName,
+  seasonWatchToggle,
+  toggleEpisodeWatched,
+  type SeasonWithEpisodes,
+} from "@screenbuff/db";
 import { Body, Button, EmptyState, episodeCode, fontFamilies, Heading, Icon } from "@screenbuff/ui";
 import { useEffect, useState } from "react";
 import { Button as TamaguiButton, View, XStack, YStack } from "tamagui";
@@ -14,8 +21,6 @@ export interface EpisodesTabProps {
   /** Opens the log dialog for one season ("Review this season"). */
   onReviewSeason(season: SeasonWithEpisodes): void;
 }
-
-const saveFailed = "We couldn't save that just now. Try again in a moment.";
 
 /**
  * A show's seasons and episodes. Signed in, each episode has a check toggle and each season
@@ -54,7 +59,7 @@ export function EpisodesTab({ seasons, signedIn, watched, onReviewSeason }: Epis
       if (seasonId !== undefined) apply(ids, on);
     } catch {
       if (seasonId === undefined) apply(ids, !on);
-      setError(saveFailed);
+      setError(SAVE_FAILED_COPY);
     } finally {
       if (seasonId !== undefined) setSavingSeason(null);
     }
@@ -69,9 +74,11 @@ export function EpisodesTab({ seasons, signedIn, watched, onReviewSeason }: Epis
         </Body>
       ) : null}
       {seasons.map((season) => {
-        const label = season.name || `Season ${season.season_number}`;
-        const ids = season.episodes.map((e) => e.id);
-        const allWatched = ids.length > 0 && ids.every((id) => done.has(id));
+        const label = seasonName(season);
+        const toggle = seasonWatchToggle(
+          season.episodes.map((e) => e.id),
+          done,
+        );
         return (
           <YStack key={season.id} gap={8} role="region" aria-label={label}>
             <XStack alignItems="center" gap={12} flexWrap="wrap">
@@ -81,17 +88,11 @@ export function EpisodesTab({ seasons, signedIn, watched, onReviewSeason }: Epis
               {signedIn ? (
                 <>
                   <Button
-                    label={allWatched ? "Mark season unwatched" : "Mark season watched"}
+                    label={toggle.allWatched ? "Mark season unwatched" : "Mark season watched"}
                     variant="secondary"
-                    disabled={ids.length === 0}
+                    disabled={season.episodes.length === 0}
                     loading={savingSeason === season.id}
-                    onPress={() =>
-                      void setWatched(
-                        allWatched ? ids : ids.filter((id) => !done.has(id)),
-                        !allWatched,
-                        season.id,
-                      )
-                    }
+                    onPress={() => void setWatched(toggle.ids, toggle.on, season.id)}
                   />
                   <Button
                     label="Review this season"
@@ -103,7 +104,7 @@ export function EpisodesTab({ seasons, signedIn, watched, onReviewSeason }: Epis
             </XStack>
             {season.episodes.map((ep) => {
               const code = episodeCode(ep.season_number, ep.episode_number);
-              const name = ep.name || `Episode ${ep.episode_number}`;
+              const name = episodeName(ep);
               const on = done.has(ep.id);
               return (
                 <XStack

@@ -4,6 +4,10 @@ import { track } from "@screenbuff/analytics";
 import { imageUrl } from "@screenbuff/catalog";
 import {
   formatRating,
+  myTitleLogs,
+  seasonLogFor,
+  showsTop5Coach,
+  top5EditorPicks,
   type BestEpisode,
   type Log,
   type RatingSummary,
@@ -26,7 +30,7 @@ import {
   type Top5EditorEpisode,
 } from "@screenbuff/ui";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { XStack, YStack } from "tamagui";
 import { Content, Grid } from "./Content";
 import { EpisodesTab } from "./EpisodesTab";
@@ -94,27 +98,8 @@ export function TitlePage({
   const signedIn = viewerId !== null;
 
   // "You rated it 4.5" shows your latest rating of the whole title (not a single season).
-  const titleLogs = myLogs.filter((log) => log.kind !== "season");
-  const latest = titleLogs[0] ?? null;
-  const myRating = latest?.rating ?? null;
-  const showLog = tv ? (myLogs.find((log) => log.kind === "show") ?? null) : null;
-
-  const episodes = useMemo(
-    () => new Map(title.seasons.flatMap((s) => s.episodes).map((e) => [e.id, e])),
-    [title.seasons],
-  );
-  const top5: Top5EditorEpisode[] = myTop5.flatMap((pick) => {
-    const ep = episodes.get(pick.episode_id);
-    if (!ep) return [];
-    return [
-      {
-        id: ep.id,
-        title: ep.name || `Episode ${ep.episode_number}`,
-        code: episodeCode(ep.season_number, ep.episode_number),
-        note: pick.note,
-      },
-    ];
-  });
+  const { latest, myRating, showLog } = myTitleLogs(myLogs, tv);
+  const top5: Top5EditorEpisode[] = top5EditorPicks(title.seasons, myTop5, episodeCode);
 
   function openLog() {
     // Signed-out visitors sign in first.
@@ -125,7 +110,7 @@ export function TitlePage({
   function onSaved(log: Log, created: boolean) {
     setLogging(null);
     // Right after your first rating of a show, point at the Top 5.
-    if (created && log.kind === "show" && top5.length === 0 && !coachSeen()) setCoach(true);
+    if (showsTop5Coach(log, created, top5.length, coachSeen())) setCoach(true);
     router.refresh();
   }
 
@@ -246,8 +231,7 @@ export function TitlePage({
           season={logging.kind === "season" ? logging.season : undefined}
           existing={
             logging.kind === "season"
-              ? (myLogs.find((l) => l.kind === "season" && l.season_id === logging.season.id) ??
-                null)
+              ? seasonLogFor(myLogs, logging.season.id)
               : logging.kind === "show"
                 ? showLog
                 : null

@@ -2,45 +2,24 @@
 
 import { track } from "@screenbuff/analytics";
 import { imageUrl } from "@screenbuff/catalog";
-import { ensureTitle, saveFavorites, searchCatalog, type SearchResult } from "@screenbuff/db";
+import {
+  favoriteFromResult,
+  favoritesCountLabel,
+  SAVE_FAILED_COPY,
+  sameFavorite,
+  savePickedFavorites,
+  searchCatalog,
+  toggleFavorite,
+  type FavoritePick,
+  type SearchResult,
+} from "@screenbuff/db";
 import { Body, Button, IconButton, Poster, SearchField } from "@screenbuff/ui";
 import { useEffect, useState } from "react";
 import { Button as TamaguiButton, XStack, YStack } from "tamagui";
 import { createClient } from "../../../lib/supabase/browser";
 import { WelcomeStep } from "../WelcomeStep";
 
-export type FavoritePick = {
-  mediaType: "movie" | "tv";
-  tmdbId: number;
-  /** Our id for the title; search results only have TMDB's until they're saved. */
-  titleId?: number;
-  name: string;
-  posterPath: string | null;
-};
-
-const MAX_PER_TYPE = 5;
 const DEBOUNCE_MS = 250;
-const saveFailed = "We couldn't save that just now. Try again in a moment.";
-
-const sameTitle = (a: FavoritePick, b: { mediaType: string; tmdbId: number }) =>
-  a.mediaType === b.mediaType && a.tmdbId === b.tmdbId;
-
-function fromResult(r: SearchResult): FavoritePick {
-  return {
-    mediaType: r.media_type === "tv" ? "tv" : "movie",
-    tmdbId: r.tmdb_id,
-    name: r.name,
-    posterPath: r.image_path,
-  };
-}
-
-/** Our title id for a pick, making sure the title is stored first. */
-async function titleIdFor(pick: FavoritePick): Promise<number> {
-  if (pick.titleId !== undefined) return pick.titleId;
-  const result = await ensureTitle(createClient(), pick.mediaType, pick.tmdbId);
-  if (result.status !== "ok") throw new Error(`ensure_${result.status}`);
-  return result.title_id;
-}
 
 /**
  * Setup step 1: search and tap up to 5 movies and 5 shows. "Next" saves them and moves on to
@@ -87,40 +66,24 @@ export function FavoritesForm({
   }, [text]);
 
   function toggle(pick: FavoritePick) {
-    setNotice(undefined);
-    if (picks.some((p) => sameTitle(p, pick))) {
-      setPicks(picks.filter((p) => !sameTitle(p, pick)));
-      return;
-    }
-    if (picks.filter((p) => p.mediaType === pick.mediaType).length >= MAX_PER_TYPE) {
-      setNotice(
-        pick.mediaType === "tv" ? "You can pick up to 5 shows." : "You can pick up to 5 movies.",
-      );
-      return;
-    }
-    setPicks([...picks, pick]);
+    const next = toggleFavorite(picks, pick);
+    setPicks(next.picks);
+    setNotice(next.notice);
   }
 
   async function save() {
     setBusy(true);
     setNotice(undefined);
     try {
-      const client = createClient();
-      const ids = await Promise.all(picks.map(titleIdFor));
-      const of = (type: "movie" | "tv") => ids.filter((_, i) => picks[i]!.mediaType === type);
-      await saveFavorites(client, "movie", of("movie"));
-      await saveFavorites(client, "tv", of("tv"));
+      await savePickedFavorites(createClient(), picks);
     } catch {
       setBusy(false);
-      setNotice(saveFailed);
+      setNotice(SAVE_FAILED_COPY);
       return;
     }
     if (picks.length > 0) track("favorites_picked", { count: picks.length });
     window.location.assign(next);
   }
-
-  const movies = picks.filter((p) => p.mediaType === "movie").length;
-  const shows = picks.length - movies;
 
   return (
     <WelcomeStep
@@ -152,8 +115,8 @@ export function FavoritesForm({
       {results.length > 0 ? (
         <XStack flexWrap="wrap" gap={12}>
           {results.map((r) => {
-            const pick = fromResult(r);
-            const on = picks.some((p) => sameTitle(p, pick));
+            const pick = favoriteFromResult(r);
+            const on = picks.some((p) => sameFavorite(p, pick));
             const kind = pick.mediaType === "tv" ? "TV" : "Film";
             return (
               <TamaguiButton
@@ -191,7 +154,7 @@ export function FavoritesForm({
 
       <YStack gap={8}>
         <Body color="$textMuted" fontSize={13}>
-          {`Movies ${movies} of 5 · Shows ${shows} of 5`}
+          {favoritesCountLabel(picks)}
         </Body>
         {picks.map((p) => (
           <XStack key={`${p.mediaType}:${p.tmdbId}`} alignItems="center" gap={8}>

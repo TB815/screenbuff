@@ -2,7 +2,20 @@
 
 import { track } from "@screenbuff/analytics";
 import { imageUrl } from "@screenbuff/catalog";
-import { formatRating, saveLog, type Log, localToday, watchedLabel } from "@screenbuff/db";
+import {
+  localToday,
+  logBeingEdited,
+  logFromForm,
+  logSheetStartsWithChoice,
+  previousLogSummary,
+  rewatchDefault,
+  SAVE_FAILED_COPY,
+  saveLog,
+  seasonName,
+  type Log,
+  WATCHED_ON_COPY,
+  watchedOnProblem,
+} from "@screenbuff/db";
 import {
   Body,
   Button,
@@ -40,8 +53,6 @@ export interface LogDialogProps {
   onSaved(log: Log, created: boolean): void;
 }
 
-const saveFailed = "We couldn't save that just now. Try again in a moment.";
-
 // The native date and season pickers, styled like the design system's fields.
 const field: CSSProperties = {
   boxSizing: "border-box",
@@ -73,10 +84,9 @@ export function LogDialog(props: LogDialogProps) {
   const { title, kind, previous, onClose } = props;
   // A movie you've logged before: edit that log, or add a new one (a rewatch).
   const [choice, setChoice] = useState<"edit" | "again" | null>(
-    kind === "movie" && previous && !props.existing ? null : "edit",
+    logSheetStartsWithChoice(kind, props.existing, previous) ? null : "edit",
   );
-  const existing =
-    kind === "movie" ? (choice === "edit" ? (props.existing ?? previous) : null) : props.existing;
+  const existing = logBeingEdited(kind, choice, props.existing, previous);
 
   return (
     <Sheet open title="What did you think?" onClose={onClose}>
@@ -94,27 +104,19 @@ export function LogDialog(props: LogDialogProps) {
             </Body>
             {props.season ? (
               <Body color="$textMuted" fontSize={13}>
-                {props.season.name || `Season ${props.season.season_number}`}
+                {seasonName(props.season)}
               </Body>
             ) : null}
           </YStack>
         </XStack>
         {choice === null && previous ? (
           <YStack gap={12}>
-            <Body color="$textSoft">
-              {`You logged this ${watchedLabel(previous.watched_on).replace("Watched ", "on ")}${
-                previous.rating !== null ? ` and rated it ${formatRating(previous.rating)}` : ""
-              }.`}
-            </Body>
+            <Body color="$textSoft">{previousLogSummary(previous)}</Body>
             <Button label="Edit last log" variant="secondary" onPress={() => setChoice("edit")} />
             <Button label="Log again" onPress={() => setChoice("again")} />
           </YStack>
         ) : (
-          <LogForm
-            {...props}
-            existing={existing ?? null}
-            rewatchDefault={kind === "movie" && !!previous}
-          />
+          <LogForm {...props} existing={existing} rewatchDefault={rewatchDefault(kind, previous)} />
         )}
       </YStack>
     </Sheet>
@@ -141,42 +143,36 @@ function LogForm({
   const [error, setError] = useState<string | undefined>();
 
   const hasText = review.trim().length > 0;
-  const future = watchedOn > today;
+  // The browser's date field gives a full day or nothing; a cleared field can't be saved.
+  const dayProblem = watchedOnProblem(watchedOn, today);
+  const future = dayProblem === "future";
   const seasons = title.number_of_seasons ?? 0;
 
   async function save() {
-    if (rating === null || future || !watchedOn) return;
+    if (rating === null || dayProblem) return;
     setBusy(true);
     setError(undefined);
+    const { input, event } = logFromForm({
+      titleId: title.id,
+      mediaType: title.media_type,
+      kind,
+      seasonId: season?.id,
+      watchedOn,
+      rating,
+      review,
+      spoilers,
+      rewatch,
+      liked,
+      through,
+    });
     try {
-      const log = await saveLog(
-        createClient(),
-        {
-          titleId: title.id,
-          kind,
-          seasonId: season?.id,
-          watchedOn,
-          rating,
-          review: hasText ? review : null,
-          containsSpoilers: hasText && spoilers,
-          isRewatch: rewatch,
-          liked,
-          watchedThroughSeason: kind === "show" ? through : null,
-        },
-        existing?.id,
-      );
+      const log = await saveLog(createClient(), input, existing?.id);
       // Only yes/no details: never the title or the review text.
-      track("title_logged", {
-        media_type: title.media_type,
-        rated: true,
-        reviewed: hasText,
-        rewatch,
-        spoiler: hasText && spoilers,
-      });
+      track("title_logged", { ...event });
       onSaved(log, !existing);
     } catch {
       setBusy(false);
-      setError(saveFailed);
+      setError(SAVE_FAILED_COPY);
     }
   }
 
@@ -195,7 +191,7 @@ function LogForm({
         />
         {future ? (
           <Body role="alert" color="$danger" fontSize={13}>
-            That day hasn&apos;t happened yet.
+            {WATCHED_ON_COPY.future}
           </Body>
         ) : null}
       </YStack>
@@ -243,7 +239,7 @@ function LogForm({
       <Button
         label="Save"
         loading={busy}
-        disabled={rating === null || future || !watchedOn}
+        disabled={rating === null || dayProblem !== null}
         onPress={() => void save()}
       />
     </YStack>

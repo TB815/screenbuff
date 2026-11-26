@@ -74,3 +74,17 @@ export function monthHeading(date: string): string {
   const [year, month] = date.split("-").map(Number);
   return `${MONTH_NAMES[(month ?? 1) - 1]} ${year}`;
 }
+
+/** Diary entries grouped under the month they were watched ("November 2026"), in list order. */
+export function groupByMonth<E extends { watched_on: string }>(
+  entries: readonly E[],
+): { month: string; entries: E[] }[] {
+  const groups: { month: string; entries: E[] }[] = [];
+  for (const entry of entries) {
+    const month = monthHeading(entry.watched_on);
+    const last = groups[groups.length - 1];
+    if (last?.month === month) last.entries.push(entry);
+    else groups.push({ month, entries: [entry] });
+  }
+  return groups;
+}

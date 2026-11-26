@@ -8,6 +8,7 @@ import {
   unlikeReview,
   type TitleReview,
   watchedLabel,
+  withLike,
 } from "@screenbuff/db";
 import { Body, Button, EmptyState, ReviewCard } from "@screenbuff/ui";
 import { useRouter } from "next/navigation";
@@ -52,13 +53,7 @@ export function ReviewsTab({
     }
     const like = !review.liked_by_me;
     const update = (liked: boolean) =>
-      setReviews((current) =>
-        current.map((r) =>
-          r.log_id === review.log_id
-            ? { ...r, liked_by_me: liked, like_count: r.like_count + (liked ? 1 : -1) }
-            : r,
-        ),
-      );
+      setReviews((current) => withLike(current, review.log_id, liked));
     update(like);
     setLikeFailed(false);
     try {
