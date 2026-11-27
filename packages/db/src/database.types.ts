@@ -393,6 +393,32 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"watchlist": {
+                  Row: {
+                    "added_at": string,"title_id": number,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "added_at"?: string,"title_id": number,"user_id": string
+                  }
+                  Update: {
+                    "added_at"?: string,"title_id"?: number,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "watchlist_title_id_fkey"
+      columns: ["title_id"]
+isOneToOne: false
+      referencedRelation: "titles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "watchlist_user_id_fkey"
+      columns: ["user_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
                 }
           }
           Views: {
