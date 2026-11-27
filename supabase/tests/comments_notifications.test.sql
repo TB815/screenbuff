@@ -1,5 +1,5 @@
 begin;
-select plan(102);
+select plan(115);
 
 -- Users: A, B and C are public; D and E are private.
 -- In follow_notifications: A follows B (public), A and B follow E (approved), A follows D (approved).
@@ -19,6 +19,15 @@ update public.profiles set username = 'f5_dave'  where id = 'dddddddd-0000-0000-
 update public.profiles set username = 'f5_erin'  where id = 'eeeeeeee-0000-0000-0000-0000000000f5';
 update public.profiles set is_private = true
   where id in ('dddddddd-0000-0000-0000-0000000000f5', 'eeeeeeee-0000-0000-0000-0000000000f5');
+
+-- Extra public users for the mention cap (f5_m01..f5_m12) and a 20-character name for the end-boundary test.
+insert into auth.users (id, instance_id, aud, role, email, raw_app_meta_data, raw_user_meta_data, created_at, updated_at)
+select ('f5000000-0000-0000-0000-0000000000' || lpad(n::text, 2, '0'))::uuid, '00000000-0000-0000-0000-000000000000',
+       'authenticated', 'authenticated', 'f5m' || n || '@example.test', '{}', '{}', now(), now()
+from generate_series(1, 13) as n;
+update public.profiles set username = 'f5_m' || right(id::text, 2)
+  where id::text like 'f5000000-%' and right(id::text, 2)::int <= 12;
+update public.profiles set username = 'abcdefghijklmnopqrst' where id = 'f5000000-0000-0000-0000-000000000013';
 
 -- Ids of things, filled in as they're made.
 create temp table f5 (k text primary key, id bigint);
@@ -250,6 +259,27 @@ select is(public.f5_n('cccccccc-0000-0000-0000-0000000000f5', 'mention', (select
 select is(public.f5_n('aaaaaaaa-0000-0000-0000-0000000000f5', 'mention', (select id from f5 where k = 'd_comment')), 1::bigint,
   'mention_rules: D''s follower A gets the mention');
 
+-- A name must end where the @mention ends: @ plus 26 name characters isn't the 20-character user.
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"aaaaaaaa-0000-0000-0000-0000000000f5","role":"authenticated"}';
+insert into f5 values ('m_long', public.post_comment((select id from f5 where k = 'b_rev'), null, 'hi @abcdefghijklmnopqrstuvwxyz'));
+insert into f5 values ('m_exact', public.post_comment((select id from f5 where k = 'b_rev'), null, 'hi @abcdefghijklmnopqrst!'));
+-- 12 distinct mentions: only the first 10 count.
+insert into f5 values ('m_cap', public.post_comment((select id from f5 where k = 'b_rev'), null,
+  '@f5_m01 @f5_m02 @f5_m03 @f5_m04 @f5_m05 @f5_m06 @f5_m07 @f5_m08 @f5_m09 @f5_m10 @f5_m11 @f5_m12 @f5_m01'));
+reset role;
+select is((select count(*) from public.notifications where kind = 'mention' and comment_id = (select id from f5 where k = 'm_long')), 0::bigint,
+  'mention_rules: @ plus 26 characters mentions nobody (not the 20-character prefix user)');
+select is(public.f5_n('f5000000-0000-0000-0000-000000000013', 'mention', (select id from f5 where k = 'm_exact')), 1::bigint,
+  'mention_rules: the 20-character user is mentioned by their exact name');
+select is((select count(*) from public.notifications where kind = 'mention' and comment_id = (select id from f5 where k = 'm_cap')), 10::bigint,
+  'mention_rules: 12 distinct mentions -> 10 notifications');
+select is(
+  (select array_agg(p.username::text order by p.username) from public.notifications n join public.profiles p on p.id = n.recipient_id
+   where n.kind = 'mention' and n.comment_id = (select id from f5 where k = 'm_cap')),
+  array['f5_m01', 'f5_m02', 'f5_m03', 'f5_m04', 'f5_m05', 'f5_m06', 'f5_m07', 'f5_m08', 'f5_m09', 'f5_m10'],
+  'mention_rules: the first 10 names in the comment');
+
 -- ---------------------------------------------------------------- comments_follow_privacy
 
 set local role authenticated;
@@ -263,6 +293,9 @@ select is((select count(*) from public.comments where id = (select id from f5 wh
 set local request.jwt.claims = '{"sub":"aaaaaaaa-0000-0000-0000-0000000000f5","role":"authenticated"}';
 select is((select count(*) from public.comments where id = (select id from f5 where k = 'd_comment')), 1::bigint,
   'comments_follow_privacy: visible to D''s approved follower');
+set local request.jwt.claims = '{"sub":"bbbbbbbb-0000-0000-0000-0000000000f5","role":"authenticated"}';
+select is((select count(*) from public.comments where id = (select id from f5 where k = 'd_comment')), 1::bigint,
+  'comments_follow_privacy: the review owner sees a private commenter they don''t follow');
 set local role anon;
 set local request.jwt.claims = '{"role":"anon"}';
 select is((select count(*) from public.comments where id = (select id from f5 where k = 'd_comment')), 0::bigint,
@@ -365,6 +398,25 @@ reset role;
 select is((select count(*) from public.list_likes where user_id = 'aaaaaaaa-0000-0000-0000-0000000000f5'
            and list_id = (select id from f5 where k = 'd_list')), 0::bigint, 'likes_notify: unlike took effect');
 
+-- Owners see who liked their things, private likers included; strangers don't.
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"dddddddd-0000-0000-0000-0000000000f5","role":"authenticated"}';
+select lives_ok($$insert into public.review_likes (user_id, log_id) values (auth.uid(), (select id from f5 where k = 'b_rev'))$$,
+  'owner_sees_likes: private D likes B''s review');
+select lives_ok($$insert into public.list_likes (user_id, list_id) values (auth.uid(), (select id from f5 where k = 'b_list'))$$,
+  'owner_sees_likes: private D likes B''s list');
+set local request.jwt.claims = '{"sub":"bbbbbbbb-0000-0000-0000-0000000000f5","role":"authenticated"}';
+select is((select count(*) from public.review_likes where user_id = 'dddddddd-0000-0000-0000-0000000000f5'
+           and log_id = (select id from f5 where k = 'b_rev')), 1::bigint, 'owner_sees_likes: B sees D''s review like');
+select is((select count(*) from public.list_likes where user_id = 'dddddddd-0000-0000-0000-0000000000f5'
+           and list_id = (select id from f5 where k = 'b_list')), 1::bigint, 'owner_sees_likes: B sees D''s list like');
+set local request.jwt.claims = '{"sub":"cccccccc-0000-0000-0000-0000000000f5","role":"authenticated"}';
+select is((select count(*) from public.review_likes where user_id = 'dddddddd-0000-0000-0000-0000000000f5'
+           and log_id = (select id from f5 where k = 'b_rev')), 0::bigint, 'owner_sees_likes: stranger C doesn''t see D''s review like');
+select is((select count(*) from public.list_likes where user_id = 'dddddddd-0000-0000-0000-0000000000f5'
+           and list_id = (select id from f5 where k = 'b_list')), 0::bigint, 'owner_sees_likes: stranger C doesn''t see D''s list like');
+reset role;
+
 -- ---------------------------------------------------------------- list_invite
 
 -- B and E are friends (mutual accepted follows) once E follows B back.
@@ -433,6 +485,8 @@ select ok(public.unread_notification_count() > 0, 'notifications_private: markin
 select lives_ok($$select public.mark_notifications_read(now() - interval '1 day')$$,
   'notifications_private: mark read before a time');
 select ok(public.unread_notification_count() > 0, 'notifications_private: newer ones stay unread');
+select lives_ok($$select public.mark_notifications_read(null)$$, 'notifications_private: mark read with null');
+select is(public.unread_notification_count(), 0, 'notifications_private: null means now');
 set local role anon;
 set local request.jwt.claims = '{"role":"anon"}';
 select throws_ok($$select public.unread_notification_count()$$, '42501', null,

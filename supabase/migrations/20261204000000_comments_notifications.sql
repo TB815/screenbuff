@@ -305,11 +305,17 @@ begin
   v_owner_notified := public.create_notification(
     v_owner, new.author_id, 'comment', new.log_id, new.list_id, new.id);
 
+  -- The first 10 distinct names in the comment (in the order they appear); the rest are ignored.
+  -- A name must end at a non-name character, so @ plus 21+ name characters mentions nobody.
   for v_mentioned in
     select p.id
     from (
-      select distinct lower(r.m[2]) as uname
-      from regexp_matches(new.body, '(^|[^a-z0-9_])@([a-z0-9_]{3,20})', 'gi') as r (m)
+      select lower(r.m[2]) as uname, min(r.n) as first_at
+      from regexp_matches(new.body, '(^|[^a-z0-9_])@([a-z0-9_]{3,20})(?![a-z0-9_])', 'gi')
+        with ordinality as r (m, n)
+      group by lower(r.m[2])
+      order by first_at
+      limit 10
     ) u
     join public.profiles p on p.username operator(extensions.=) u.uname::extensions.citext
   loop
@@ -357,20 +363,22 @@ alter table public.list_likes enable row level security;
 alter table public.notifications enable row level security;
 alter table public.notification_settings enable row level security;
 
--- Visible when you can see both the review or list and the person who wrote the comment.
+-- Visible when you can see the review or list and the person who wrote the comment.
+-- The owner of the review or list always sees the comments on it, private commenters included.
 create policy comments_select_visible on public.comments
   for select to anon, authenticated
   using (
-    public.can_see_user(author_id)
-    and (
-      exists (
-        select 1 from public.logs l
-        where l.id = comments.log_id and public.can_see_user(l.user_id)
-      )
-      or exists (
-        select 1 from public.lists li
-        where li.id = comments.list_id and public.can_see_user(li.owner_id)
-      )
+    exists (
+      select 1 from public.logs l
+      where l.id = comments.log_id
+        and public.can_see_user(l.user_id)
+        and (l.user_id = (select auth.uid()) or public.can_see_user(comments.author_id))
+    )
+    or exists (
+      select 1 from public.lists li
+      where li.id = comments.list_id
+        and public.can_see_user(li.owner_id)
+        and (li.owner_id = (select auth.uid()) or public.can_see_user(comments.author_id))
     )
   );
 
@@ -379,17 +387,38 @@ create policy comments_delete_own_or_target on public.comments
   for delete to authenticated
   using (public.can_delete_comment(id));
 
--- Your own likes; or likes by people you can see, on lists you can see.
+-- Your own likes; all likes on your own list (private likers included); otherwise likes by
+-- people you can see, on lists you can see.
 create policy list_likes_select_visible on public.list_likes
   for select to anon, authenticated
   using (
     user_id = (select auth.uid())
+    or exists (
+      select 1 from public.lists li
+      where li.id = list_likes.list_id and li.owner_id = (select auth.uid())
+    )
     or (
       public.can_see_user(list_likes.user_id)
       and exists (
         select 1 from public.lists li
         where li.id = list_likes.list_id and public.can_see_user(li.owner_id)
       )
+    )
+  );
+
+-- review_likes (from follows.sql), same change: the owner of a review sees every like on it.
+drop policy if exists review_likes_select_visible on public.review_likes;
+create policy review_likes_select_visible on public.review_likes
+  for select to anon, authenticated
+  using (
+    user_id = (select auth.uid())
+    or exists (
+      select 1 from public.logs l
+      where l.id = review_likes.log_id and l.user_id = (select auth.uid())
+    )
+    or (
+      public.can_see_user(review_likes.user_id)
+      and exists (select 1 from public.logs l where l.id = review_likes.log_id)
     )
   );
 
@@ -468,8 +497,8 @@ end;
 $$;
 
 -- The author, or the owner of the review or list. 42501 for anyone else or a missing comment.
--- (This also lets an owner remove a comment they can't see, e.g. from a private account they
--- don't follow; a plain DELETE can't, because it only reaches rows you can see.)
+-- (A plain DELETE under the comments_delete_own_or_target policy does the same; owners can see
+-- every comment on their own things, so both reach the same rows.)
 create function public.delete_comment(p_comment_id bigint) returns void
 language plpgsql
 security definer
@@ -484,7 +513,7 @@ begin
 end;
 $$;
 
--- Marks your notifications up to p_before as read.
+-- Marks your notifications up to p_before (null means now) as read.
 create function public.mark_notifications_read(p_before timestamptz default now()) returns void
 language plpgsql
 security definer
@@ -498,7 +527,7 @@ begin
   end if;
   update public.notifications n
     set read_at = now()
-    where n.recipient_id = uid and n.read_at is null and n.created_at <= p_before;
+    where n.recipient_id = uid and n.read_at is null and n.created_at <= coalesce(p_before, now());
 end;
 $$;
 
