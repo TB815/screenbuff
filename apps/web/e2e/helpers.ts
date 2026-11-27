@@ -46,9 +46,12 @@ export async function claim(page: Page, username: string) {
 
 /** From the first setup step, "Skip for now" twice lands on Home. */
 export async function skipSetup(page: Page) {
+  // Both steps are full page loads, so wait for React before each click.
   await expect(page).toHaveURL(/\/welcome\/favorites$/);
+  await waitForApp(page);
   await page.getByRole("button", { name: "Skip for now" }).click();
   await expect(page).toHaveURL(/\/welcome\/services$/);
+  await waitForApp(page);
   await page.getByRole("button", { name: "Skip for now" }).click();
   await expect(page).toHaveURL(/\/home$/);
 }

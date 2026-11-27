@@ -27,6 +27,8 @@ export interface ProfileHeaderProps {
   following: number;
   onOpenFollowers(): void;
   onOpenFollowing(): void;
+  /** A private profile you can't see (or counts that couldn't load): no follower numbers. */
+  hideCounts?: boolean;
 }
 
 const count = (n: number) => n.toLocaleString("en-US");
@@ -104,6 +106,7 @@ export function ProfileHeader({
   following,
   onOpenFollowers,
   onOpenFollowing,
+  hideCounts = false,
 }: ProfileHeaderProps) {
   return (
     <YStack role="banner" gap={14}>
@@ -162,18 +165,22 @@ export function ProfileHeader({
         {stats.map((s) => (
           <Stat key={s.label} value={s.value} label={s.label} />
         ))}
-        <Stat
-          value={count(followers)}
-          label="Followers"
-          spoken={`${count(followers)} followers`}
-          onPress={onOpenFollowers}
-        />
-        <Stat
-          value={count(following)}
-          label="Following"
-          spoken={`${count(following)} following`}
-          onPress={onOpenFollowing}
-        />
+        {hideCounts ? null : (
+          <>
+            <Stat
+              value={count(followers)}
+              label="Followers"
+              spoken={`${count(followers)} followers`}
+              onPress={onOpenFollowers}
+            />
+            <Stat
+              value={count(following)}
+              label="Following"
+              spoken={`${count(following)} following`}
+              onPress={onOpenFollowing}
+            />
+          </>
+        )}
       </XStack>
     </YStack>
   );

@@ -8,10 +8,12 @@ import { useEffect, useRef, useState } from "react";
 import { YStack } from "tamagui";
 import { createClient } from "../../../lib/supabase/browser";
 import { Page } from "../../components/Page";
+import { TextLink } from "../../components/TextLink";
+import { PrivateAccountSwitch } from "./PrivateAccountSwitch";
 
 const deleteFailed = "We couldn't delete your account just now. Try again in a moment.";
 
-export function AccountSettings() {
+export function AccountSettings({ isPrivate }: { isPrivate: boolean }) {
   const router = useRouter();
   const [confirming, setConfirming] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -38,6 +40,11 @@ export function AccountSettings() {
   return (
     <Page>
       <Heading>Your account</Heading>
+      <PrivateAccountSwitch initial={isPrivate} />
+      <YStack gap={8}>
+        <TextLink href="/settings/requests">Follow requests</TextLink>
+        <TextLink href="/settings/notifications">Notifications</TextLink>
+      </YStack>
       <Body color="$textSoft">
         Deleting your account removes your profile and everything you&apos;ve logged.
       </Body>

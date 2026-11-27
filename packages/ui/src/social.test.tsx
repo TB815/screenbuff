@@ -86,6 +86,12 @@ describe("ProfileHeader", () => {
     );
     expect(screen.getByLabelText("Private account")).toBeTruthy();
   });
+  it("hides the counts when asked (a private profile you can't see)", () => {
+    wrap(<ProfileHeader {...base} hideCounts />);
+    expect(screen.queryByLabelText("1,234 followers")).toBeNull();
+    expect(screen.queryByText("Followers")).toBeNull();
+    expect(screen.getByLabelText("Follow")).toBeTruthy();
+  });
   it("has no follow button on your own profile", () => {
     wrap(<ProfileHeader {...base} isSelf />);
     expect(screen.queryByLabelText("Follow")).toBeNull();

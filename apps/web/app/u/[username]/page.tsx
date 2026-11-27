@@ -1,15 +1,18 @@
 import {
   getDiary,
   getFavorites,
-  getProfileByUsername,
+  getFollowCounts,
   getRecentReviews,
   type DiaryEntry,
+  type FollowCounts,
 } from "@screenbuff/db";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { decodeParam, loadViewer } from "../../../lib/loaders";
+import { decodeParam } from "../../../lib/loaders";
 import { createClient } from "../../../lib/supabase/server";
-import { DIARY_PAGE_SIZE, ProfileView } from "./ProfileView";
+import { loadProfileAccess } from "./access";
+import { ProfileView } from "./ProfileView";
+import { DIARY_PAGE_SIZE, tabFrom } from "./tabs";
 
 type Params = { params: Promise<{ username: string }>; searchParams: Promise<{ tab?: string }> };
 
@@ -19,36 +22,45 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
 }
 
 export default async function ProfilePage({ params, searchParams }: Params) {
-  const [{ username }, { tab }] = await Promise.all([params, searchParams]);
-  const client = await createClient();
-  const profile = await getProfileByUsername(client, decodeParam(username));
-  if (!profile?.username) notFound();
+  const [{ username }, { tab: tabParam }] = await Promise.all([params, searchParams]);
+  const access = await loadProfileAccess(username);
+  if (!access) notFound();
+  const { profile, viewer, followState, canSee } = access;
 
-  const viewer = await loadViewer().catch(() => null);
-  const isSelf = viewer?.id === profile.id;
+  const client = await createClient();
+  const isSelf = followState === "self";
   const person = {
     id: profile.id,
-    username: profile.username,
+    username: access.username,
     displayName: profile.display_name,
     bio: profile.bio,
+    avatarUrl: profile.avatar_url,
+    isPrivate: profile.is_private,
   };
-  if (profile.is_private && !isSelf) {
-    return <ProfileView person={person} isSelf={false} hidden />;
-  }
+  // Counts need a signed-in viewer (follow_counts), and are hidden on a profile you can't see.
+  const counts: FollowCounts | null =
+    viewer && canSee ? await getFollowCounts(client, profile.id).catch(() => null) : null;
+  const shared = {
+    person,
+    isSelf,
+    signedIn: !!viewer,
+    followState: followState === "self" ? ("none" as const) : followState,
+    counts,
+  };
+  if (!canSee) return <ProfileView {...shared} hidden />;
 
-  const diaryTab = tab === "diary";
+  const tab = tabFrom(tabParam);
   const [favorites, reviews, diary] = await Promise.all([
-    diaryTab ? Promise.resolve(null) : getFavorites(client, profile.id),
-    diaryTab ? Promise.resolve<DiaryEntry[]>([]) : getRecentReviews(client, profile.id),
-    diaryTab
+    tab === "Profile" ? getFavorites(client, profile.id) : Promise.resolve(null),
+    tab === "Profile" ? getRecentReviews(client, profile.id) : Promise.resolve<DiaryEntry[]>([]),
+    tab === "Diary"
       ? getDiary(client, profile.id, { limit: DIARY_PAGE_SIZE })
       : Promise.resolve<DiaryEntry[]>([]),
   ]);
   return (
     <ProfileView
-      person={person}
-      isSelf={isSelf}
-      tab={diaryTab ? "Diary" : "Profile"}
+      {...shared}
+      tab={tab}
       favorites={favorites ?? { movie: [], tv: [] }}
       reviews={reviews}
       diary={diary}
