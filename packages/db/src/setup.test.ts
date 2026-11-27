@@ -9,6 +9,8 @@ import {
   finishSetup,
   savePickedFavorites,
   toggleFavorite,
+  MAJOR_SERVICE_IDS,
+  serviceGroups,
   toggleService,
   type FavoritePick,
 } from "./setup";
@@ -122,6 +124,54 @@ describe("toggleService", () => {
   it("adds and removes a service", () => {
     expect(toggleService([1], 2)).toEqual([1, 2]);
     expect(toggleService([1, 2], 1)).toEqual([2]);
+  });
+});
+
+describe("serviceGroups", () => {
+  const p = (id: number, name: string, display_priority: number | null = 50) => ({
+    id,
+    name,
+    display_priority,
+  });
+  // A small slice of the real TMDB list: majors, a channel variant, and a niche service.
+  const providers = [
+    p(2285, "JustWatch TV Free", 11),
+    p(15, "Hulu", 10),
+    p(8, "Netflix", 3),
+    p(582, "Paramount+ Amazon Channel", 32),
+    p(99, "Shudder", 60),
+    p(9, "Amazon Prime Video", 7),
+  ];
+
+  it("shows the major services first, in the major-services order", () => {
+    const { featured } = serviceGroups(providers, [], "");
+    expect(featured.map((s) => s.id)).toEqual([8, 9, 15]);
+  });
+  it("keeps the major list short", () => {
+    expect(MAJOR_SERVICE_IDS.length).toBeLessThanOrEqual(15);
+    expect(new Set(MAJOR_SERVICE_IDS).size).toBe(MAJOR_SERVICE_IDS.length);
+  });
+  it("always shows services someone already picked, even niche ones", () => {
+    const { featured } = serviceGroups(providers, [99], "");
+    expect(featured.map((s) => s.id)).toEqual([8, 9, 15, 99]);
+  });
+  it("shows nothing under More until someone searches", () => {
+    expect(serviceGroups(providers, [], "").more).toEqual([]);
+    expect(serviceGroups(providers, [], "   ").more).toEqual([]);
+  });
+  it("searches the rest by name, ignoring case, sorted A to Z", () => {
+    const { more } = serviceGroups(providers, [], "a");
+    // Everything not already featured whose name has an "a".
+    expect(more.map((s) => s.name)).toEqual(["JustWatch TV Free", "Paramount+ Amazon Channel"]);
+    expect(serviceGroups(providers, [], "SHUD").more.map((s) => s.id)).toEqual([99]);
+  });
+  it("with no major services at all (test data), features the top ones by TMDB priority", () => {
+    const local = [p(3, "Reelhouse", 30), p(1, "Lantern+", 10), p(2, "Orbit", 20)];
+    expect(serviceGroups(local, [], "").featured.map((s) => s.name)).toEqual([
+      "Lantern+",
+      "Orbit",
+      "Reelhouse",
+    ]);
   });
 });
 

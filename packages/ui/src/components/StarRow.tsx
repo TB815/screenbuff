@@ -29,7 +29,9 @@ export function StarRow({ value, size, gap = GAP }: StarRowProps) {
       {[0, 1, 2, 3, 4].map((i) => {
         const fraction = Math.min(1, Math.max(0, v - i));
         return (
-          <View key={i} width={size} height={size}>
+          // position="relative": the gold overlay below is placed against this star's box. Phones
+          // do that by default; on the web, without it the overlay lands on some far-off parent.
+          <View key={i} position="relative" width={size} height={size}>
             <Star size={size} color={empty} fill={empty} strokeWidth={1.5} />
             {fraction > 0 ? (
               <View

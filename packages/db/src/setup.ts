@@ -89,6 +89,66 @@ export async function savePickedFavorites(
   await saveFavorites(client, "tv", of("tv"));
 }
 
+/**
+ * The big US streaming services, by TMDB provider id, in the order the setup step shows them.
+ * TMDB lists 338 US "services", most of them versions of the same thing ("Paramount+ Amazon
+ * Channel", "AMC+ Roku Premium Channel"), so setup shows these first and the rest behind a search.
+ */
+export const MAJOR_SERVICE_IDS: readonly number[] = [
+  8, // Netflix
+  9, // Amazon Prime Video
+  337, // Disney Plus
+  15, // Hulu
+  1899, // HBO Max
+  350, // Apple TV
+  386, // Peacock Premium
+  2616, // Paramount Plus Essential
+  2303, // Paramount Plus Premium
+  2528, // YouTube TV
+  283, // Crunchyroll
+  73, // Tubi TV
+  526, // AMC+
+  43, // Starz
+];
+
+type ServiceOption = { id: number; name: string; display_priority?: number | null };
+
+/**
+ * Splits the streaming services for the setup step:
+ * - `featured`: the major services (in MAJOR_SERVICE_IDS order), then anything already picked.
+ *   If none of the majors exist (local test data), the top ones by TMDB priority instead.
+ * - `more`: when someone types in the search box, every other service whose name matches,
+ *   A to Z. Empty until they type, so the step never shows hundreds of chips at once.
+ */
+export function serviceGroups<T extends ServiceOption>(
+  providers: readonly T[],
+  picked: readonly number[],
+  query: string,
+): { featured: T[]; more: T[] } {
+  const byId = new Map(providers.map((p) => [p.id, p]));
+  let featured = MAJOR_SERVICE_IDS.flatMap((id) => byId.get(id) ?? []);
+  if (featured.length === 0) {
+    featured = [...providers]
+      .sort((a, b) => (a.display_priority ?? Infinity) - (b.display_priority ?? Infinity))
+      .slice(0, MAJOR_SERVICE_IDS.length);
+  }
+  const shown = new Set(featured.map((p) => p.id));
+  for (const id of picked) {
+    const p = byId.get(id);
+    if (p && !shown.has(id)) {
+      featured.push(p);
+      shown.add(id);
+    }
+  }
+  const q = query.trim().toLowerCase();
+  const more = q
+    ? providers
+        .filter((p) => !shown.has(p.id) && p.name.toLowerCase().includes(q))
+        .sort((a, b) => a.name.localeCompare(b.name, "en"))
+    : [];
+  return { featured, more };
+}
+
 /** Toggling a streaming service chip. */
 export function toggleService(picked: readonly number[], id: number): number[] {
   return picked.includes(id) ? picked.filter((x) => x !== id) : [...picked, id];

@@ -4,18 +4,19 @@ import {
   getMyStreamingServices,
   listStreamingProviders,
   SAVE_FAILED_COPY,
+  serviceGroups,
   toggleService,
 } from "@screenbuff/db";
-import { Body, Button, Chip } from "@screenbuff/ui";
+import { Body, Button, Chip, SearchField } from "@screenbuff/ui";
 import { useRouter } from "expo-router";
 import { useEffect, useState } from "react";
-import { XStack } from "tamagui";
+import { XStack, YStack } from "tamagui";
 import { Loading, Unavailable } from "../../components/LoadStates";
 import { WelcomeStep } from "../../components/WelcomeStep";
 import { useAuth } from "../../lib/auth";
 import { supabase } from "../../lib/supabase";
 
-type Provider = { id: number; name: string };
+type Provider = { id: number; name: string; display_priority: number | null };
 
 /**
  * Setup step 2, "Which services do you have?": tap the streaming services you have. "Done"
@@ -32,6 +33,23 @@ export default function Services() {
   const [picked, setPicked] = useState<number[]>([]);
   const [busy, setBusy] = useState<"done" | "skip" | null>(null);
   const [error, setError] = useState<string | undefined>();
+  const [showMore, setShowMore] = useState(false);
+  const [query, setQuery] = useState("");
+  // Anything picked (including from the search) joins the main row, so every choice stays visible.
+  const { featured, more } = serviceGroups(providers ?? [], picked, query);
+  const chip = (p: Provider) => {
+    const on = picked.includes(p.id);
+    return (
+      <Chip
+        key={p.id}
+        selected={on}
+        icon={on ? "check" : undefined}
+        onPress={() => setPicked((current) => toggleService(current, p.id))}
+      >
+        {p.name}
+      </Chip>
+    );
+  };
 
   useEffect(() => {
     let stale = false;
@@ -40,7 +58,9 @@ export default function Services() {
     Promise.all([listStreamingProviders(client), getMyStreamingServices(client)])
       .then(([all, mine]) => {
         if (stale) return;
-        setProviders(all.map((p) => ({ id: p.id, name: p.name })));
+        setProviders(
+          all.map((p) => ({ id: p.id, name: p.name, display_priority: p.display_priority })),
+        );
         setPicked(mine);
       })
       .catch(() => !stale && setLoadFailed(true));
@@ -95,19 +115,32 @@ export default function Services() {
       {!providers && !loadFailed ? <Loading /> : null}
       {providers ? (
         <XStack flexWrap="wrap" gap={10}>
-          {providers.map((p) => {
-            const on = picked.includes(p.id);
-            return (
-              <Chip
-                key={p.id}
-                selected={on}
-                icon={on ? "check" : undefined}
-                onPress={() => setPicked((current) => toggleService(current, p.id))}
-              >
-                {p.name}
-              </Chip>
-            );
-          })}
+          {featured.map(chip)}
+        </XStack>
+      ) : null}
+      {providers && showMore ? (
+        <YStack gap={12}>
+          <SearchField
+            value={query}
+            onChangeText={setQuery}
+            placeholder="Search other services"
+            label="Search other streaming services"
+            testID="service-search"
+          />
+          {query.trim() === "" ? (
+            <Body color="$textMuted">Type a service's name to find it.</Body>
+          ) : more.length === 0 ? (
+            <Body color="$textMuted">Nothing else matches that.</Body>
+          ) : (
+            <XStack flexWrap="wrap" gap={10}>
+              {more.map(chip)}
+            </XStack>
+          )}
+        </YStack>
+      ) : null}
+      {providers && !showMore ? (
+        <XStack>
+          <Button label="More services" variant="secondary" onPress={() => setShowMore(true)} />
         </XStack>
       ) : null}
       {error ? (
