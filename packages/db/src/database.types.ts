@@ -173,6 +173,84 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"list_collaborators": {
+                  Row: {
+                    "invited_at": string,"list_id": number,"status": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "invited_at"?: string,"list_id": number,"status": string,"user_id": string
+                  }
+                  Update: {
+                    "invited_at"?: string,"list_id"?: number,"status"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "list_collaborators_list_id_fkey"
+      columns: ["list_id"]
+isOneToOne: false
+      referencedRelation: "lists"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "list_collaborators_user_id_fkey"
+      columns: ["user_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"list_entries": {
+                  Row: {
+                    "added_at": string,"added_by": string | null,"list_id": number,"note": string | null,"position": number,"title_id": number
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "added_at"?: string,"added_by"?: string | null,"list_id": number,"note"?: string | null,"position": number,"title_id": number
+                  }
+                  Update: {
+                    "added_at"?: string,"added_by"?: string | null,"list_id"?: number,"note"?: string | null,"position"?: number,"title_id"?: number
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "list_entries_added_by_fkey"
+      columns: ["added_by"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "list_entries_list_id_fkey"
+      columns: ["list_id"]
+isOneToOne: false
+      referencedRelation: "lists"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "list_entries_title_id_fkey"
+      columns: ["title_id"]
+isOneToOne: false
+      referencedRelation: "titles"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"lists": {
+                  Row: {
+                    "created_at": string,"description": string | null,"id": number,"is_collaborative": boolean,"is_ranked": boolean,"name": string,"owner_id": string,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"description"?: string | null,"id"?: never,"is_collaborative"?: boolean,"is_ranked"?: boolean,"name": string,"owner_id": string,"updated_at"?: string
+                  }
+                  Update: {
+                    "created_at"?: string,"description"?: string | null,"id"?: never,"is_collaborative"?: boolean,"is_ranked"?: boolean,"name"?: string,"owner_id"?: string,"updated_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "lists_owner_id_fkey"
+      columns: ["owner_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"log_revisions": {
                   Row: {
                     "contains_spoilers": boolean,"id": number,"log_id": number,"rating": number | null,"review": string | null,"revised_at": string
@@ -425,13 +503,25 @@ isOneToOne: false
             [_ in never]: never
           }
           Functions: {
-            "answer_follow_request":
+            "add_to_list":
+{ Args: { "p_list_id": number,"p_note"?: string,"p_title_id": number }; Returns: undefined
+                           },
+"answer_follow_request":
 { Args: { "p_accept": boolean,"p_username": string }; Returns: undefined
+                           },
+"answer_list_invite":
+{ Args: { "p_accept": boolean,"p_list_id": number }; Returns: undefined
+                           },
+"are_friends":
+{ Args: { "p_a": string,"p_b": string }; Returns: boolean
                            },
 "best_episodes":
 { Args: { "p_limit"?: number,"p_title_id": number }; Returns: {
               "episode_id": number,"episode_number": number,"lists_total": number,"name": string,"points": number,"season_number": number,"share": number,"still_path": string
             }[]
+                           },
+"can_edit_list":
+{ Args: { "p_list_id": number }; Returns: boolean
                            },
 "can_see_user":
 { Args: { "p_owner": string }; Returns: boolean
@@ -474,6 +564,12 @@ isOneToOne: false
 "complete_onboarding":
 { Args: Record<PropertyKey, never>; Returns: undefined
                            },
+"create_list":
+{ Args: { "p_collaborative"?: boolean,"p_description"?: string,"p_name": string,"p_ranked"?: boolean }; Returns: number
+                           },
+"delete_list":
+{ Args: { "p_list_id": number }; Returns: undefined
+                           },
 "delete_my_account":
 { Args: Record<PropertyKey, never>; Returns: undefined
                            },
@@ -488,8 +584,26 @@ isOneToOne: false
 "immutable_unaccent":
 { Args: { "": string }; Returns: string
                            },
+"invite_collaborator":
+{ Args: { "p_list_id": number,"p_username": string }; Returns: undefined
+                           },
+"leave_list":
+{ Args: { "p_list_id": number }; Returns: undefined
+                           },
+"lock_list_for_edit":
+{ Args: { "p_list_id": number }; Returns: undefined
+                           },
+"remove_collaborator":
+{ Args: { "p_list_id": number,"p_username": string }; Returns: undefined
+                           },
 "remove_follower":
 { Args: { "p_username": string }; Returns: undefined
+                           },
+"remove_from_list":
+{ Args: { "p_list_id": number,"p_title_id": number }; Returns: undefined
+                           },
+"reorder_list":
+{ Args: { "p_list_id": number,"p_title_ids": (number)[] }; Returns: undefined
                            },
 "review_like_count":
 { Args: { "p_log_id": number }; Returns: number
@@ -504,6 +618,9 @@ isOneToOne: false
 { Args: { "max_results"?: number,"q": string }; Returns: {
               "id": number,"image_path": string,"kind": string,"media_type": string,"name": string,"score": number,"tmdb_id": number,"year": number
             }[]
+                           },
+"set_list_note":
+{ Args: { "p_list_id": number,"p_note": string,"p_title_id": number }; Returns: undefined
                            },
 "set_streaming_services":
 { Args: { "p_provider_ids": (number)[] }; Returns: undefined
@@ -520,6 +637,9 @@ isOneToOne: false
                            },
 "unfollow_user":
 { Args: { "p_username": string }; Returns: undefined
+                           },
+"update_list":
+{ Args: { "p_collaborative": boolean,"p_description": string,"p_list_id": number,"p_name": string,"p_ranked": boolean }; Returns: undefined
                            }
           }
           Enums: {
