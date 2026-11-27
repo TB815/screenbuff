@@ -10,6 +10,7 @@ import {
   ListEntryRow,
   NotificationRow,
   ProfileHeader,
+  UserRow,
   UIProvider,
 } from "./index";
 
@@ -267,5 +268,35 @@ describe("ListEntryRow", () => {
   it("omits move buttons that have no handler (first and last rows)", () => {
     wrap(<ListEntryRow {...entry} editable onRemove={() => {}} />);
     expect(screen.queryByLabelText("Move Harbor Lights up")).toBeNull();
+  });
+});
+
+describe("UserRow", () => {
+  it("shows the display name with @username muted, linked to href", () => {
+    const { container } = wrap(<UserRow username="alice" displayName="Alice" href="/u/alice" />);
+    expect(screen.getByText("Alice")).toBeTruthy();
+    expect(screen.getByText("@alice")).toBeTruthy();
+    const link = screen.getByLabelText("Alice, @alice");
+    expect(link.getAttribute("href")).toBe("/u/alice");
+    expect(container.querySelectorAll("a").length).toBe(1);
+  });
+  it("shows @alice once, as the name, when there is no display name", () => {
+    wrap(<UserRow username="alice" displayName={null} href="/u/alice" />);
+    expect(screen.getAllByText("@alice").length).toBe(1);
+    expect(screen.getByLabelText("@alice, @alice")).toBeTruthy();
+  });
+  it("keeps trailing buttons outside the link so pressing them does not navigate", () => {
+    const onPress = vi.fn();
+    const { container } = wrap(
+      <UserRow
+        username="alice"
+        href="/u/alice"
+        trailing={<FollowButton state="none" onPress={onPress} />}
+      />,
+    );
+    const button = screen.getByLabelText("Follow");
+    expect(container.querySelector("a")?.contains(button)).toBe(false);
+    fireEvent.click(button);
+    expect(onPress).toHaveBeenCalled();
   });
 });

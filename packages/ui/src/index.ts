@@ -92,3 +92,5 @@ export { ProfileHeader } from "./components/ProfileHeader";
 export type { ProfileHeaderProps } from "./components/ProfileHeader";
 export { TextLink } from "./components/TextLink";
 export type { TextLinkProps } from "./components/TextLink";
+export { UserRow } from "./components/UserRow";
+export type { UserRowProps } from "./components/UserRow";
