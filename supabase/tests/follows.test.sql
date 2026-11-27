@@ -1,5 +1,5 @@
 begin;
-select plan(70);
+select plan(73);
 
 -- Users: A, B and D are public, C is private. A is the follower, D is a stranger to C.
 -- E has never claimed a username. Fixtures from supabase/seed.sql:
@@ -80,7 +80,6 @@ select throws_ok($$select public.follow_user('f2_bob')$$, '42501', null, 'follow
 select throws_ok($$select public.unfollow_user('f2_bob')$$, '42501', null, 'follow_rpcs_need_sign_in: unfollow_user');
 select throws_ok($$select public.answer_follow_request('f2_bob', true)$$, '42501', null, 'follow_rpcs_need_sign_in: answer_follow_request');
 select throws_ok($$select public.remove_follower('f2_bob')$$, '42501', null, 'follow_rpcs_need_sign_in: remove_follower');
-select throws_ok($$select * from public.follow_counts('bbbbbbbb-0000-0000-0000-0000000000f2')$$, '42501', null, 'follow_rpcs_need_sign_in: follow_counts');
 reset role;
 
 set local role authenticated;
@@ -202,6 +201,12 @@ select is((select count(*) from public.follows where followee_id = 'cccccccc-000
   'private_follower_list_hidden_from_anon');
 select is((select count(*) from public.follows where followee_id = 'bbbbbbbb-0000-0000-0000-0000000000f2'), 1::bigint,
   'public_follower_list_visible_to_anon');
+select results_eq(
+  $$select followers, following from public.follow_counts('bbbbbbbb-0000-0000-0000-0000000000f2')$$,
+  $$values (1, 0)$$, 'anon_sees_public_follow_counts');
+select results_eq(
+  $$select followers, following from public.follow_counts('cccccccc-0000-0000-0000-0000000000f2')$$,
+  $$values (0, 0)$$, 'anon_private_counts_hidden');
 reset role;
 
 -- ---------------------------------------------------------------- unfollow_revokes_access
@@ -240,6 +245,13 @@ select is((select count(*) from public.follows where followee_id = auth.uid()), 
 set local request.jwt.claims = '{"sub":"aaaaaaaa-0000-0000-0000-0000000000f2","role":"authenticated"}';
 select is(public.follow_user('f2_carol'), 'pending', 'going_public_accepts_pending: request');
 set local request.jwt.claims = '{"sub":"cccccccc-0000-0000-0000-0000000000f2","role":"authenticated"}';
+-- regression: only a true -> false change of is_private accepts requests
+update public.profiles set bio = 'Still private' where id = auth.uid();
+select is((select status from public.follows where follower_id = 'aaaaaaaa-0000-0000-0000-0000000000f2' and followee_id = auth.uid()),
+  'pending', 'bio_only_update_keeps_pending');
+update public.profiles set is_private = true where id = auth.uid();
+select is((select status from public.follows where follower_id = 'aaaaaaaa-0000-0000-0000-0000000000f2' and followee_id = auth.uid()),
+  'pending', 'private_to_private_update_keeps_pending');
 update public.profiles set is_private = false where id = auth.uid();
 set local request.jwt.claims = '{"sub":"aaaaaaaa-0000-0000-0000-0000000000f2","role":"authenticated"}';
 select is(
