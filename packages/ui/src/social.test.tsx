@@ -1,0 +1,271 @@
+// @vitest-environment jsdom
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  CommentComposer,
+  CommentList,
+  FeedItem,
+  FollowButton,
+  ListCard,
+  ListEntryRow,
+  NotificationRow,
+  ProfileHeader,
+  UIProvider,
+} from "./index";
+
+// jsdom has no Web Animations API; the Spinner (a loading Button) calls element.animate.
+Element.prototype.animate ??= () => ({ cancel() {}, finish() {} }) as unknown as Animation;
+
+afterEach(cleanup);
+const wrap = (ui: React.ReactElement) => render(<UIProvider>{ui}</UIProvider>);
+
+describe("FollowButton", () => {
+  it("labels each state", () => {
+    const { rerender } = wrap(<FollowButton state="none" onPress={() => {}} />);
+    expect(screen.getByLabelText("Follow")).toBeTruthy();
+    rerender(
+      <UIProvider>
+        <FollowButton state="accepted" onPress={() => {}} />
+      </UIProvider>,
+    );
+    expect(screen.getByLabelText("Following")).toBeTruthy();
+  });
+  it("shows Requested for pending and calls onPress when pressed", () => {
+    const onPress = vi.fn();
+    wrap(<FollowButton state="pending" onPress={onPress} />);
+    fireEvent.click(screen.getByLabelText("Requested"));
+    expect(onPress).toHaveBeenCalledTimes(1);
+  });
+  it("ignores presses while loading", () => {
+    const onPress = vi.fn();
+    wrap(<FollowButton state="none" onPress={onPress} loading />);
+    fireEvent.click(screen.getByLabelText("Follow"));
+    expect(onPress).not.toHaveBeenCalled();
+  });
+});
+
+describe("ProfileHeader", () => {
+  const base = {
+    name: "Dana Okafor",
+    handle: "dana",
+    followState: "none" as const,
+    onFollow: () => {},
+    followers: 1234,
+    following: 56,
+    onOpenFollowers: () => {},
+    onOpenFollowing: () => {},
+  };
+  it("formats counts with thousands separators", () => {
+    wrap(<ProfileHeader {...base} />);
+    expect(screen.getByText("1,234")).toBeTruthy();
+    expect(screen.getByLabelText("1,234 followers")).toBeTruthy();
+  });
+  it("opens the followers and following lists", () => {
+    const onOpenFollowers = vi.fn();
+    const onOpenFollowing = vi.fn();
+    wrap(
+      <ProfileHeader
+        {...base}
+        onOpenFollowers={onOpenFollowers}
+        onOpenFollowing={onOpenFollowing}
+      />,
+    );
+    fireEvent.click(screen.getByLabelText("1,234 followers"));
+    fireEvent.click(screen.getByLabelText("56 following"));
+    expect(onOpenFollowers).toHaveBeenCalled();
+    expect(onOpenFollowing).toHaveBeenCalled();
+  });
+  it("shows the lock only for private accounts", () => {
+    const { rerender } = wrap(<ProfileHeader {...base} />);
+    expect(screen.queryByLabelText("Private account")).toBeNull();
+    rerender(
+      <UIProvider>
+        <ProfileHeader {...base} isPrivate />
+      </UIProvider>,
+    );
+    expect(screen.getByLabelText("Private account")).toBeTruthy();
+  });
+  it("has no follow button on your own profile", () => {
+    wrap(<ProfileHeader {...base} isSelf />);
+    expect(screen.queryByLabelText("Follow")).toBeNull();
+  });
+});
+
+describe("ListCard", () => {
+  it("says 1 title and 12 titles", () => {
+    const { rerender } = wrap(<ListCard title="Train films" count={1} posters={[]} />);
+    expect(screen.getByText(/1 title$/)).toBeTruthy();
+    rerender(
+      <UIProvider>
+        <ListCard title="Train films" count={12} posters={[]} />
+      </UIProvider>,
+    );
+    expect(screen.getByText(/12 titles$/)).toBeTruthy();
+  });
+  it("draws up to 4 posters, with placeholders for null, and survives none", () => {
+    const { container, rerender } = wrap(
+      <ListCard
+        title="T"
+        by="by Leo"
+        count={9}
+        posters={["a.jpg", null, "b.jpg", null, "c.jpg"]}
+      />,
+    );
+    expect(container.querySelectorAll('[data-testid="list-card-poster"]').length).toBe(4);
+    expect(container.querySelectorAll("img").length).toBe(2);
+    expect(screen.getByText("by Leo · 9 titles")).toBeTruthy();
+    rerender(
+      <UIProvider>
+        <ListCard title="T" count={0} posters={[]} />
+      </UIProvider>,
+    );
+    expect(container.querySelectorAll('[data-testid="list-card-poster"]').length).toBe(0);
+  });
+  it("is a button when it has onPress", () => {
+    const onPress = vi.fn();
+    wrap(<ListCard title="Train films" count={2} posters={[]} onPress={onPress} />);
+    fireEvent.click(screen.getByLabelText("Train films, 2 titles"));
+    expect(onPress).toHaveBeenCalled();
+  });
+});
+
+describe("CommentComposer", () => {
+  const post = () => screen.getByLabelText("Post") as HTMLButtonElement;
+  const field = () => screen.getByLabelText("Write a comment") as HTMLTextAreaElement;
+  const type = (v: string) => fireEvent.change(field(), { target: { value: v } });
+  it("disables Post when empty or over 1,000 characters", () => {
+    wrap(<CommentComposer onSubmit={async () => {}} />);
+    expect(post().disabled).toBe(true);
+    type("   ");
+    expect(post().disabled).toBe(true);
+    type("a".repeat(1001));
+    expect(post().disabled).toBe(true);
+    expect(screen.getByText("1001/1000")).toBeTruthy();
+    type("a".repeat(1000));
+    expect(post().disabled).toBe(false);
+  });
+  it("submits the trimmed body and clears the field", async () => {
+    const onSubmit = vi.fn().mockResolvedValue(undefined);
+    wrap(<CommentComposer onSubmit={onSubmit} />);
+    type("  nice one  ");
+    await act(async () => {
+      fireEvent.click(post());
+    });
+    expect(onSubmit).toHaveBeenCalledWith("nice one");
+    expect(field().value).toBe("");
+  });
+  it("keeps the text when submitting fails", async () => {
+    const onSubmit = vi.fn().mockRejectedValue(new Error("nope"));
+    wrap(<CommentComposer onSubmit={onSubmit} />);
+    type("hello");
+    await act(async () => {
+      fireEvent.click(post());
+    });
+    expect(field().value).toBe("hello");
+  });
+});
+
+describe("CommentList", () => {
+  const comments = [
+    {
+      id: 1,
+      author: "Dana",
+      body: "Agree with @alice, and @bo_b2 too. mail@alice.com",
+      time: "2h",
+      canDelete: false,
+    },
+    { id: 2, author: "Sam", body: "Mine", time: "1d", canDelete: true },
+  ];
+  it("links @mentions to /u/{name} but not email addresses", () => {
+    const { container } = wrap(<CommentList comments={comments} onDelete={() => {}} />);
+    expect(container.querySelector('a[href="/u/alice"]')?.textContent).toBe("@alice");
+    expect(container.querySelector('a[href="/u/bo_b2"]')).toBeTruthy();
+    expect(container.querySelectorAll("a").length).toBe(2);
+  });
+  it("shows Delete only when canDelete, and calls onDelete with the id", () => {
+    const onDelete = vi.fn();
+    wrap(<CommentList comments={comments} onDelete={onDelete} />);
+    expect(screen.getAllByLabelText(/^Delete comment/).length).toBe(1);
+    fireEvent.click(screen.getByLabelText("Delete comment by Sam"));
+    expect(onDelete).toHaveBeenCalledWith(2);
+  });
+});
+
+describe("FeedItem", () => {
+  it("reads the verb line for each kind", () => {
+    const { rerender, container } = wrap(
+      <FeedItem verb="ranked" user="Sam" title="Harbor Lights" time="1d" href="/t/1" />,
+    );
+    expect(container.textContent).toContain("ranked their Top 5 for");
+    for (const [verb, text] of [
+      ["logged", "logged"],
+      ["reviewed", "reviewed"],
+      ["listed", "made a list:"],
+    ] as const) {
+      rerender(
+        <UIProvider>
+          <FeedItem verb={verb} user="Sam" title="X" time="1d" href="/t/1" />
+        </UIProvider>,
+      );
+      expect(container.textContent).toContain(text);
+    }
+  });
+  it("links the title and shows the time and children", () => {
+    const { container } = wrap(
+      <FeedItem verb="logged" user="Dana" title="Long Film" rating={4.5} time="2h" href="/t/9">
+        <span>extra</span>
+      </FeedItem>,
+    );
+    expect(container.querySelector('a[href="/t/9"]')?.textContent).toBe("Long Film");
+    expect(screen.getByText("extra")).toBeTruthy();
+    expect(container.textContent).toContain("2h");
+  });
+});
+
+describe("NotificationRow", () => {
+  it("marks unread and calls onPress", () => {
+    const onPress = vi.fn();
+    wrap(<NotificationRow text="Dana followed you" time="3m" unread onPress={onPress} />);
+    fireEvent.click(screen.getByLabelText("Unread: Dana followed you, 3m"));
+    expect(onPress).toHaveBeenCalled();
+  });
+  it("has no unread mark when read", () => {
+    wrap(<NotificationRow text="Dana followed you" time="3m" unread={false} onPress={() => {}} />);
+    expect(screen.getByLabelText("Dana followed you, 3m")).toBeTruthy();
+  });
+});
+
+describe("ListEntryRow", () => {
+  const entry = { title: "Harbor Lights", kind: "film" as const, note: "Rewatch yearly", rank: 2 };
+  it("is read-only when not editable", () => {
+    wrap(<ListEntryRow {...entry} editable={false} />);
+    expect(screen.queryByLabelText("Remove Harbor Lights")).toBeNull();
+    expect(screen.getByText("Rewatch yearly")).toBeTruthy();
+  });
+  it("offers move, remove and edit note when editable", () => {
+    const f = { up: vi.fn(), down: vi.fn(), rm: vi.fn(), note: vi.fn() };
+    const { container } = wrap(
+      <ListEntryRow
+        {...entry}
+        editable
+        onMoveUp={f.up}
+        onMoveDown={f.down}
+        onRemove={f.rm}
+        onEditNote={f.note}
+      />,
+    );
+    fireEvent.click(screen.getByLabelText("Move Harbor Lights up"));
+    fireEvent.click(screen.getByLabelText("Move Harbor Lights down"));
+    fireEvent.click(screen.getByLabelText("Remove Harbor Lights"));
+    fireEvent.click(screen.getByLabelText("Edit note for Harbor Lights"));
+    expect(f.up).toHaveBeenCalled();
+    expect(f.down).toHaveBeenCalled();
+    expect(f.rm).toHaveBeenCalled();
+    expect(f.note).toHaveBeenCalled();
+    expect(container.querySelector('[data-testid="list-entry-drag-handle"]')).toBeNull();
+  });
+  it("omits move buttons that have no handler (first and last rows)", () => {
+    wrap(<ListEntryRow {...entry} editable onRemove={() => {}} />);
+    expect(screen.queryByLabelText("Move Harbor Lights up")).toBeNull();
+  });
+});

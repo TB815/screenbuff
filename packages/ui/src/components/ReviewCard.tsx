@@ -1,9 +1,9 @@
 import { useState } from "react";
-import { Image } from "react-native";
 import { Button as TamaguiButton, Text, View, XStack, YStack } from "tamagui";
 import { fontFamilies } from "../fonts";
 import { textLineHeight } from "../textLineHeight";
 import { fontSize, fontWeight, radius } from "../tokens";
+import { Avatar } from "./Avatar";
 import { Badge } from "./Badge";
 import { focusRing } from "./focus";
 import { Icon } from "./Icon";
@@ -33,50 +33,6 @@ export interface ReviewCardProps {
   sticker?: string;
 }
 
-const AVATAR = 36;
-
-function Avatar({ name, url }: { name: string; url?: string | null }) {
-  const initials = name
-    .split(" ")
-    .filter(Boolean)
-    .map((w) => w[0])
-    .slice(0, 2)
-    .join("")
-    .toUpperCase();
-  return (
-    <View
-      aria-hidden
-      width={AVATAR}
-      height={AVATAR}
-      flexShrink={0}
-      borderRadius={radius.pill}
-      overflow="hidden"
-      backgroundColor="$surface3"
-      alignItems="center"
-      justifyContent="center"
-    >
-      {url ? (
-        <Image
-          source={{ uri: url }}
-          accessible={false}
-          style={{ width: AVATAR, height: AVATAR }}
-          resizeMode="cover"
-        />
-      ) : (
-        <Text
-          color="$text"
-          fontFamily={fontFamilies.display}
-          fontWeight={fontWeight.bold}
-          fontSize={Math.round(AVATAR * 0.38)}
-          lineHeight={textLineHeight(16)}
-        >
-          {initials}
-        </Text>
-      )}
-    </View>
-  );
-}
-
 /** A review in a feed or on a title page: author, rating, serif review text, like and report. */
 export function ReviewCard({
   author,
@@ -104,7 +60,7 @@ export function ReviewCard({
       backgroundColor="$surface1"
     >
       <XStack alignItems="center" gap={10}>
-        <Avatar name={author} url={avatarUrl} />
+        <Avatar name={author} url={avatarUrl} size={36} />
         <YStack flex={1} minWidth={0}>
           <Text
             color="$text"

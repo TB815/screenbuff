@@ -14,6 +14,7 @@ import {
   Heart,
   House,
   List,
+  Lock,
   type LucideIcon,
   MessageCircle,
   Plus,
@@ -36,6 +37,7 @@ const icons = {
   star: Star, // rate
   heart: Heart, // like
   list: List,
+  lock: Lock, // private account
   "bookmark-plus": BookmarkPlus, // watchlist
   share: Share,
   "message-circle": MessageCircle, // comment
