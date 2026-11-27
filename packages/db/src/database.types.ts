@@ -291,14 +291,14 @@ isOneToOne: false
                   ]
                 },"lists": {
                   Row: {
-                    "created_at": string,"description": string | null,"id": number,"is_collaborative": boolean,"is_ranked": boolean,"name": string,"owner_id": string,"updated_at": string
+                    "created_at": string,"description": string | null,"id": number,"is_collaborative": boolean,"is_ranked": boolean,"name": string,"owner_id": string,"search_text": string | null,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"description"?: string | null,"id"?: never,"is_collaborative"?: boolean,"is_ranked"?: boolean,"name": string,"owner_id": string,"updated_at"?: string
+                    "created_at"?: string,"description"?: string | null,"id"?: never,"is_collaborative"?: boolean,"is_ranked"?: boolean,"name": string,"owner_id": string,"search_text"?: never,"updated_at"?: string
                   }
                   Update: {
-                    "created_at"?: string,"description"?: string | null,"id"?: never,"is_collaborative"?: boolean,"is_ranked"?: boolean,"name"?: string,"owner_id"?: string,"updated_at"?: string
+                    "created_at"?: string,"description"?: string | null,"id"?: never,"is_collaborative"?: boolean,"is_ranked"?: boolean,"name"?: string,"owner_id"?: string,"search_text"?: never,"updated_at"?: string
                   }
                   Relationships: [
                     {
@@ -543,14 +543,14 @@ isOneToOne: false
                   ]
                 },"top5_picks": {
                   Row: {
-                    "episode_id": number,"log_id": number,"note": string | null,"rank": number
+                    "created_at": string,"episode_id": number,"log_id": number,"note": string | null,"rank": number
                   }
                   ComputedFields: never
                   Insert: {
-                    "episode_id": number,"log_id": number,"note"?: string | null,"rank": number
+                    "created_at"?: string,"episode_id": number,"log_id": number,"note"?: string | null,"rank": number
                   }
                   Update: {
-                    "episode_id"?: number,"log_id"?: number,"note"?: string | null,"rank"?: number
+                    "created_at"?: string,"episode_id"?: number,"log_id"?: number,"note"?: string | null,"rank"?: number
                   }
                   Relationships: [
                     {
@@ -707,6 +707,11 @@ isOneToOne: false
 "delete_my_account":
 { Args: Record<PropertyKey, never>; Returns: undefined
                            },
+"feed":
+{ Args: { "p_before_at"?: string,"p_before_key"?: string,"p_limit"?: number }; Returns: {
+              "actor_id": string,"at": string,"avatar_url": string,"contains_spoilers": boolean,"display_name": string,"key": string,"kind": string,"list_count": number,"list_id": number,"list_name": string,"log_id": number,"media_type": string,"poster_path": string,"rating": number,"review": string,"title_id": number,"title_name": string,"tmdb_id": number,"username": string
+            }[]
+                           },
 "follow_counts":
 { Args: { "p_user": string }; Returns: {
               "followers": number,"following": number
@@ -760,6 +765,11 @@ isOneToOne: false
 "search_catalog":
 { Args: { "max_results"?: number,"q": string }; Returns: {
               "id": number,"image_path": string,"kind": string,"media_type": string,"name": string,"score": number,"tmdb_id": number,"year": number
+            }[]
+                           },
+"search_people_lists":
+{ Args: { "max_results"?: number,"q": string }; Returns: {
+              "avatar_url": string,"display_name": string,"kind": string,"list_count": number,"list_id": number,"list_name": string,"owner_username": string,"score": number,"user_id": string,"username": string
             }[]
                            },
 "set_list_note":
