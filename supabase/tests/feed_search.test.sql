@@ -1,5 +1,5 @@
 begin;
-select plan(35);
+select plan(39);
 
 -- Users: A (alice) follows B (public). C is public and not followed. D is private: A's request
 -- starts pending and is approved later. E is private and keeps a list nobody else can see.
@@ -191,6 +191,59 @@ select is(
   (select array_agg(key) from public.feed(null, null, 50)),
   'feed_cursor_no_dupes_on_ties: pages concatenate to the same stable order as one big page');
 select is((select count(*) from public.feed(null, null, 1000)), 37::bigint, 'feed_limit: 1000 is clamped (to 50, all 37 here)');
+
+-- ---------------------------------------------------------------- feed_cursor_older_items
+
+-- Backdate three items (as postgres) so some rows are genuinely older, not just tied.
+reset role;
+update public.logs set created_at = now() - interval '1 day' where id = (select id from f6_k where k = 'b_logged');
+update public.logs set created_at = now() - interval '2 days' where id = (select id from f6_k where k = 'b_reviewed');
+update public.lists set created_at = now() - interval '3 days' where id = (select id from f6_k where k = 'd_list');
+create temp table f6_pages2 (n serial, key text);
+grant select, insert on f6_pages2 to authenticated;
+grant usage on sequence f6_pages2_n_seq to authenticated;
+
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"aaaaaaaa-0000-0000-0000-0000000000f6","role":"authenticated"}';
+do $$
+declare
+  v_at timestamptz := null;
+  v_key text := null;
+  v_got int;
+  v_guard int := 0;
+  r record;
+begin
+  loop
+    v_got := 0;
+    for r in select f.at, f.key from public.feed(v_at, v_key, 7) f loop
+      insert into f6_pages2 (key) values (r.key);
+      v_at := r.at;
+      v_key := r.key;
+      v_got := v_got + 1;
+    end loop;
+    exit when v_got = 0;
+    v_guard := v_guard + 1;
+    exit when v_guard > 20;
+  end loop;
+end;
+$$;
+
+select is((select row(count(*), count(distinct key))::text from f6_pages2), row(37::bigint, 37::bigint)::text,
+  'feed_cursor_older_items: paging returns all 37 items once each');
+select is(
+  (select array_agg(key order by n) from f6_pages2),
+  (select array_agg(key) from public.feed(null, null, 50)),
+  'feed_cursor_older_items: pages concatenate to the one-big-page order');
+select is(
+  (select array_agg(key order by n) from (select key, n from f6_pages2 order by n desc limit 3) x),
+  (select array['logged:' || a.id, 'reviewed:' || b.id, 'listed:' || c.id]
+   from f6_k a, f6_k b, f6_k c where a.k = 'b_logged' and b.k = 'b_reviewed' and c.k = 'd_list'),
+  'feed_cursor_older_items: older items come last, newest first');
+select is(
+  (select array_agg(key) from public.feed(now(), null, 50)),
+  (select array['logged:' || a.id, 'reviewed:' || b.id, 'listed:' || c.id]
+   from f6_k a, f6_k b, f6_k c where a.k = 'b_logged' and b.k = 'b_reviewed' and c.k = 'd_list'),
+  'feed_cursor_older_items: a cursor at now returns only the older items');
 
 reset role;
 set local role anon;

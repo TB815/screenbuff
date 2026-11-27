@@ -4,8 +4,10 @@
 -- ---------------------------------------------------------------- columns
 
 -- When a Top 5 was saved. save_top5 re-inserts every pick, so this is the latest save time.
--- Existing rows get the time this migration runs.
 alter table public.top5_picks add column created_at timestamptz not null default now();
+-- Picks saved before this migration (piece 2 is live) take their show log's last update time, so
+-- old Top 5s don't all show up in feeds as brand new.
+update public.top5_picks tp set created_at = l.updated_at from public.logs l where l.id = tp.log_id;
 
 -- Lowercased, accent-free list name for typo-tolerant search (same recipe as titles.search_text).
 alter table public.lists add column search_text text generated always as (
