@@ -1,0 +1,150 @@
+import type { ScreenbuffClient } from "./client";
+import type { Database } from "./database.types";
+import {
+  currentUserIdOrNull,
+  isForbidden,
+  isIsoTimestamp,
+  USER_ROW_COLUMNS,
+  type UserRow,
+} from "./current-user";
+
+type PostCommentArgs = Omit<Database["public"]["Functions"]["post_comment"]["Args"], "p_body">;
+
+export const COMMENT_MAX = 1000;
+export const MENTION_MAX = 10;
+
+export type CommentReason = "too_long" | "empty" | "not_a_review" | "forbidden";
+
+export class CommentError extends Error {
+  readonly reason: CommentReason;
+  constructor(reason: CommentReason) {
+    super(`comment_${reason}`);
+    this.name = "CommentError";
+    this.reason = reason;
+  }
+}
+
+/** A comment goes on a review (a log) or a list: exactly one. */
+export type CommentTarget = { logId: number } | { listId: number };
+
+export type CommentCheck = { ok: true; value: string } | { ok: false; reason: "empty" | "too_long" };
+
+// Same rule as the comments table: 1 to 1,000 characters once trimmed (counted by code point).
+export function validateComment(body: string): CommentCheck {
+  const value = body.trim();
+  if (value.length === 0) return { ok: false, reason: "empty" };
+  if (Array.from(value).length > COMMENT_MAX) return { ok: false, reason: "too_long" };
+  return { ok: true, value };
+}
+
+// The very pattern the database uses to decide who was mentioned (comments_notify): a name of
+// 3 to 20 letters, digits or underscores, after the start or a non-name character, and not
+// followed by more name characters (so a 21-character name mentions nobody).
+const MENTION = /(^|[^a-z0-9_])@([a-z0-9_]{3,20})(?![a-z0-9_])/gi;
+
+/** The first 10 distinct usernames @mentioned in a comment, lowercase, in order of appearance. */
+export function mentionsIn(body: string): string[] {
+  const names = new Set<string>();
+  for (const match of body.matchAll(MENTION)) {
+    names.add(match[2]!.toLowerCase());
+    if (names.size === MENTION_MAX) break;
+  }
+  return [...names];
+}
+
+// The database takes exactly one id and wants the other sent as null. (The generated types
+// don't mark it nullable, hence the cast.)
+function targetArgs(target: CommentTarget): PostCommentArgs {
+  return ("logId" in target
+    ? { p_log_id: target.logId, p_list_id: null }
+    : { p_log_id: null, p_list_id: target.listId }) as unknown as PostCommentArgs;
+}
+
+/** Posts a comment and returns its id. Mentioned people are notified by the database. */
+export async function postComment(
+  client: ScreenbuffClient,
+  target: CommentTarget,
+  body: string,
+): Promise<number> {
+  const { data, error } = await client.rpc("post_comment", {
+    ...targetArgs(target),
+    p_body: body,
+  });
+  if (error) {
+    if (isForbidden(error)) throw new CommentError("forbidden");
+    if (error.message.includes("not_a_review")) throw new CommentError("not_a_review");
+    if (error.message.includes("comments_body_length")) {
+      const check = validateComment(body);
+      throw new CommentError(!check.ok && check.reason === "too_long" ? "too_long" : "empty");
+    }
+    throw error;
+  }
+  return data;
+}
+
+/** The comment's author, or the owner of the review or list it's on, may delete it. */
+export async function deleteComment(client: ScreenbuffClient, commentId: number): Promise<void> {
+  const { error } = await client.rpc("delete_comment", { p_comment_id: commentId });
+  if (error) {
+    if (isForbidden(error)) throw new CommentError("forbidden");
+    throw error;
+  }
+}
+
+export type CommentRow = {
+  id: number;
+  body: string;
+  createdAt: string;
+  author: UserRow;
+  canDelete: boolean;
+};
+
+/** Where the next page of comments starts: the last comment of the page before. */
+export type CommentCursor = { at: string; id: number };
+
+/** Comments on a review or list, newest first. Pass the last one of a page as `before` for more. */
+export async function getComments(
+  client: ScreenbuffClient,
+  target: CommentTarget,
+  options: { before?: CommentCursor; limit?: number } = {},
+): Promise<CommentRow[]> {
+  const me = await currentUserIdOrNull(client);
+  let query = client
+    .from("comments")
+    .select(`id, body, created_at, author:profiles!author_id(${USER_ROW_COLUMNS})`)
+    .order("created_at", { ascending: false })
+    .order("id", { ascending: false })
+    .limit(options.limit ?? 50);
+  query =
+    "logId" in target ? query.eq("log_id", target.logId) : query.eq("list_id", target.listId);
+  if (options.before) {
+    const { at, id } = options.before;
+    if (!isIsoTimestamp(at) || !Number.isInteger(id)) throw new Error("invalid_comment_cursor");
+    query = query.or(`created_at.lt."${at}",and(created_at.eq."${at}",id.lt.${id})`);
+  }
+
+  // The owner of the review or list may delete any comment on it, so find the owner too.
+  const ownerQuery =
+    "logId" in target
+      ? client.from("logs").select("owner:user_id").eq("id", target.logId).maybeSingle()
+      : client.from("lists").select("owner:owner_id").eq("id", target.listId).maybeSingle();
+  const [comments, owner] = await Promise.all([query, ownerQuery]);
+  if (comments.error) throw comments.error;
+  if (owner.error) throw owner.error;
+  const ownerId = (owner.data as unknown as { owner: string } | null)?.owner ?? null;
+
+  return (
+    comments.data as unknown as {
+      id: number;
+      body: string;
+      created_at: string;
+      author: UserRow;
+    }[]
+  ).map((c) => ({
+    id: c.id,
+    body: c.body,
+    createdAt: c.created_at,
+    author: c.author,
+    canDelete: me !== null && (c.author.id === me || ownerId === me),
+  }));
+}

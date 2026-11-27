@@ -1,4 +1,5 @@
 import type { ScreenbuffClient } from "./client";
+import { currentUserId } from "./current-user";
 import type { Database } from "./database.types";
 
 export type Log = Database["public"]["Tables"]["logs"]["Row"];
@@ -24,12 +25,6 @@ export type LogInput = {
 
 export const TITLE_CARD_COLUMNS = "id, media_type, tmdb_id, name, slug, poster_path, release_date";
 
-async function currentUserId(client: ScreenbuffClient): Promise<string> {
-  const { data, error } = await client.auth.getUser();
-  if (error) throw error;
-  if (!data.user) throw new Error("not_authenticated");
-  return data.user.id;
-}
 
 /**
  * Saves a log. With `existingLogId` it edits that log (only the columns the database lets

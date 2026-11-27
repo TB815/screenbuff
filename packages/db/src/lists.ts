@@ -1,0 +1,440 @@
+import type { ScreenbuffClient } from "./client";
+import {
+  currentUserId,
+  currentUserIdOrNull,
+  isForbidden,
+  USER_ROW_COLUMNS,
+  type UserRow,
+} from "./current-user";
+import { TITLE_CARD_COLUMNS, type TitleCard } from "./logs";
+
+export const LIST_NAME_MAX = 100;
+export const LIST_MAX_ENTRIES = 500;
+
+export type ListReason =
+  | "duplicate"
+  | "full"
+  | "reorder_mismatch"
+  | "not_a_friend"
+  | "not_collaborative"
+  | "forbidden"
+  | "not_in_list"
+  | "invite_not_found"
+  | "cannot_invite_self"
+  | "user_not_found";
+
+export class ListError extends Error {
+  readonly reason: ListReason;
+  constructor(reason: ListReason) {
+    super(`list_${reason}`);
+    this.name = "ListError";
+    this.reason = reason;
+  }
+}
+
+// Postgres message text (as piece 2's Top5Error does) -> reason. 42501 is "not allowed".
+const MESSAGE_REASONS: readonly [string, ListReason][] = [
+  ["list_duplicate", "duplicate"],
+  ["list_full", "full"],
+  ["list_reorder_mismatch", "reorder_mismatch"],
+  ["not_a_friend", "not_a_friend"],
+  ["list_not_collaborative", "not_collaborative"],
+  ["not_in_list", "not_in_list"],
+  ["invite_not_found", "invite_not_found"],
+  ["cannot_invite_self", "cannot_invite_self"],
+  ["user_not_found", "user_not_found"],
+];
+
+function fail(error: { code?: string; message: string }): never {
+  if (isForbidden(error)) throw new ListError("forbidden");
+  for (const [text, reason] of MESSAGE_REASONS) {
+    if (error.message.includes(text)) throw new ListError(reason);
+  }
+  throw error;
+}
+
+export type ListInput = {
+  name: string;
+  description: string | null;
+  ranked: boolean;
+  collaborative: boolean;
+};
+
+export type ListNameCheck =
+  { ok: true; value: string } | { ok: false; reason: "empty" | "too_long" };
+
+// Same rule as the lists table: 1 to 100 characters once trimmed. Counted by code point, as
+// Postgres does, so an emoji is one character.
+export function validateListName(name: string): ListNameCheck {
+  const value = name.trim();
+  if (value.length === 0) return { ok: false, reason: "empty" };
+  if (Array.from(value).length > LIST_NAME_MAX) return { ok: false, reason: "too_long" };
+  return { ok: true, value };
+}
+
+/** Moves one entry of a list to a new place and returns the new order (the input is untouched). */
+export function moveEntry(ids: readonly number[], from: number, to: number): number[] {
+  const next = [...ids];
+  const inRange = (i: number) => Number.isInteger(i) && i >= 0 && i < ids.length;
+  if (!inRange(from) || !inRange(to) || from === to) return next;
+  const [moved] = next.splice(from, 1);
+  next.splice(to, 0, moved!);
+  return next;
+}
+
+export async function createList(client: ScreenbuffClient, input: ListInput): Promise<number> {
+  const { data, error } = await client.rpc("create_list", {
+    p_name: input.name,
+    p_description: input.description ?? undefined,
+    p_ranked: input.ranked,
+    p_collaborative: input.collaborative,
+  });
+  if (error) fail(error);
+  return data;
+}
+
+/** Owner only. */
+export async function updateList(
+  client: ScreenbuffClient,
+  listId: number,
+  input: ListInput,
+): Promise<void> {
+  const { error } = await client.rpc("update_list", {
+    p_list_id: listId,
+    p_name: input.name,
+    p_description: input.description ?? "",
+    p_ranked: input.ranked,
+    p_collaborative: input.collaborative,
+  });
+  if (error) fail(error);
+}
+
+/** Owner only. */
+export async function deleteList(client: ScreenbuffClient, listId: number): Promise<void> {
+  const { error } = await client.rpc("delete_list", { p_list_id: listId });
+  if (error) fail(error);
+}
+
+/** Adds a title at the end. The owner and accepted collaborators may do this. */
+export async function addToList(
+  client: ScreenbuffClient,
+  listId: number,
+  titleId: number,
+  note: string | null,
+): Promise<void> {
+  const { error } = await client.rpc("add_to_list", {
+    p_list_id: listId,
+    p_title_id: titleId,
+    p_note: note ?? undefined,
+  });
+  if (error) fail(error);
+}
+
+export async function removeFromList(
+  client: ScreenbuffClient,
+  listId: number,
+  titleId: number,
+): Promise<void> {
+  const { error } = await client.rpc("remove_from_list", { p_list_id: listId, p_title_id: titleId });
+  if (error) fail(error);
+}
+
+export async function setListNote(
+  client: ScreenbuffClient,
+  listId: number,
+  titleId: number,
+  note: string | null,
+): Promise<void> {
+  const { error } = await client.rpc("set_list_note", {
+    p_list_id: listId,
+    p_title_id: titleId,
+    p_note: note ?? "",
+  });
+  if (error) fail(error);
+}
+
+/** `titleIds` is the whole list in its new order: every current title, once. */
+export async function reorderList(
+  client: ScreenbuffClient,
+  listId: number,
+  titleIds: readonly number[],
+): Promise<void> {
+  const { error } = await client.rpc("reorder_list", {
+    p_list_id: listId,
+    p_title_ids: [...titleIds],
+  });
+  if (error) fail(error);
+}
+
+export type ListEntry = {
+  position: number;
+  note: string | null;
+  addedAt: string;
+  /** Username of whoever added it; null if that account was deleted. */
+  addedBy: string | null;
+  title: TitleCard;
+};
+
+export type ListDetail = {
+  id: number;
+  name: string;
+  description: string | null;
+  isRanked: boolean;
+  isCollaborative: boolean;
+  createdAt: string;
+  updatedAt: string;
+  owner: UserRow;
+  entries: ListEntry[];
+  /** Accepted collaborators (empty while the list isn't collaborative). */
+  collaborators: UserRow[];
+  canEdit: boolean;
+  likeCount: number;
+  likedByMe: boolean;
+};
+
+type ListRowJoined = {
+  id: number;
+  name: string;
+  description: string | null;
+  is_ranked: boolean;
+  is_collaborative: boolean;
+  created_at: string;
+  updated_at: string;
+  owner: UserRow;
+};
+
+/** A list with its owner, entries, collaborators and likes. Null when it's missing or hidden. */
+export async function getList(
+  client: ScreenbuffClient,
+  listId: number,
+): Promise<ListDetail | null> {
+  const me = await currentUserIdOrNull(client);
+  const { data: list, error } = await client
+    .from("lists")
+    .select(
+      `id, name, description, is_ranked, is_collaborative, created_at, updated_at,
+       owner:profiles!owner_id(${USER_ROW_COLUMNS})`,
+    )
+    .eq("id", listId)
+    .maybeSingle();
+  if (error) throw error;
+  if (!list) return null;
+  const row = list as unknown as ListRowJoined;
+
+  const [entries, collaborators, canEdit, likeCount, likedByMe] = await Promise.all([
+    client
+      .from("list_entries")
+      .select(
+        `position, note, added_at, adder:profiles!added_by(username), title:titles!inner(${TITLE_CARD_COLUMNS})`,
+      )
+      .eq("list_id", listId)
+      .order("position"),
+    row.is_collaborative
+      ? client
+          .from("list_collaborators")
+          .select(`user:profiles!user_id!inner(${USER_ROW_COLUMNS})`)
+          .eq("list_id", listId)
+          .eq("status", "accepted")
+          .order("invited_at")
+      : Promise.resolve({ data: [], error: null }),
+    me ? client.rpc("can_edit_list", { p_list_id: listId }) : Promise.resolve({ data: false, error: null }),
+    client.rpc("list_like_count", { p_list_id: listId }),
+    me
+      ? client.from("list_likes").select("list_id").eq("list_id", listId).eq("user_id", me).maybeSingle()
+      : Promise.resolve({ data: null, error: null }),
+  ]);
+  for (const result of [entries, collaborators, canEdit, likeCount, likedByMe]) {
+    if (result.error) throw result.error;
+  }
+
+  return {
+    id: row.id,
+    name: row.name,
+    description: row.description,
+    isRanked: row.is_ranked,
+    isCollaborative: row.is_collaborative,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+    owner: row.owner,
+    entries: (
+      entries.data as unknown as {
+        position: number;
+        note: string | null;
+        added_at: string;
+        adder: { username: string | null } | null;
+        title: TitleCard;
+      }[]
+    ).map((e) => ({
+      position: e.position,
+      note: e.note,
+      addedAt: e.added_at,
+      addedBy: e.adder?.username ?? null,
+      title: e.title,
+    })),
+    collaborators: (collaborators.data as unknown as { user: UserRow }[]).map((c) => c.user),
+    canEdit: canEdit.data === true,
+    likeCount: likeCount.data ?? 0,
+    likedByMe: likedByMe.data !== null,
+  };
+}
+
+export type ListSummary = {
+  id: number;
+  name: string;
+  isRanked: boolean;
+  isCollaborative: boolean;
+  count: number;
+  /** Poster paths of the first 4 titles (null where a title has no poster). */
+  posters: (string | null)[];
+  updatedAt: string;
+};
+
+/** A person's lists, most recently changed first, each with its size and a poster strip. */
+export async function getUserLists(
+  client: ScreenbuffClient,
+  userId: string,
+): Promise<ListSummary[]> {
+  const { data, error } = await client
+    .from("lists")
+    .select(
+      `id, name, is_ranked, is_collaborative, updated_at,
+       total:list_entries(count),
+       preview:list_entries(position, title:titles(poster_path))`,
+    )
+    .eq("owner_id", userId)
+    .order("updated_at", { ascending: false })
+    .order("id", { ascending: false })
+    .order("position", { referencedTable: "preview" })
+    .limit(4, { referencedTable: "preview" });
+  if (error) throw error;
+  return (
+    data as unknown as {
+      id: number;
+      name: string;
+      is_ranked: boolean;
+      is_collaborative: boolean;
+      updated_at: string;
+      total: { count: number }[];
+      preview: { title: { poster_path: string | null } | null }[];
+    }[]
+  ).map((l) => ({
+    id: l.id,
+    name: l.name,
+    isRanked: l.is_ranked,
+    isCollaborative: l.is_collaborative,
+    count: l.total[0]?.count ?? 0,
+    posters: l.preview.map((p) => p.title?.poster_path ?? null),
+    updatedAt: l.updated_at,
+  }));
+}
+
+export type ListContaining = { listId: number; name: string; contains: boolean };
+
+/** The lists the signed-in person can add to (their own, and ones they edit), for "Add to list". */
+export async function getListsContaining(
+  client: ScreenbuffClient,
+  titleId: number,
+): Promise<ListContaining[]> {
+  const me = await currentUserId(client);
+  const [owned, shared] = await Promise.all([
+    client.from("lists").select("id, name, updated_at").eq("owner_id", me),
+    client
+      .from("list_collaborators")
+      .select("list:lists!inner(id, name, updated_at, is_collaborative)")
+      .eq("user_id", me)
+      .eq("status", "accepted"),
+  ]);
+  if (owned.error) throw owned.error;
+  if (shared.error) throw shared.error;
+  type Candidate = { id: number; name: string; updated_at: string };
+  const sharedLists = (
+    shared.data as unknown as { list: Candidate & { is_collaborative: boolean } }[]
+  )
+    .map((c) => c.list)
+    .filter((l) => l.is_collaborative);
+  // Being on a list isn't enough: edit rights also need the owner to still be a friend.
+  const editable = await Promise.all(
+    sharedLists.map(async (l) => {
+      const { data, error } = await client.rpc("can_edit_list", { p_list_id: l.id });
+      if (error) throw error;
+      return data ? l : null;
+    }),
+  );
+  const lists: Candidate[] = [...owned.data, ...editable.filter((l): l is NonNullable<typeof l> => !!l)];
+  if (lists.length === 0) return [];
+  const { data: held, error } = await client
+    .from("list_entries")
+    .select("list_id")
+    .eq("title_id", titleId)
+    .in(
+      "list_id",
+      lists.map((l) => l.id),
+    );
+  if (error) throw error;
+  const containing = new Set(held.map((h) => h.list_id));
+  return lists
+    .sort((a, b) => b.updated_at.localeCompare(a.updated_at) || b.id - a.id)
+    .map((l) => ({ listId: l.id, name: l.name, contains: containing.has(l.id) }));
+}
+
+/** Owner only. The person must be a friend (you follow each other) and the list collaborative. */
+export async function inviteCollaborator(
+  client: ScreenbuffClient,
+  listId: number,
+  username: string,
+): Promise<void> {
+  const { error } = await client.rpc("invite_collaborator", {
+    p_list_id: listId,
+    p_username: username,
+  });
+  if (error) fail(error);
+}
+
+export async function answerListInvite(
+  client: ScreenbuffClient,
+  listId: number,
+  accept: boolean,
+): Promise<void> {
+  const { error } = await client.rpc("answer_list_invite", {
+    p_list_id: listId,
+    p_accept: accept,
+  });
+  if (error) fail(error);
+}
+
+/** Leaves a list you collaborate on (or drops an invite). */
+export async function leaveList(client: ScreenbuffClient, listId: number): Promise<void> {
+  const { error } = await client.rpc("leave_list", { p_list_id: listId });
+  if (error) fail(error);
+}
+
+/** Owner only. */
+export async function removeCollaborator(
+  client: ScreenbuffClient,
+  listId: number,
+  username: string,
+): Promise<void> {
+  const { error } = await client.rpc("remove_collaborator", {
+    p_list_id: listId,
+    p_username: username,
+  });
+  if (error) fail(error);
+}
+
+export async function likeList(client: ScreenbuffClient, listId: number): Promise<void> {
+  const me = await currentUserId(client);
+  const { error } = await client
+    .from("list_likes")
+    .upsert({ user_id: me, list_id: listId }, { ignoreDuplicates: true });
+  if (error) fail(error);
+}
+
+export async function unlikeList(client: ScreenbuffClient, listId: number): Promise<void> {
+  const me = await currentUserId(client);
+  const { error } = await client
+    .from("list_likes")
+    .delete()
+    .eq("list_id", listId)
+    .eq("user_id", me);
+  if (error) throw error;
+}
