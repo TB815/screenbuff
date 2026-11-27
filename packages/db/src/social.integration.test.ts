@@ -1,6 +1,7 @@
 // Runs against the LOCAL Supabase stack (needs SUPABASE_URL and SUPABASE_ANON_KEY; see
 // `supabase status -o env`). Uses the seeded show Harbor Lights (tmdb 900000002) and users alice/bob.
 // Run with: pnpm --filter @screenbuff/db test:integration
+// (That script runs files one at a time as a safety net: these tests share the seeded users.)
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createScreenbuffClient, type ScreenbuffClient } from "./client";
 import { ensureTitle, searchPeopleAndLists } from "./catalog";
@@ -193,6 +194,10 @@ describe("follows, watchlist, lists, comments, notifications and feed (local sta
     await setNotificationSetting(alice, "list_like", false);
     expect((await getNotificationSettings(alice)).list_like).toBe(false);
     expect((await getNotificationSettings(alice)).comment).toBe(true);
+    await expect(likeList(alice, listId)).rejects.toMatchObject({
+      name: "ListError",
+      reason: "own_list",
+    });
     await likeList(bob, listId);
     expect((await getList(bob, listId))?.likeCount).toBe(1);
     expect((await getList(bob, listId))?.likedByMe).toBe(true);

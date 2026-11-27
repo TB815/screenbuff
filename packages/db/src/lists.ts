@@ -21,7 +21,8 @@ export type ListReason =
   | "not_in_list"
   | "invite_not_found"
   | "cannot_invite_self"
-  | "user_not_found";
+  | "user_not_found"
+  | "own_list";
 
 export class ListError extends Error {
   readonly reason: ListReason;
@@ -43,6 +44,7 @@ const MESSAGE_REASONS: readonly [string, ListReason][] = [
   ["invite_not_found", "invite_not_found"],
   ["cannot_invite_self", "cannot_invite_self"],
   ["user_not_found", "user_not_found"],
+  ["cannot_like_own_list", "own_list"],
 ];
 
 function fail(error: { code?: string; message: string }): never {
