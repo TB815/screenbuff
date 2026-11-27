@@ -249,6 +249,15 @@ describe("ListEntryRow", () => {
     expect(screen.queryByLabelText("Remove Harbor Lights")).toBeNull();
     expect(screen.getByText("Rewatch yearly")).toBeTruthy();
   });
+  it("links the title and says who added it", () => {
+    wrap(
+      <ListEntryRow {...entry} editable={false} href="/movie/1-harbor-lights" addedBy="bea" />,
+    );
+    expect(screen.getByRole("link", { name: "Harbor Lights" }).getAttribute("href")).toBe(
+      "/movie/1-harbor-lights",
+    );
+    expect(screen.getByText("added by @bea")).toBeTruthy();
+  });
   it("offers move, remove and edit note when editable", () => {
     const f = { up: vi.fn(), down: vi.fn(), rm: vi.fn(), note: vi.fn() };
     const { container } = wrap(

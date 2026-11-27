@@ -8,6 +8,7 @@ import { focusRing } from "./focus";
 import { IconButton } from "./IconButton";
 import { MiniPoster } from "./MiniPoster";
 import { RankNumeral } from "./RankNumeral";
+import { TextLink } from "./TextLink";
 
 export interface ListEntryRowProps {
   /** Shown as a big number for ranked lists. */
@@ -19,6 +20,12 @@ export interface ListEntryRowProps {
   year?: string;
   /** The list owner's note on this title. */
   note: string | null;
+  /** Who added it, without the @ (collaborative lists show "added by @name"). */
+  addedBy?: string | null;
+  /** The title's page: makes the title a link on the web. */
+  href?: string;
+  /** What pressing the title does on phones, which have no address bar. */
+  onPressTitle?: () => void;
   /** Owner view: shows the controls. */
   editable: boolean;
   /** Leave out on the first row. */
@@ -42,6 +49,9 @@ export function ListEntryRow({
   imageUrl,
   year,
   note,
+  addedBy,
+  href,
+  onPressTitle,
   editable,
   onMoveUp,
   onMoveDown,
@@ -84,7 +94,13 @@ export function ListEntryRow({
           lineHeight={textLineHeight(20)}
           fontWeight={fontWeight.semibold}
         >
-          {title}
+          {href ? (
+            <TextLink href={href} onPress={onPressTitle} color="$text">
+              {title}
+            </TextLink>
+          ) : (
+            title
+          )}
           <Text
             color="$textMuted"
             fontFamily={fontFamilies.mono}
@@ -113,6 +129,16 @@ export function ListEntryRow({
             lineHeight={textLineHeight(Math.round(fontSize.reviewSm * 1.5))}
           >
             {note}
+          </Text>
+        ) : null}
+        {addedBy ? (
+          <Text
+            color="$textMuted"
+            fontFamily={fontFamilies.ui}
+            fontSize={fontSize.caption}
+            lineHeight={textLineHeight(16)}
+          >
+            {`added by @${addedBy}`}
           </Text>
         ) : null}
         {editable && onEditNote ? (

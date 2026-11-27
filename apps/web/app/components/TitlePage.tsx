@@ -39,6 +39,7 @@ import { TextLink } from "./TextLink";
 import { CastTab } from "./title/CastTab";
 import { CommunityRating } from "./title/CommunityRating";
 import { DetailsTab } from "./title/DetailsTab";
+import { ListActions } from "./title/ListActions";
 import { MyTop5 } from "./title/MyTop5";
 import { ReviewsTab } from "./title/ReviewsTab";
 import { Top5Dialog } from "./Top5Dialog";
@@ -56,6 +57,8 @@ export interface TitlePageProps {
   myTop5: Top5Row[];
   /** Episodes of this show they've checked off. */
   watchedEpisodeIds: number[];
+  /** Whether it is on their watchlist. */
+  onWatchlist: boolean;
 }
 
 type Logging = { kind: "movie" | "show" } | { kind: "season"; season: SeasonWithEpisodes };
@@ -87,6 +90,7 @@ export function TitlePage({
   myLogs,
   myTop5,
   watchedEpisodeIds,
+  onWatchlist,
 }: TitlePageProps) {
   const router = useRouter();
   const tv = title.media_type === "tv";
@@ -139,6 +143,12 @@ export function TitlePage({
               label={myRating !== null ? `You rated it ${formatRating(myRating)}` : "Log it"}
               variant={myRating !== null ? "secondary" : "primary"}
               onPress={openLog}
+            />
+            <ListActions
+              titleId={title.id}
+              mediaType={tv ? "tv" : "movie"}
+              signedIn={signedIn}
+              onWatchlist={onWatchlist}
             />
             {trailer ? (
               <XStack justifyContent="center" paddingVertical={8}>

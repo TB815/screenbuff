@@ -1,65 +1,7 @@
-import { expect, test, type Browser, type BrowserContext, type Page } from "@playwright/test";
-import {
-  AMELIE,
-  deleteAccount,
-  newUserAtHome,
-  openLogDialog,
-  rate,
-  skipSetup,
-  waitForApp,
-} from "./helpers";
+import { expect, test } from "@playwright/test";
+import { AMELIE, cleanUpAccounts, openLogDialog, openProfile, rate, waitForApp } from "./helpers";
 
-// Pages whose accounts each test made, deleted after it even when it failed (newest first).
-// A page is registered before signing up, so a failure partway through sign-up still cleans up.
-const made: { page: Page; context?: BrowserContext }[] = [];
-
-/** Deletes the page's account, finishing setup first if sign-up stopped partway through it. */
-async function cleanUp(page: Page) {
-  await page.goto("/settings/account");
-  await waitForApp(page);
-  // Signed out (the account never got made): nothing to delete.
-  if (/\/sign-in$/.test(page.url())) return;
-  if (/\/welcome\/favorites$/.test(page.url())) await skipSetup(page);
-  if (/\/welcome\/services$/.test(page.url())) {
-    await page.getByRole("button", { name: "Skip for now" }).click();
-    await expect(page).toHaveURL(/\/home$/);
-  }
-  await deleteAccount(page);
-}
-
-test.afterEach(async () => {
-  const testInfo = test.info();
-  const errors: unknown[] = [];
-  for (const { page, context } of made.splice(0).reverse()) {
-    try {
-      await cleanUp(page);
-    } catch (error) {
-      errors.push(error);
-    }
-    await context?.close();
-  }
-  // A failed test already reports its own error; only a clean-up failure after a pass is news.
-  if (errors.length && testInfo.status === testInfo.expectedStatus) throw errors[0];
-});
-
-/** A new user on this page, registered for clean-up before sign-up starts. */
-async function userOn(page: Page) {
-  made.push({ page });
-  return newUserAtHome(page);
-}
-
-/** A second person in their own browser window, registered for clean-up the same way. */
-async function otherUser(browser: Browser) {
-  const context = await browser.newContext();
-  const page = await context.newPage();
-  made.push({ page, context });
-  return { context, page, ...(await newUserAtHome(page)) };
-}
-
-async function openProfile(page: Page, username: string, tab?: string) {
-  await page.goto(`/u/${username}${tab ? `?tab=${tab}` : ""}`);
-  await waitForApp(page);
-}
+const { userOn, otherUser } = cleanUpAccounts();
 
 test("follow-public", async ({ page, browser }) => {
   const a = await userOn(page);

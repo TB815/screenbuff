@@ -2,6 +2,7 @@
 // "use client" file reach the server only as references, so they live here instead.
 
 export const DIARY_PAGE_SIZE = 50;
+export const WATCHLIST_PAGE_SIZE = 60;
 
 export const PROFILE_TABS = ["Profile", "Diary", "Lists", "Watchlist"] as const;
 export type ProfileTabName = (typeof PROFILE_TABS)[number];

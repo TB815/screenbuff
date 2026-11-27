@@ -2,9 +2,11 @@ import { describe, expect, it } from "vitest";
 import {
   diaryDay,
   formatRuntime,
+  likeCountLabel,
   localToday,
   monthHeading,
   ratingCountLabel,
+  timeAgo,
   titleMetaLine,
   watchedLabel,
   yearOf,
@@ -66,5 +68,31 @@ describe("diary dates", () => {
   });
   it("names the month", () => {
     expect(monthHeading("2026-11-02")).toBe("November 2026");
+  });
+});
+
+describe("timeAgo", () => {
+  const now = new Date(2026, 10, 26, 12, 0);
+  const ago = (ms: number) => new Date(now.getTime() - ms).toISOString();
+  it("counts minutes, hours and days", () => {
+    expect(timeAgo(ago(20_000), now)).toBe("now");
+    expect(timeAgo(ago(5 * 60_000), now)).toBe("5m");
+    expect(timeAgo(ago(3 * 3_600_000), now)).toBe("3h");
+    expect(timeAgo(ago(2 * 86_400_000), now)).toBe("2d");
+  });
+  it("shows the date after a week, with the year when it isn't this year", () => {
+    expect(timeAgo(new Date(2026, 2, 2, 9).toISOString(), now)).toBe("Mar 2");
+    expect(timeAgo(new Date(2025, 11, 31, 9).toISOString(), now)).toBe("Dec 31, 2025");
+  });
+  it("calls a time slightly in the future now (clock drift)", () => {
+    expect(timeAgo(ago(-5_000), now)).toBe("now");
+  });
+});
+
+describe("likeCountLabel", () => {
+  it("says like or likes", () => {
+    expect(likeCountLabel(0)).toBe("0 likes");
+    expect(likeCountLabel(1)).toBe("1 like");
+    expect(likeCountLabel(1204)).toBe("1,204 likes");
   });
 });

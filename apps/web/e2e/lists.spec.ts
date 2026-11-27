@@ -1,0 +1,179 @@
+import { expect, test, type Page } from "@playwright/test";
+import { AMELIE, cleanUpAccounts, openLogDialog, openProfile, rate, waitForApp } from "./helpers";
+
+const { userOn, otherUser } = cleanUpAccounts();
+
+/** Makes a list from /lists/new and waits for its page. Returns the list page's address. */
+async function makeList(
+  page: Page,
+  name: string,
+  options: { ranked?: boolean; collaborative?: boolean } = {},
+): Promise<string> {
+  await page.goto("/lists/new");
+  await waitForApp(page);
+  await page.getByRole("textbox", { name: "Name" }).fill(name);
+  if (options.ranked) await page.getByRole("switch", { name: "Ranked" }).click();
+  if (options.collaborative) {
+    await page.getByRole("switch", { name: "Friends can add to this list" }).click();
+  }
+  await page.getByRole("button", { name: "Create", exact: true }).click();
+  await expect(page).toHaveURL(/\/list\/\d+-[a-z0-9-]+$/);
+  await waitForApp(page);
+  await expect(page.getByRole("heading", { name, level: 1 })).toBeVisible();
+  return new URL(page.url()).pathname;
+}
+
+/** Adds a title from the list page's search box. */
+async function addTitle(page: Page, query: string, name: string) {
+  const search = page.getByRole("searchbox", { name: "Search titles to add" });
+  await search.fill(query);
+  const added = page.waitForResponse((r) => r.url().includes("/rpc/add_to_list"));
+  await page.getByRole("button", { name: `Add ${name}` }).click();
+  expect((await added).ok()).toBe(true);
+  await expect(entries(page).filter({ hasText: name })).toHaveCount(1);
+}
+
+function entries(page: Page) {
+  return page.getByRole("list", { name: "Titles in this list" }).getByRole("listitem");
+}
+
+async function entryNames(page: Page): Promise<string[]> {
+  const names = ["The Long Intermission", "Harbor Lights", "Amélie Rêve"];
+  const texts = await entries(page).allTextContents();
+  return texts.map((t) => names.find((n) => t.includes(n)) ?? t);
+}
+
+test("watchlist-toggle-and-clear-on-log", async ({ page }) => {
+  const a = await userOn(page);
+
+  await openProfile(page, a.username, "watchlist");
+  await expect(
+    page.getByText("Nothing on your watchlist yet. Tap Watchlist on any movie or show."),
+  ).toBeVisible();
+
+  await page.goto(AMELIE);
+  await waitForApp(page);
+  await page.getByRole("button", { name: "Watchlist", exact: true }).click();
+  await expect(page.getByRole("button", { name: "On your watchlist" })).toBeVisible();
+  await page.reload();
+  await waitForApp(page);
+  await expect(page.getByRole("button", { name: "On your watchlist" })).toBeVisible();
+
+  await openProfile(page, a.username, "watchlist");
+  await expect(page.getByRole("link", { name: "Amélie Rêve" })).toBeVisible();
+
+  // Logging a title takes it off the watchlist.
+  await page.goto(AMELIE);
+  const dialog = await openLogDialog(page);
+  await rate(page, 4);
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByRole("button", { name: "Watchlist", exact: true })).toBeVisible();
+
+  await openProfile(page, a.username, "watchlist");
+  await expect(
+    page.getByText("Nothing on your watchlist yet. Tap Watchlist on any movie or show."),
+  ).toBeVisible();
+  await expect(page.getByRole("link", { name: "Amélie Rêve" })).toHaveCount(0);
+});
+
+test("create-ranked-list", async ({ page }) => {
+  const a = await userOn(page);
+  const path = await makeList(page, "Train Movies", { ranked: true });
+  expect(path).toMatch(/-train-movies$/);
+
+  await addTitle(page, "intermission", "The Long Intermission");
+  await addTitle(page, "harbor", "Harbor Lights");
+  await addTitle(page, "amelie", "Amélie Rêve");
+  expect(await entryNames(page)).toEqual(["The Long Intermission", "Harbor Lights", "Amélie Rêve"]);
+
+  const saved = page.waitForResponse((r) => r.url().includes("/rpc/reorder_list"));
+  await page.getByRole("button", { name: "Move Amélie Rêve up" }).click();
+  expect((await saved).ok()).toBe(true);
+  expect(await entryNames(page)).toEqual(["The Long Intermission", "Amélie Rêve", "Harbor Lights"]);
+
+  await page.reload();
+  await waitForApp(page);
+  expect(await entryNames(page)).toEqual(["The Long Intermission", "Amélie Rêve", "Harbor Lights"]);
+  // Ranked lists are numbered.
+  await expect(entries(page).nth(1)).toContainText("2");
+
+  // The bare id (as in notification links) moves to the full address.
+  const id = /\/list\/(\d+)-/.exec(path)![1];
+  await page.goto(`/list/${id}`);
+  await expect(page).toHaveURL(new RegExp(`${path}$`));
+
+  // It shows on the profile's Lists tab.
+  await openProfile(page, a.username, "lists");
+  await expect(page.getByRole("link", { name: /Train Movies/ })).toBeVisible();
+});
+
+test("collaborative-list", async ({ page, browser }) => {
+  const a = await userOn(page);
+  const b = await otherUser(browser);
+
+  // A and B follow each other, so they are friends.
+  await openProfile(b.page, a.username);
+  await b.page.getByRole("button", { name: "Follow", exact: true }).click();
+  await expect(b.page.getByRole("button", { name: "Following", exact: true })).toBeVisible();
+  await openProfile(page, b.username);
+  await page.getByRole("button", { name: "Follow", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Following", exact: true })).toBeVisible();
+
+  const path = await makeList(page, "Road Trip", { collaborative: true });
+  await page.getByRole("button", { name: "Invite a friend" }).click();
+  const invite = page.getByRole("dialog", { name: "Invite a friend" });
+  await expect(invite).toBeVisible();
+  await invite.getByRole("searchbox", { name: "Search your friends" }).fill(b.username.slice(0, 6));
+  await invite.getByRole("button", { name: `Invite @${b.username}` }).click();
+  await expect(invite.getByText("Invited")).toBeVisible();
+  await invite.getByRole("button", { name: "Close" }).click();
+
+  await b.page.goto(path);
+  await waitForApp(b.page);
+  await expect(b.page.getByText(`@${a.username} invited you to add to this list.`)).toBeVisible();
+  await expect(b.page.getByRole("searchbox", { name: "Search titles to add" })).toHaveCount(0);
+  await b.page.getByRole("button", { name: "Accept invitation" }).click();
+  await expect(b.page.getByRole("button", { name: "Accept invitation" })).toHaveCount(0);
+  await addTitle(b.page, "harbor", "Harbor Lights");
+
+  await page.reload();
+  await waitForApp(page);
+  const entry = entries(page).filter({ hasText: "Harbor Lights" });
+  await expect(entry).toContainText(`added by @${b.username}`);
+  await expect(page.getByRole("link", { name: `@${b.username}` }).first()).toBeVisible();
+  await expect(page.getByRole("button", { name: `Remove @${b.username}` })).toBeVisible();
+});
+
+test("list-like-and-comment", async ({ page, browser }) => {
+  const a = await userOn(page);
+  const path = await makeList(page, "Cozy Picks");
+  await expect(page.getByText("0 likes")).toBeVisible();
+
+  const b = await otherUser(browser);
+  await b.page.goto(path);
+  await waitForApp(b.page);
+  const like = b.page.getByRole("button", { name: "Like this list" });
+  await expect(like).toHaveAttribute("aria-pressed", "false");
+  await like.click();
+  await expect(like).toHaveAttribute("aria-pressed", "true");
+  await expect(b.page.getByText("1 like", { exact: true })).toBeVisible();
+
+  await b.page.getByRole("textbox", { name: "Write a comment" }).fill(`@${a.username} great`);
+  await b.page.getByRole("button", { name: "Post", exact: true }).click();
+  const posted = b.page.getByRole("article").filter({ hasText: `@${b.username}` });
+  await expect(posted).toContainText(`@${a.username} great`);
+  await expect(b.page.getByRole("textbox", { name: "Write a comment" })).toHaveValue("");
+
+  await page.reload();
+  await waitForApp(page);
+  await expect(page.getByText("1 like", { exact: true })).toBeVisible();
+  // The owner can't like their own list.
+  await expect(page.getByRole("button", { name: "Like this list" })).toHaveCount(0);
+  const comment = page.getByRole("article").filter({ hasText: `@${b.username}` });
+  await expect(comment).toContainText(`@${a.username} great`);
+  await expect(comment.getByRole("link", { name: `@${a.username}` })).toHaveAttribute(
+    "href",
+    `/u/${a.username}`,
+  );
+});

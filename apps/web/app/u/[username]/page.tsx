@@ -3,8 +3,12 @@ import {
   getFavorites,
   getFollowCounts,
   getRecentReviews,
+  getUserLists,
+  getWatchlist,
   type DiaryEntry,
   type FollowCounts,
+  type ListSummary,
+  type WatchlistCard,
 } from "@screenbuff/db";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
@@ -12,7 +16,7 @@ import { decodeParam } from "../../../lib/loaders";
 import { createClient } from "../../../lib/supabase/server";
 import { loadProfileAccess } from "./access";
 import { ProfileView } from "./ProfileView";
-import { DIARY_PAGE_SIZE, tabFrom } from "./tabs";
+import { DIARY_PAGE_SIZE, tabFrom, WATCHLIST_PAGE_SIZE } from "./tabs";
 
 type Params = { params: Promise<{ username: string }>; searchParams: Promise<{ tab?: string }> };
 
@@ -52,12 +56,16 @@ export default async function ProfilePage({ params, searchParams }: Params) {
   if (!canSee) return <ProfileView {...shared} hidden />;
 
   const tab = tabFrom(tabParam);
-  const [favorites, reviews, diary] = await Promise.all([
+  const [favorites, reviews, diary, lists, watchlist] = await Promise.all([
     tab === "Profile" ? getFavorites(client, profile.id) : Promise.resolve(null),
     tab === "Profile" ? getRecentReviews(client, profile.id) : Promise.resolve<DiaryEntry[]>([]),
     tab === "Diary"
       ? getDiary(client, profile.id, { limit: DIARY_PAGE_SIZE })
       : Promise.resolve<DiaryEntry[]>([]),
+    tab === "Lists" ? getUserLists(client, profile.id) : Promise.resolve<ListSummary[]>([]),
+    tab === "Watchlist"
+      ? getWatchlist(client, profile.id, { limit: WATCHLIST_PAGE_SIZE })
+      : Promise.resolve<WatchlistCard[]>([]),
   ]);
   return (
     <ProfileView
@@ -66,6 +74,8 @@ export default async function ProfilePage({ params, searchParams }: Params) {
       favorites={favorites ?? { movie: [], tv: [] }}
       reviews={reviews}
       diary={diary}
+      lists={lists}
+      watchlist={watchlist}
     />
   );
 }

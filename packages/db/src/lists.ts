@@ -440,3 +440,39 @@ export async function unlikeList(client: ScreenbuffClient, listId: number): Prom
     .eq("user_id", me);
   if (error) throw error;
 }
+
+/**
+ * People invited to a list who haven't answered yet, oldest invite first. The owner sees all of
+ * them; an invitee sees only themselves (so "is there an invite for me?" is a check for your id).
+ */
+export async function getListInvites(
+  client: ScreenbuffClient,
+  listId: number,
+): Promise<UserRow[]> {
+  const { data, error } = await client
+    .from("list_collaborators")
+    .select(`user:profiles!user_id!inner(${USER_ROW_COLUMNS})`)
+    .eq("list_id", listId)
+    .eq("status", "invited")
+    .order("invited_at");
+  if (error) throw error;
+  return (data as unknown as { user: UserRow }[]).map((c) => c.user);
+}
+
+const LIST_ERROR_COPY: Partial<Record<ListReason, string>> = {
+  duplicate: "That's already on this list.",
+  full: `A list can hold up to ${LIST_MAX_ENTRIES} titles.`,
+  reorder_mismatch: "This list changed while you were editing. Reload to see the latest.",
+  not_a_friend: "You can only invite people who follow you and whom you follow.",
+  not_collaborative: "Turn on “Friends can add to this list” first.",
+  forbidden: "You can't change this list.",
+  invite_not_found: "That invitation is no longer open.",
+  user_not_found: "This account no longer exists.",
+  own_list: "You can't like your own list.",
+};
+
+/** What to tell people when a list change fails. */
+export function listErrorCopy(error: unknown): string {
+  const copy = error instanceof ListError ? LIST_ERROR_COPY[error.reason] : undefined;
+  return copy ?? "Something went wrong. Try again.";
+}

@@ -1,14 +1,28 @@
 "use client";
 
-import type { DiaryEntry, FollowCounts, TitleCard } from "@screenbuff/db";
+import type {
+  DiaryEntry,
+  FollowCounts,
+  ListSummary,
+  TitleCard,
+  WatchlistCard,
+} from "@screenbuff/db";
 import { Body, EmptyState, ProfileHeader, Tabs } from "@screenbuff/ui";
 import { useRouter } from "next/navigation";
 import { YStack } from "tamagui";
 import { Content } from "../../components/Content";
 import { DiaryTab } from "./DiaryTab";
+import { ListsTab } from "./ListsTab";
 import { ProfileTab } from "./ProfileTab";
 import { UnfollowDialog } from "./UnfollowDialog";
-import { DIARY_PAGE_SIZE, PROFILE_TABS, type ProfileTabName, tabQuery } from "./tabs";
+import { WatchlistTab } from "./WatchlistTab";
+import {
+  DIARY_PAGE_SIZE,
+  PROFILE_TABS,
+  type ProfileTabName,
+  tabQuery,
+  WATCHLIST_PAGE_SIZE,
+} from "./tabs";
 import { type FollowButtonState, useFollow } from "./useFollow";
 
 export type ProfilePerson = {
@@ -35,6 +49,8 @@ type Props = {
       favorites: { movie: TitleCard[]; tv: TitleCard[] };
       reviews: DiaryEntry[];
       diary: DiaryEntry[];
+      lists: ListSummary[];
+      watchlist: WatchlistCard[];
     }
 );
 
@@ -94,11 +110,15 @@ export function ProfileView(props: Props) {
             {props.tab === "Diary" ? (
               <DiaryTab userId={person.id} initial={props.diary} pageSize={DIARY_PAGE_SIZE} />
             ) : props.tab === "Lists" ? (
-              <EmptyState title="No lists yet">Lists show up here.</EmptyState>
+              <ListsTab username={person.username} isSelf={isSelf} lists={props.lists} />
             ) : props.tab === "Watchlist" ? (
-              <EmptyState title="Nothing on the watchlist yet">
-                Movies and shows saved for later show up here.
-              </EmptyState>
+              <WatchlistTab
+                userId={person.id}
+                username={person.username}
+                isSelf={isSelf}
+                initial={props.watchlist}
+                pageSize={WATCHLIST_PAGE_SIZE}
+              />
             ) : (
               <ProfileTab
                 isSelf={isSelf}

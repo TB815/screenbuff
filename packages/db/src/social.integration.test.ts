@@ -21,11 +21,14 @@ import {
 import { addToWatchlist, getWatchlist, isOnWatchlist, removeFromWatchlist } from "./watchlist";
 import {
   addToList,
+  answerListInvite,
   createList,
   deleteList,
   getList,
+  getListInvites,
   getListsContaining,
   getUserLists,
+  inviteCollaborator,
   likeList,
   ListError,
   unlikeList,
@@ -250,5 +253,28 @@ describe("follows, watchlist, lists, comments, notifications and feed (local sta
       reason: "request_not_found",
     });
     await setAccountPrivate(alice, false);
+  });
+
+  it("lists pending invites to the owner and to the invitee only", async () => {
+    await followUser(bob, "alice");
+    await followUser(alice, bobName);
+    const shared = await createList(alice, {
+      name: "Shared picks",
+      description: null,
+      ranked: false,
+      collaborative: true,
+    });
+    try {
+      expect(await getListInvites(alice, shared)).toEqual([]);
+      await inviteCollaborator(alice, shared, bobName);
+      expect((await getListInvites(alice, shared)).map((u) => u.id)).toEqual([bobId]);
+      expect((await getListInvites(bob, shared)).map((u) => u.id)).toEqual([bobId]);
+      await answerListInvite(bob, shared, true);
+      expect(await getListInvites(alice, shared)).toEqual([]);
+      expect((await getList(alice, shared))?.collaborators.map((u) => u.id)).toEqual([bobId]);
+    } finally {
+      await deleteList(alice, shared).catch(() => undefined);
+      await unfollowUser(alice, bobName).catch(() => undefined);
+    }
   });
 });

@@ -1,5 +1,5 @@
 // Shared steps for the e2e specs: sign up with an email code, get through setup, clean up.
-import { expect, type Browser, type Page } from "@playwright/test";
+import { expect, test, type Browser, type BrowserContext, type Page } from "@playwright/test";
 import { seenMessages, waitForCode } from "./mailpit";
 
 export const random = () => Math.random().toString(36).slice(2, 10);
@@ -104,4 +104,62 @@ export async function rate(page: Page, stars: number) {
   for (let i = 0; i < 10; i++) await slider.press("ArrowLeft");
   for (let i = 1; i < stars * 2; i++) await slider.press("ArrowRight");
   await expect(slider).toHaveAttribute("aria-valuenow", String(stars));
+}
+
+/** Deletes the page's account, finishing setup first if sign-up stopped partway through it. */
+async function cleanUp(page: Page) {
+  await page.goto("/settings/account");
+  await waitForApp(page);
+  // Signed out (the account never got made): nothing to delete.
+  if (/\/sign-in$/.test(page.url())) return;
+  if (/\/welcome\/favorites$/.test(page.url())) await skipSetup(page);
+  if (/\/welcome\/services$/.test(page.url())) {
+    await page.getByRole("button", { name: "Skip for now" }).click();
+    await expect(page).toHaveURL(/\/home$/);
+  }
+  await deleteAccount(page);
+}
+
+/**
+ * Call once at the top of a spec. Every account a test makes through `userOn` or `otherUser` is
+ * deleted after the test (newest first), even when it failed. A page is registered before
+ * signing up, so a failure partway through sign-up still cleans up.
+ */
+export function cleanUpAccounts() {
+  const made: { page: Page; context?: BrowserContext }[] = [];
+
+  test.afterEach(async () => {
+    const testInfo = test.info();
+    const errors: unknown[] = [];
+    for (const { page, context } of made.splice(0).reverse()) {
+      try {
+        await cleanUp(page);
+      } catch (error) {
+        errors.push(error);
+      }
+      await context?.close();
+    }
+    // A failed test already reports its own error; only a clean-up failure after a pass is news.
+    if (errors.length && testInfo.status === testInfo.expectedStatus) throw errors[0];
+  });
+
+  return {
+    /** A new user on this page. */
+    userOn(page: Page) {
+      made.push({ page });
+      return newUserAtHome(page);
+    },
+    /** A second person in their own browser window. */
+    async otherUser(browser: Browser) {
+      const context = await browser.newContext();
+      const page = await context.newPage();
+      made.push({ page, context });
+      return { context, page, ...(await newUserAtHome(page)) };
+    },
+  };
+}
+
+export async function openProfile(page: Page, username: string, tab?: string) {
+  await page.goto(`/u/${username}${tab ? `?tab=${tab}` : ""}`);
+  await waitForApp(page);
 }

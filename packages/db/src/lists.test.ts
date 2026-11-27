@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ListError, moveEntry, validateListName } from "./lists";
+import { listErrorCopy, ListError, moveEntry, validateListName } from "./lists";
 
 describe("validateListName", () => {
   it("trims and accepts a normal name", () => {
@@ -42,5 +42,13 @@ describe("ListError", () => {
     const error = new ListError("not_a_friend");
     expect(error.reason).toBe("not_a_friend");
     expect(error.name).toBe("ListError");
+  });
+});
+
+describe("listErrorCopy", () => {
+  it("explains known reasons and falls back for anything else", () => {
+    expect(listErrorCopy(new ListError("duplicate"))).toBe("That's already on this list.");
+    expect(listErrorCopy(new ListError("full"))).toBe("A list can hold up to 500 titles.");
+    expect(listErrorCopy(new Error("offline"))).toBe("Something went wrong. Try again.");
   });
 });
