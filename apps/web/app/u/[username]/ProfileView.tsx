@@ -25,7 +25,7 @@ type Props = {
   isSelf: boolean;
   signedIn: boolean;
   followState: FollowButtonState;
-  /** Null when they couldn't be loaded (signed out) or you can't see them (private). */
+  /** Null when you can't see them (private) or they couldn't be loaded. */
   counts: FollowCounts | null;
 } & (
   | { hidden: true }
@@ -69,9 +69,9 @@ export function ProfileView(props: Props) {
             onOpenFollowers={() => router.push(`${base}/followers`)}
             onOpenFollowing={() => router.push(`${base}/following`)}
           />
-          {follow.failed ? (
+          {follow.error ? (
             <Body role="alert" color="$danger">
-              We couldn&apos;t update that just now. Try again.
+              {follow.error}
             </Body>
           ) : null}
         </YStack>

@@ -1,6 +1,6 @@
 "use client";
 
-import { answerFollowRequest, type UserRow as Person } from "@screenbuff/db";
+import { answerFollowRequest, FollowError, type UserRow as Person } from "@screenbuff/db";
 import { Body, Button, EmptyState, Heading, UserRow } from "@screenbuff/ui";
 import { useState } from "react";
 import { YStack } from "tamagui";
@@ -11,17 +11,25 @@ import { TextLink } from "../../components/TextLink";
 /** /settings/requests: people asking to follow your private account, each with Approve and Decline. */
 export function RequestsView({ initial }: { initial: Person[] }) {
   const [people, setPeople] = useState(initial);
+  // Which button is working: "approve:dana" or "decline:dana".
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   async function answer(username: string, accept: boolean) {
-    setBusy(username);
+    setBusy(`${accept ? "approve" : "decline"}:${username}`);
     setError(null);
+    const drop = () => setPeople((current) => current.filter((p) => p.username !== username));
     try {
       await answerFollowRequest(createClient(), username, accept);
-      setPeople((current) => current.filter((p) => p.username !== username));
-    } catch {
-      setError(`We couldn't answer @${username} just now. Try again.`);
+      drop();
+    } catch (e) {
+      if (e instanceof FollowError && e.reason === "request_not_found") {
+        // Taken back, or answered on another device: nothing left to answer.
+        drop();
+        setError("That request is no longer pending.");
+      } else {
+        setError(`We couldn't answer @${username} just now. Try again.`);
+      }
     } finally {
       setBusy(null);
     }
@@ -60,14 +68,17 @@ export function RequestsView({ initial }: { initial: Person[] }) {
                     <>
                       <Button
                         label="Approve"
+                        accessibilityLabel={`Approve @${name}`}
                         disabled={busy !== null}
-                        loading={busy === name}
+                        loading={busy === `approve:${name}`}
                         onPress={() => void answer(name, true)}
                       />
                       <Button
                         label="Decline"
+                        accessibilityLabel={`Decline @${name}`}
                         variant="secondary"
                         disabled={busy !== null}
+                        loading={busy === `decline:${name}`}
                         onPress={() => void answer(name, false)}
                       />
                     </>

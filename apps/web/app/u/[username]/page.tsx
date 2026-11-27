@@ -37,9 +37,11 @@ export default async function ProfilePage({ params, searchParams }: Params) {
     avatarUrl: profile.avatar_url,
     isPrivate: profile.is_private,
   };
-  // Counts need a signed-in viewer (follow_counts), and are hidden on a profile you can't see.
-  const counts: FollowCounts | null =
-    viewer && canSee ? await getFollowCounts(client, profile.id).catch(() => null) : null;
+  // Everyone (signed out too) sees the counts of a profile they can see; hidden otherwise.
+  // If they fail to load, the header leaves them out rather than showing 0.
+  const counts: FollowCounts | null = canSee
+    ? await getFollowCounts(client, profile.id).catch(() => null)
+    : null;
   const shared = {
     person,
     isSelf,

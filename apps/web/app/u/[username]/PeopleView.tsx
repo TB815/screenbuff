@@ -8,6 +8,7 @@ import {
   type UserRow as Person,
 } from "@screenbuff/db";
 import { Body, Button, EmptyState, Heading, UserRow } from "@screenbuff/ui";
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { YStack } from "tamagui";
 import { createClient } from "../../../lib/supabase/browser";
@@ -32,6 +33,7 @@ export function PeopleView({
   initial: Person[] | null;
   canRemove: boolean;
 }) {
+  const router = useRouter();
   const [people, setPeople] = useState(initial ?? []);
   const [page, setPage] = useState(0);
   const [hasMore, setHasMore] = useState((initial?.length ?? 0) === FOLLOW_PAGE_SIZE);
@@ -65,6 +67,8 @@ export function PeopleView({
     try {
       await removeFollower(createClient(), name);
       setPeople((current) => current.filter((p) => p.username !== name));
+      // So the profile's follower count is current when you go back to it.
+      router.refresh();
     } catch {
       setError(`We couldn't remove @${name} just now. Try again.`);
     } finally {
@@ -96,6 +100,7 @@ export function PeopleView({
                   canRemove ? (
                     <Button
                       label="Remove"
+                      accessibilityLabel={`Remove @${name}`}
                       variant="secondary"
                       loading={removing === name}
                       onPress={() => void remove(name)}

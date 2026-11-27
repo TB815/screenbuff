@@ -19,6 +19,11 @@ describe("components render through react-native-web", () => {
     fireEvent.click(b);
     expect(onPress).toHaveBeenCalledTimes(1);
   });
+  it("Button can have a fuller spoken name than its visible label", () => {
+    wrap(<Button label="Approve" accessibilityLabel="Approve @dana" onPress={() => {}} />);
+    const b = screen.getByRole("button", { name: "Approve @dana" });
+    expect(b.textContent).toContain("Approve");
+  });
   it.each([{ disabled: true }, { loading: true }])("Button does not activate when %o", (flag) => {
     const onPress = vi.fn();
     wrap(<Button label="Save" onPress={onPress} {...flag} />);
