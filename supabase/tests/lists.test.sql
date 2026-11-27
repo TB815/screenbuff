@@ -1,5 +1,5 @@
 begin;
-select plan(93);
+select plan(102);
 
 -- Users: A, B and D are public, C is private. B becomes A's friend (mutual follows) and collaborator.
 -- A follows C (approved), E follows C (pending), D is a stranger until the leave_list section.
@@ -128,6 +128,8 @@ select throws_ok($$select public.reorder_list((select id from f4_lists where k =
   'P0001', 'list_reorder_mismatch', 'reorder_list_exact: repeated id');
 select throws_ok($$select public.reorder_list((select id from f4_lists where k = 'l1'), (select array[m3, null] from f4_ids))$$,
   'P0001', 'list_reorder_mismatch', 'reorder_list_exact: null id');
+select throws_ok($$select public.reorder_list((select id from f4_lists where k = 'l1'), (select array[array[m3], array[m1]] from f4_ids))$$,
+  'P0001', 'list_reorder_mismatch', 'reorder_list_exact: 2-D array');
 
 -- ---------------------------------------------------------------- set_list_note, update_list, updated_at
 
@@ -222,10 +224,41 @@ set local request.jwt.claims = '{"sub":"bbbbbbbb-0000-0000-0000-0000000000f4","r
 select throws_ok($$select public.add_to_list((select id from f4_lists where k = 'l2'), (select m3 from f4_ids), null)$$,
   '42501', null, 'removed_collaborator_cannot_edit: after the owner unfollows');
 select ok(not public.can_edit_list((select id from f4_lists where k = 'l2')), 'removed_collaborator_cannot_edit: can_edit_list false');
+select is((select count(*) from public.list_collaborators where list_id = (select id from f4_lists where k = 'l2') and user_id = auth.uid()),
+  0::bigint, 'unfriending_removes_collaborator: row gone after unfollow');
 set local request.jwt.claims = '{"sub":"aaaaaaaa-0000-0000-0000-0000000000f4","role":"authenticated"}';
 select public.follow_user('f4_bob');
 set local request.jwt.claims = '{"sub":"bbbbbbbb-0000-0000-0000-0000000000f4","role":"authenticated"}';
-select ok(public.can_edit_list((select id from f4_lists where k = 'l2')), 'removed_collaborator_cannot_edit: friends again');
+select ok(not public.can_edit_list((select id from f4_lists where k = 'l2')), 'unfriending_removes_collaborator: re-follow does not restore rights');
+select throws_ok($$select public.add_to_list((select id from f4_lists where k = 'l2'), (select m3 from f4_ids), null)$$,
+  '42501', null, 'unfriending_removes_collaborator: re-follow, add_to_list refused');
+select is((select count(*) from public.list_collaborators where list_id = (select id from f4_lists where k = 'l2') and user_id = auth.uid()),
+  0::bigint, 'unfriending_removes_collaborator: re-follow does not bring the invite back');
+
+-- remove_follower ends the friendship too. An open invite is cleared the same way.
+set local request.jwt.claims = '{"sub":"aaaaaaaa-0000-0000-0000-0000000000f4","role":"authenticated"}';
+select public.invite_collaborator((select id from f4_lists where k = 'l2'), 'f4_bob');
+select public.remove_follower('f4_bob');
+select is((select count(*) from public.list_collaborators where list_id = (select id from f4_lists where k = 'l2')),
+  0::bigint, 'unfriending_removes_collaborator: remove_follower clears the invite');
+set local request.jwt.claims = '{"sub":"bbbbbbbb-0000-0000-0000-0000000000f4","role":"authenticated"}';
+select public.follow_user('f4_alice');
+set local request.jwt.claims = '{"sub":"aaaaaaaa-0000-0000-0000-0000000000f4","role":"authenticated"}';
+select public.invite_collaborator((select id from f4_lists where k = 'l2'), 'f4_bob');
+set local request.jwt.claims = '{"sub":"bbbbbbbb-0000-0000-0000-0000000000f4","role":"authenticated"}';
+select public.answer_list_invite((select id from f4_lists where k = 'l2'), true);
+set local request.jwt.claims = '{"sub":"aaaaaaaa-0000-0000-0000-0000000000f4","role":"authenticated"}';
+select public.remove_follower('f4_bob');
+select is((select count(*) from public.list_collaborators where list_id = (select id from f4_lists where k = 'l2')),
+  0::bigint, 'unfriending_removes_collaborator: remove_follower clears an accepted collaborator');
+-- Friends and collaborators again for the rest of the file.
+set local request.jwt.claims = '{"sub":"bbbbbbbb-0000-0000-0000-0000000000f4","role":"authenticated"}';
+select public.follow_user('f4_alice');
+set local request.jwt.claims = '{"sub":"aaaaaaaa-0000-0000-0000-0000000000f4","role":"authenticated"}';
+select public.invite_collaborator((select id from f4_lists where k = 'l2'), 'f4_bob');
+set local request.jwt.claims = '{"sub":"bbbbbbbb-0000-0000-0000-0000000000f4","role":"authenticated"}';
+select public.answer_list_invite((select id from f4_lists where k = 'l2'), true);
+select ok(public.can_edit_list((select id from f4_lists where k = 'l2')), 'removed_collaborator_cannot_edit: re-invited after re-friending');
 
 -- 3. the list stops being collaborative
 set local request.jwt.claims = '{"sub":"aaaaaaaa-0000-0000-0000-0000000000f4","role":"authenticated"}';
@@ -264,6 +297,10 @@ select throws_ok($$select public.add_to_list((select id from f4_lists where k = 
   '42501', null, 'stranger_cannot_edit: add_to_list');
 select throws_ok($$select public.remove_from_list((select id from f4_lists where k = 'l1'), (select m1 from f4_ids))$$,
   '42501', null, 'stranger_cannot_edit: remove_from_list');
+select throws_ok($$select public.add_to_list((select id from f4_lists where k = 'l1'), (select m1 from f4_ids), null)$$,
+  '42501', null, 'stranger_cannot_edit: add of a title already there is 42501, not list_duplicate');
+select throws_ok($$select public.remove_from_list((select id from f4_lists where k = 'l1'), (select show from f4_ids))$$,
+  '42501', null, 'stranger_cannot_edit: remove of a title not there is 42501, not not_in_list');
 select throws_ok($$select public.set_list_note((select id from f4_lists where k = 'l1'), (select m1 from f4_ids), 'x')$$,
   '42501', null, 'stranger_cannot_edit: set_list_note');
 select throws_ok($$select public.reorder_list((select id from f4_lists where k = 'l1'), (select array[m1, m3] from f4_ids))$$,
