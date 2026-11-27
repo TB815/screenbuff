@@ -11,6 +11,12 @@ describe("routeFor", () => {
     expect(routeFor(signedOut, "/home")).toBe("/sign-in");
     expect(routeFor(signedOut, "/welcome/username")).toBe("/sign-in");
     expect(routeFor(signedOut, "/settings/account")).toBe("/sign-in");
+    expect(routeFor(signedOut, "/notifications")).toBe("/sign-in");
+    expect(routeFor(signedOut, "/lists/new")).toBe("/sign-in");
+  });
+
+  it("keeps list pages (/list/...) public", () => {
+    expect(routeFor(signedOut, "/list/5-x")).toBeNull();
   });
 
   it("lets signed-out users see public paths", () => {

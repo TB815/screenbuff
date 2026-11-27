@@ -2,7 +2,9 @@ import { routeFor, type GateState } from "@screenbuff/db";
 
 // Screens only the app has, which also need you signed in: the Profile tab (the web uses
 // /u/[username] for your own profile too) and the Top 5 editor (a dialog on the web).
-const APP_ONLY_PROTECTED = ["/profile", "/top5"];
+// /notifications and /lists (list creation) are also in the shared web rules; they are repeated
+// here so the app never depends on that.
+const APP_ONLY_PROTECTED = ["/profile", "/top5", "/notifications", "/lists"];
 
 /**
  * Where the app should send someone on `path` instead, or null to let them stay. The same rules
