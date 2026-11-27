@@ -147,6 +147,32 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"follows": {
+                  Row: {
+                    "accepted_at": string | null,"created_at": string,"followee_id": string,"follower_id": string,"status": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "accepted_at"?: string | null,"created_at"?: string,"followee_id": string,"follower_id": string,"status": string
+                  }
+                  Update: {
+                    "accepted_at"?: string | null,"created_at"?: string,"followee_id"?: string,"follower_id"?: string,"status"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "follows_followee_id_fkey"
+      columns: ["followee_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "follows_follower_id_fkey"
+      columns: ["follower_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"log_revisions": {
                   Row: {
                     "contains_spoilers": boolean,"id": number,"log_id": number,"rating": number | null,"review": string | null,"revised_at": string
@@ -373,10 +399,16 @@ isOneToOne: false
             [_ in never]: never
           }
           Functions: {
-            "best_episodes":
+            "answer_follow_request":
+{ Args: { "p_accept": boolean,"p_username": string }; Returns: undefined
+                           },
+"best_episodes":
 { Args: { "p_limit"?: number,"p_title_id": number }; Returns: {
               "episode_id": number,"episode_number": number,"lists_total": number,"name": string,"points": number,"season_number": number,"share": number,"still_path": string
             }[]
+                           },
+"can_see_user":
+{ Args: { "p_owner": string }; Returns: boolean
                            },
 "catalog_replace_list":
 { Args: { "list_key": string,"title_ids": (number)[] }; Returns: undefined
@@ -419,8 +451,19 @@ isOneToOne: false
 "delete_my_account":
 { Args: Record<PropertyKey, never>; Returns: undefined
                            },
+"follow_counts":
+{ Args: { "p_user": string }; Returns: {
+              "followers": number,"following": number
+            }[]
+                           },
+"follow_user":
+{ Args: { "p_username": string }; Returns: string
+                           },
 "immutable_unaccent":
 { Args: { "": string }; Returns: string
+                           },
+"remove_follower":
+{ Args: { "p_username": string }; Returns: undefined
                            },
 "review_like_count":
 { Args: { "p_log_id": number }; Returns: number
@@ -448,6 +491,9 @@ isOneToOne: false
 { Args: { "p_limit"?: number,"p_offset"?: number,"p_title_id": number }; Returns: {
               "avatar_url": string,"contains_spoilers": boolean,"display_name": string,"is_rewatch": boolean,"like_count": number,"liked_by_me": boolean,"log_id": number,"rating": number,"review": string,"source": string,"user_id": string,"username": string,"watched_on": string
             }[]
+                           },
+"unfollow_user":
+{ Args: { "p_username": string }; Returns: undefined
                            }
           }
           Enums: {
