@@ -94,13 +94,13 @@ People can follow each other. Every account is either **public** (the default) o
 
 ### What a private account hides
 
-A private account's activity is visible only to the person themselves and to people they have approved. Everyone else, including people who aren't signed in, sees the profile's name and picture and nothing else. Hidden from them:
+A private account's activity is visible only to the person themselves and to people they have approved. Everyone else, including people who aren't signed in, sees the name, picture and @username, and nothing else. Hidden from them:
 
 - reviews, the diary, ratings shown on the profile, and Top 5s
 - lists, the watchlist, and likes
 - the follower and following lists, and their counts (shown as zero to people who can't see the account)
 - the account in the friends feed
-- comments the person wrote on other people's reviews and lists, which approved followers and the owner of that review or list can see but the public can't
+- comments they wrote on other people's reviews and lists (approved followers, and the owner of that review or list, can still see them)
 
 The rule is the same on the website, on the phone and inside the database, so a screen can't forget to apply it.
 
@@ -123,6 +123,7 @@ Every waiting request is approved automatically, since there is nothing left to 
 
 #### For Claude / developers
 
+- **The app hides the bio on a private profile, but the database doesn't.** `profiles_select_all` lets anyone read the profile row, so never put anything secret there.
 - **One rule, in one place:** `public.can_see_user(owner)` in the database. It is true when the viewer is the owner, the owner is public, or the viewer has an `accepted` row in `follows` for the owner. It is false for a missing profile. A `pending` request counts as nothing.
 - `can_see_user` is a thin wrapper over `public.can_user_see_user(viewer, owner)` (added in `20261204000000_comments_notifications.sql`). The helper takes any viewer, so notification triggers can check whether the person being @mentioned could see the target. It is internal only: not callable by `anon` or `authenticated`. Before that migration the body lived directly in `can_see_user` (`20261201000000_follows.sql`). There is still exactly one rule, so change it only in `can_user_see_user`.
 - Every row-level policy for follows, review likes, Top 5s, the watchlist, lists, list entries, comments and likes goes through `can_see_user`. The deliberate exceptions are the "owner sees every comment and like on their own review or list" branches in the comments, `review_likes` and `list_likes` policies (`20261204000000_comments_notifications.sql`).
@@ -145,9 +146,9 @@ Piece 3 (follows, lists, comments, notifications) is built but not live yet. It 
    - Check the other account gets a notification in the bell, and that turning that notification type off in settings stops the next one.
 5. **A new phone build.** The phone app only gets piece 3 through a new build (it doesn't update itself with the website). Try it on a real phone, including editing a ranked list (drag to reorder), which can't be fully tested on a computer.
 
-### Before piece 2 goes live
+## Piece 2 go-live: done, two items still open
 
-Done. Piece 2 is live, and its steps (saving the TMDB key and the cron secret, merging, `deploy-db`, the first `catalog-refresh`, and the live check) are finished. These two items are still open and don't change the live service:
+Its steps (saving the TMDB key and the cron secret, merging, `deploy-db`, the first `catalog-refresh`, and the live check) are finished. These two items are still open and don't change the live service:
 
 - Swap in the official TMDB logo (it is a placeholder badge for now).
 - Get TMDB's commercial plan before the public launch.
