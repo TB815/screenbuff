@@ -1,11 +1,16 @@
 "use client";
 
 import { imageUrl, titlePath } from "@screenbuff/catalog";
-import { type DiaryEntry, type FeedItem, type TitleCard, diaryDay } from "@screenbuff/db";
+import {
+  type DiaryEntry,
+  type FeedItem,
+  type TitleCard,
+  diaryDay,
+  homeEmpty,
+} from "@screenbuff/db";
 import { Body, DiaryRow, EmptyState, Heading, PosterRow, textLineHeight } from "@screenbuff/ui";
 import { useRouter } from "next/navigation";
 import { YStack } from "tamagui";
-import { homeEmpty } from "../../lib/homeEmpty";
 import { Content } from "../components/Content";
 import { FriendsFeed } from "./FriendsFeed";
 

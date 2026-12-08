@@ -1,6 +1,6 @@
 "use client";
 
-import { getReview } from "@screenbuff/db";
+import { getReviewText } from "@screenbuff/db";
 import { useState } from "react";
 import { createClient } from "../../lib/supabase/browser";
 
@@ -18,8 +18,7 @@ export function useReviewText(logId: number, initial: string) {
     if (initial) return;
     setFailed(false);
     try {
-      const review = await getReview(createClient(), logId);
-      setFetched(review?.review ?? "This review isn't here anymore.");
+      setFetched(await getReviewText(createClient(), logId));
     } catch (error) {
       setFailed(true);
       throw error; // puts the cover back

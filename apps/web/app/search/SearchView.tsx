@@ -5,7 +5,9 @@ import { imageUrl, personPath, titlePath } from "@screenbuff/catalog";
 import {
   searchCatalog,
   searchPeopleAndLists,
+  searchStatus,
   type PeopleListResult,
+  type SearchHalf,
   type SearchResult,
 } from "@screenbuff/db";
 import { Body, EmptyState, Heading, Poster, SearchField, Skeleton } from "@screenbuff/ui";
@@ -18,9 +20,6 @@ import { BlockLink } from "../components/TextLink";
 import { PeopleAndLists } from "./PeopleAndLists";
 
 const DEBOUNCE_MS = 250;
-
-/** One half of a search: undefined while it's running, null when it failed. */
-type Half<T> = T[] | null | undefined;
 
 function resultPath(r: SearchResult): string {
   if (r.kind === "person") return personPath(r);
@@ -94,8 +93,8 @@ export function SearchView({ initialQuery }: { initialQuery: string }) {
   const [text, setText] = useState(initialQuery);
   const [query, setQuery] = useState(initialQuery.trim());
   // The catalog, and Screenbuff's own people and lists. Each shows as soon as it's in.
-  const [titles, setTitles] = useState<Half<SearchResult>>();
-  const [social, setSocial] = useState<Half<PeopleListResult>>();
+  const [titles, setTitles] = useState<SearchHalf<SearchResult>>();
+  const [social, setSocial] = useState<SearchHalf<PeopleListResult>>();
 
   useEffect(() => {
     const timer = setTimeout(() => setQuery(text.trim()), DEBOUNCE_MS);
@@ -136,11 +135,7 @@ export function SearchView({ initialQuery }: { initialQuery: string }) {
     };
   }, [query]);
 
-  const nothing = !titles?.length && !social?.length;
-  const done = titles !== undefined && social !== undefined;
-  // Say so when titles couldn't load, or when a failure may be why there is nothing to show.
-  const failed = titles === null || (done && nothing && social === null);
-  const searching = !failed && (titles === undefined || (nothing && !done));
+  const status = query ? searchStatus(titles, social) : null;
 
   return (
     <Content>
@@ -157,19 +152,17 @@ export function SearchView({ initialQuery }: { initialQuery: string }) {
         </YStack>
 
         {!query ? <Body color="$textMuted">Search for a movie, a show or a person.</Body> : null}
-        {query && searching ? (
+        {status === "searching" ? (
           <YStack gap={12} aria-busy role="status" aria-label="Searching">
             {[0, 1, 2].map((i) => (
               <Skeleton key={i} width="100%" height={64} />
             ))}
           </YStack>
         ) : null}
-        {query && failed ? (
+        {status === "failed" ? (
           <EmptyState glyph="!" title="We couldn't search right now. Try again in a minute." />
         ) : null}
-        {query && done && nothing && !failed ? (
-          <EmptyState title="Nothing yet. Try a different spelling?" />
-        ) : null}
+        {status === "empty" ? <EmptyState title="Nothing yet. Try a different spelling?" /> : null}
         <Group title="Movies & shows" results={titles?.filter((r) => r.kind === "title") ?? []} />
         <Group title="Cast & crew" results={titles?.filter((r) => r.kind === "person") ?? []} />
         <PeopleAndLists results={social ?? []} />

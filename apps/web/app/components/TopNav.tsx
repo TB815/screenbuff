@@ -1,7 +1,7 @@
 "use client";
 
 import { resetAnalytics, track } from "@screenbuff/analytics";
-import { signOut } from "@screenbuff/db";
+import { bellBadge, bellLabel, signOut } from "@screenbuff/db";
 import { Body, Button, Icon, SearchField, textLineHeight, Wordmark } from "@screenbuff/ui";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -32,10 +32,11 @@ function NavLink({ href, label, current }: { href: string; label: string; curren
 
 /** The notifications bell, with how many are unread (no number when there are none, or we can't tell). */
 function Bell({ unread, current }: { unread: number | null; current: boolean }) {
+  const badge = bellBadge(unread);
   return (
     <Link
       href="/notifications"
-      aria-label={unread === null ? "Notifications" : `Notifications, ${unread} unread`}
+      aria-label={bellLabel(unread)}
       aria-current={current ? "page" : undefined}
       style={{
         position: "relative",
@@ -48,7 +49,7 @@ function Bell({ unread, current }: { unread: number | null; current: boolean }) 
       }}
     >
       <Icon name="bell" size={22} color={current ? "$text" : "$textMuted"} />
-      {unread ? (
+      {badge ? (
         <YStack
           aria-hidden
           position="absolute"
@@ -63,7 +64,7 @@ function Bell({ unread, current }: { unread: number | null; current: boolean }) 
           backgroundColor="$accent"
         >
           <Body color="$onAccent" fontSize={12} lineHeight={textLineHeight(16)} fontWeight="700">
-            {unread > 99 ? "99+" : unread}
+            {badge}
           </Body>
         </YStack>
       ) : null}

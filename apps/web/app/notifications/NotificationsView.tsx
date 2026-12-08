@@ -3,6 +3,7 @@
 import {
   getNotifications,
   markNotificationsRead,
+  NOTIFICATIONS_PAGE_SIZE,
   notificationText,
   type NotificationItem,
 } from "@screenbuff/db";
@@ -13,8 +14,6 @@ import { YStack } from "tamagui";
 import { createClient } from "../../lib/supabase/browser";
 import { Content } from "../components/Content";
 import { useRelativeTime } from "../components/RelativeTime";
-
-const PAGE_SIZE = 30; // getNotifications' default
 
 function Row({ item }: { item: NotificationItem }) {
   return (
@@ -35,7 +34,7 @@ export function NotificationsView({ initial }: { initial: NotificationItem[] }) 
   const [cutoff] = useState(initial[0]?.createdAt);
   // Rows stay as first loaded, so what was new stays highlighted after it's marked read.
   const [items, setItems] = useState(initial);
-  const [hasMore, setHasMore] = useState(initial.length === PAGE_SIZE);
+  const [hasMore, setHasMore] = useState(initial.length === NOTIFICATIONS_PAGE_SIZE);
   const [loading, setLoading] = useState(false);
   const [failed, setFailed] = useState(false);
 
@@ -63,10 +62,10 @@ export function NotificationsView({ initial }: { initial: NotificationItem[] }) 
     try {
       const next = await getNotifications(createClient(), {
         before: { at: last.createdAt, id: last.id },
-        limit: PAGE_SIZE,
+        limit: NOTIFICATIONS_PAGE_SIZE,
       });
       setItems((current) => [...current, ...next]);
-      setHasMore(next.length === PAGE_SIZE);
+      setHasMore(next.length === NOTIFICATIONS_PAGE_SIZE);
     } catch {
       setFailed(true);
     } finally {
@@ -80,7 +79,7 @@ export function NotificationsView({ initial }: { initial: NotificationItem[] }) 
         <Heading render="h1" fontSize={32}>
           Notifications
         </Heading>
-        {items.length === 0 ? <EmptyState title="Nothing here yet" /> : null}
+        {items.length === 0 ? <EmptyState title="No notifications yet." /> : null}
         <YStack gap={4}>
           {items.map((n) => (
             <Row key={n.id} item={n} />

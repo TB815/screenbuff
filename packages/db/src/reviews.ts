@@ -33,6 +33,12 @@ export function withoutSpoilers<T extends { containsSpoilers: boolean; review: s
   return item.containsSpoilers && item.review ? { ...item, review: "" } : item;
 }
 
+/** The words of a review whose cover was just pressed (see withoutSpoilers). */
+export async function getReviewText(client: ScreenbuffClient, logId: number): Promise<string> {
+  const review = await getReview(client, logId);
+  return review?.review ?? "This review isn't here anymore.";
+}
+
 /** One review, or null when the log doesn't exist, has no review, or isn't yours to see. */
 export async function getReview(
   client: ScreenbuffClient,

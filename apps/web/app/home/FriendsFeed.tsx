@@ -1,7 +1,7 @@
 "use client";
 
-import { imageUrl, titlePath } from "@screenbuff/catalog";
-import { getFeed, listPath, type FeedItem as Item } from "@screenbuff/db";
+import { imageUrl } from "@screenbuff/catalog";
+import { FEED_PAGE_SIZE, feedHref, getFeed, type FeedItem as Item } from "@screenbuff/db";
 import {
   Body,
   Button,
@@ -18,16 +18,6 @@ import { createClient } from "../../lib/supabase/browser";
 import { RelativeTime } from "../components/RelativeTime";
 import { TextLink } from "../components/TextLink";
 import { useReviewText } from "../components/useReviewText";
-
-const PAGE_SIZE = 20; // getFeed's default
-
-function itemHref(item: Item): string {
-  if (item.kind === "listed") return listPath(item.listId ?? 0, item.listName ?? "");
-  if (item.kind === "reviewed") return `/review/${item.logId}`;
-  if (!item.title) return "/home"; // never: logged and ranked items always have a title
-  const { media_type, tmdb_id, name } = item.title;
-  return titlePath({ media_type: media_type as "movie" | "tv", tmdb_id, name });
-}
 
 function FeedReview({
   logId,
@@ -60,14 +50,14 @@ export function FriendsFeed({
 }) {
   const router = useRouter();
   const [items, setItems] = useState(initial ?? []);
-  const [hasMore, setHasMore] = useState(initial?.length === PAGE_SIZE);
+  const [hasMore, setHasMore] = useState(initial?.length === FEED_PAGE_SIZE);
   const [loading, setLoading] = useState(false);
   const [failed, setFailed] = useState(false);
 
   // A fresh first page from the server starts the feed over.
   useEffect(() => {
     setItems(initial ?? []);
-    setHasMore(initial?.length === PAGE_SIZE);
+    setHasMore(initial?.length === FEED_PAGE_SIZE);
   }, [initial]);
 
   async function showMore() {
@@ -78,10 +68,10 @@ export function FriendsFeed({
     try {
       const next = await getFeed(createClient(), {
         before: { at: last.at, key: last.key },
-        limit: PAGE_SIZE,
+        limit: FEED_PAGE_SIZE,
       });
       setItems((current) => [...current, ...next]);
-      setHasMore(next.length === PAGE_SIZE);
+      setHasMore(next.length === FEED_PAGE_SIZE);
     } catch {
       setFailed(true);
     } finally {
@@ -116,7 +106,7 @@ export function FriendsFeed({
               title={item.title?.name ?? item.listName ?? ""}
               rating={item.rating}
               time={<RelativeTime iso={item.at} />}
-              href={itemHref(item)}
+              href={feedHref(item)}
               poster={
                 item.title ? (
                   <MiniPoster

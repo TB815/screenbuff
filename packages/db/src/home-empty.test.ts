@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { homeEmpty } from "./homeEmpty";
+import { homeEmpty } from "./home-empty";
 
 const nothing = { rows: 0, recent: 0, feed: 0, failed: false };
 
