@@ -59,13 +59,13 @@ Each chart has a one-line description. Charts for features that aren't built yet
 | `top5_saved` | Saves their Top 5 episodes for a show | `count` (1–5) |
 | `review_liked` | Likes someone's review | — |
 
-### Lists and friends (piece 3)
+### Lists and friends (live now)
 
 | Moment | When it's counted | Details |
 |---|---|---|
 | `list_created` | Makes a list | `ranked`, `collaborative` (true/false) |
-| `watchlist_added` | Adds to their watchlist | `media_type` |
-| `user_followed` | Follows someone | — |
+| `watchlist_added` | Adds a title to their watchlist (taking one off sends nothing) | `media_type`: `movie` or `tv` |
+| `user_followed` | Taps Follow on someone, or sends a follow request to a private account (counted when the request is sent, not when it is approved) | — |
 | `comment_posted` | Comments on a review or list | — |
 
 ### Bringing history over (piece 4)

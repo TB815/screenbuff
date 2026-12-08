@@ -13,7 +13,7 @@ Name chosen 2026-11-19 (working name was "Marquee"); see `docs/naming.md`.
 - Foundation (piece 1) is done and live at https://screenbuff.vercel.app.
 - Logging core (piece 2) is done and live. Its plan: `docs/superpowers/plans/2026-11-25-logging-core.md`.
 - Lists & social (piece 3) is in progress. Its plan: `docs/superpowers/plans/2026-11-26-lists-and-social.md`.
-- Still to come: pieces 3–10 (listed below).
+- Still to come: pieces 4–10 (listed below).
 
 ## Next steps
 1. Business items, which are still open:
