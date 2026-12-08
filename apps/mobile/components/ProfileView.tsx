@@ -1,329 +1,222 @@
-import { imageUrl, titlePath } from "@screenbuff/catalog";
 import {
-  diaryDay,
+  DIARY_PAGE_SIZE,
   getDiary,
   getFavorites,
-  getProfileByUsername,
+  getFollowCounts,
+  getProfileAccess,
   getRecentReviews,
-  groupByMonth,
-  watchedLabel,
+  getUserLists,
+  getWatchlist,
+  PROFILE_TABS,
+  WATCHLIST_PAGE_SIZE,
   type DiaryEntry,
+  type FollowCounts,
+  type ListSummary,
   type Loaded,
+  type Profile,
+  type ProfileTabName,
   type TitleCard,
+  type WatchlistCard,
 } from "@screenbuff/db";
-import {
-  Body,
-  Button,
-  DiaryRow,
-  EmptyState,
-  Heading,
-  Poster,
-  ReviewCard,
-  Tabs,
-  textLineHeight,
-} from "@screenbuff/ui";
-import { useFocusEffect, useRouter } from "expo-router";
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { XStack, YStack } from "tamagui";
+import { EmptyState, ProfileHeader, Tabs } from "@screenbuff/ui";
+import { useRouter } from "expo-router";
+import { useCallback, useState, type ReactNode } from "react";
+import { YStack } from "tamagui";
 import { supabase } from "../lib/supabase";
+import { useFollow, type FollowButtonState } from "../lib/useFollow";
+import { useLoaded } from "../lib/useLoaded";
+import { ErrorText } from "./ErrorText";
 import { Loading, NotFound, Unavailable } from "./LoadStates";
+import { DiaryTab } from "./profile/DiaryTab";
+import { ListsTab } from "./profile/ListsTab";
+import { ProfileTab } from "./profile/ProfileTab";
+import { WatchlistTab } from "./profile/WatchlistTab";
+import { UnfollowSheet } from "./UnfollowSheet";
 
-/** The same page size as the web's diary. */
-export const DIARY_PAGE_SIZE = 50;
+interface ProfileData {
+  profile: Profile;
+  username: string;
+  isSelf: boolean;
+  followState: FollowButtonState;
+  /** Null when you can't see them (private) or they couldn't be loaded. */
+  counts: FollowCounts | null;
+  /** Null on a private profile you can't see. */
+  content: {
+    favorites: { movie: TitleCard[]; tv: TitleCard[] };
+    reviews: DiaryEntry[];
+    diary: DiaryEntry[];
+    lists: ListSummary[];
+    watchlist: WatchlistCard[];
+  } | null;
+}
 
-type Person = { id: string; username: string; displayName: string | null; bio: string | null };
-
-type ProfileData =
-  | { person: Person; hidden: true }
-  | {
-      person: Person;
-      hidden: false;
-      favorites: { movie: TitleCard[]; tv: TitleCard[] };
-      reviews: DiaryEntry[];
-      diary: DiaryEntry[];
-    };
-
-const asTitle = (t: TitleCard) => ({
-  media_type: t.media_type as "movie" | "tv",
-  tmdb_id: t.tmdb_id,
-  name: t.name,
-});
+async function loadContent(userId: string): Promise<ProfileData["content"]> {
+  const client = supabase();
+  const [favorites, reviews, diary, lists, watchlist] = await Promise.all([
+    getFavorites(client, userId),
+    getRecentReviews(client, userId),
+    getDiary(client, userId, { limit: DIARY_PAGE_SIZE }),
+    getUserLists(client, userId),
+    getWatchlist(client, userId, { limit: WATCHLIST_PAGE_SIZE }),
+  ]);
+  return { favorites, reviews, diary, lists, watchlist };
+}
 
 /** Someone's profile, as the web's /u/[username] page loads it (private ones stay hidden). */
 async function loadProfile(
   username: string,
   viewerId: string | null,
 ): Promise<Loaded<ProfileData>> {
-  try {
-    const client = supabase();
-    const profile = await getProfileByUsername(client, username);
-    if (!profile?.username) return { status: "not_found" };
-    const person = {
-      id: profile.id,
-      username: profile.username,
-      displayName: profile.display_name,
-      bio: profile.bio,
-    };
-    if (profile.is_private && profile.id !== viewerId) {
-      return { status: "ok", data: { person, hidden: true } };
-    }
-    const [favorites, reviews, diary] = await Promise.all([
-      getFavorites(client, profile.id),
-      getRecentReviews(client, profile.id),
-      getDiary(client, profile.id, { limit: DIARY_PAGE_SIZE }),
-    ]);
-    return { status: "ok", data: { person, hidden: false, favorites, reviews, diary } };
-  } catch {
-    return { status: "unavailable" };
-  }
+  const client = supabase();
+  const access = await getProfileAccess(client, username, viewerId);
+  if (!access) return { status: "not_found" };
+  const { profile, followState, canSee } = access;
+  const [counts, content] = canSee
+    ? await Promise.all([
+        // If the counts fail to load, the header leaves them out rather than showing 0.
+        getFollowCounts(client, profile.id).catch(() => null),
+        loadContent(profile.id),
+      ])
+    : [null, null];
+  return {
+    status: "ok",
+    data: {
+      profile,
+      username: access.username,
+      isSelf: followState === "self",
+      followState: followState === "self" ? "none" : followState,
+      counts,
+      content,
+    },
+  };
 }
 
 /**
- * A person's profile (ui_kits/mobile/ProfileTabs.jsx): name, @handle and bio, then the Profile
- * tab (Five Favorites, recent reviews) or the Diary tab. Your own profile can edit favorites.
- * It loads again each time it comes into view, so something you just logged shows up.
+ * A person's profile (ui_kits/mobile/OtherScreens.jsx): the header (avatar, name, counts, Follow),
+ * then the Profile, Diary, Lists or Watchlist tab. A private profile you can't see stops after the
+ * header. It loads again each time it comes into view, so something you just logged shows up.
  */
 export function ProfileView({
   username,
   viewerId,
+  initialTab = "Profile",
   footer,
 }: {
   username: string;
   viewerId: string | null;
+  initialTab?: ProfileTabName;
   /** Under the tabs: the Profile tab adds account settings and signing out. */
   footer?: ReactNode;
 }) {
-  const [loaded, setLoaded] = useState<Loaded<ProfileData> | null>(null);
-  const [tab, setTab] = useState<"Profile" | "Diary">("Profile");
-  const latest = useRef(0);
-
-  const load = useCallback(() => {
-    const run = ++latest.current;
-    void loadProfile(username, viewerId).then((next) => {
-      if (run !== latest.current) return;
-      // Keep what's showing if a refresh fails.
-      setLoaded((current) => (next.status === "ok" || !current ? next : current));
-    });
-  }, [username, viewerId]);
-
-  useFocusEffect(load);
+  const { loaded, reload, retry } = useLoaded(
+    useCallback(() => loadProfile(username, viewerId), [username, viewerId]),
+  );
+  const [tab, setTab] = useState<ProfileTabName>(initialTab);
 
   // The footer (settings, sign out) shows whatever happens, so it works offline too.
-  if (loaded?.status !== "ok") {
-    return (
-      <YStack gap={24}>
-        {loaded === null ? <Loading /> : null}
-        {loaded?.status === "not_found" ? <NotFound /> : null}
-        {loaded?.status === "unavailable" ? (
-          <Unavailable
-            onRetry={() => {
-              setLoaded(null);
-              load();
-            }}
-          />
-        ) : null}
-        {footer}
-      </YStack>
-    );
-  }
-  const data = loaded.data;
-  const { person } = data;
-  const name = person.displayName || `@${person.username}`;
-  const isSelf = person.id === viewerId;
-
   return (
     <YStack gap={24}>
-      <YStack gap={6}>
-        <Heading fontSize={34} lineHeight={textLineHeight(36)}>
-          {name}
-        </Heading>
-        {person.displayName ? <Body color="$textMuted">@{person.username}</Body> : null}
-        {person.bio && !data.hidden ? <Body color="$textSoft">{person.bio}</Body> : null}
-      </YStack>
-      {data.hidden ? (
-        <EmptyState title="This account is private." />
-      ) : (
-        <YStack gap={20}>
-          <Tabs
-            items={["Profile", "Diary"]}
-            value={tab}
-            onChange={(next) => setTab(next === "Diary" ? "Diary" : "Profile")}
-          />
-          {tab === "Diary" ? (
-            <DiaryTab userId={person.id} initial={data.diary} />
+      {loaded === null ? <Loading /> : null}
+      {loaded?.status === "not_found" ? <NotFound /> : null}
+      {loaded?.status === "unavailable" ? <Unavailable onRetry={retry} /> : null}
+      {loaded?.status === "ok" ? (
+        <>
+          <Header data={loaded.data} signedIn={viewerId !== null} onChanged={() => void reload()} />
+          {loaded.data.content ? (
+            <YStack gap={20}>
+              <Tabs
+                items={[...PROFILE_TABS]}
+                value={tab}
+                onChange={(next) => setTab(next as ProfileTabName)}
+              />
+              <TabBody tab={tab} data={loaded.data} content={loaded.data.content} />
+            </YStack>
           ) : (
-            <ProfileTab
-              isSelf={isSelf}
-              author={name}
-              favorites={data.favorites}
-              reviews={data.reviews}
-            />
+            <EmptyState title="This account is private." />
           )}
-        </YStack>
-      )}
+        </>
+      ) : null}
       {footer}
     </YStack>
   );
 }
 
-function FavoriteRow({ heading, titles }: { heading: string; titles: TitleCard[] }) {
-  const router = useRouter();
-  return (
-    <YStack gap={12} role="region" aria-label={heading}>
-      <Heading fontSize={20}>{heading}</Heading>
-      {titles.length === 0 ? (
-        <Body color="$textMuted">None picked yet.</Body>
-      ) : (
-        <XStack gap={10} flexWrap="wrap">
-          {titles.map((t) => (
-            <Poster
-              key={t.id}
-              title={t.name}
-              kind={t.media_type === "tv" ? "tv" : "film"}
-              imageUrl={imageUrl(t.poster_path, "w185")}
-              size="sm"
-              onPress={() => router.push(titlePath(asTitle(t)))}
-            />
-          ))}
-        </XStack>
-      )}
-    </YStack>
-  );
-}
+const nameOf = (data: ProfileData) => data.profile.display_name || `@${data.username}`;
 
-/** Five Favorites (movies row, shows row) and recent reviews. Your own profile can edit favorites. */
-function ProfileTab({
-  isSelf,
-  author,
-  favorites,
-  reviews,
+function Header({
+  data,
+  signedIn,
+  onChanged,
 }: {
-  isSelf: boolean;
-  author: string;
-  favorites: { movie: TitleCard[]; tv: TitleCard[] };
-  reviews: DiaryEntry[];
+  data: ProfileData;
+  signedIn: boolean;
+  onChanged: () => void;
 }) {
   const router = useRouter();
+  const { profile, username, counts } = data;
+  const follow = useFollow(username, data.followState, signedIn, onChanged);
   return (
-    <YStack gap={32}>
-      <YStack gap={20}>
-        {isSelf ? (
-          <XStack>
-            <Button
-              label="Edit"
-              variant="ghost"
-              onPress={() => router.push("/welcome/favorites")}
-            />
-          </XStack>
-        ) : null}
-        <FavoriteRow heading="Five favorite movies" titles={favorites.movie} />
-        <FavoriteRow heading="Five favorite shows" titles={favorites.tv} />
-      </YStack>
-      <YStack gap={16} role="region" aria-label="Recent reviews">
-        <Heading fontSize={20}>Recent reviews</Heading>
-        {reviews.length === 0 ? (
-          <EmptyState title="No reviews yet" />
-        ) : (
-          reviews.map((r) => (
-            <YStack key={r.id} gap={8}>
-              <Button
-                label={r.title.name}
-                variant="ghost"
-                onPress={() => router.push(titlePath(asTitle(r.title)))}
-              />
-              <ReviewCard
-                author={author}
-                date={watchedLabel(r.watched_on)}
-                rating={r.rating}
-                text={r.review ?? ""}
-                spoiler={r.contains_spoilers}
-                imported={r.source === "import"}
-                likes={0}
-                canLike={false}
-              />
-            </YStack>
-          ))
-        )}
-      </YStack>
+    <YStack gap={12}>
+      <ProfileHeader
+        name={nameOf(data)}
+        handle={profile.display_name ? username : undefined}
+        avatarUrl={profile.avatar_url}
+        bio={data.content ? profile.bio : null}
+        isSelf={data.isSelf}
+        isPrivate={profile.is_private}
+        followState={follow.state}
+        onFollow={follow.press}
+        followLoading={follow.busy}
+        followers={counts?.followers ?? 0}
+        following={counts?.following ?? 0}
+        hideCounts={!counts}
+        onOpenFollowers={() => router.push(`/u/${username}/followers`)}
+        onOpenFollowing={() => router.push(`/u/${username}/following`)}
+      />
+      <ErrorText>{follow.error}</ErrorText>
+      <UnfollowSheet
+        username={username}
+        open={follow.confirming}
+        onUnfollow={follow.confirmUnfollow}
+        onCancel={follow.cancelUnfollow}
+      />
     </YStack>
   );
 }
 
-/** Everything a person logged, under month headers, with "Show more" for older entries. */
-function DiaryTab({ userId, initial }: { userId: string; initial: DiaryEntry[] }) {
-  const router = useRouter();
-  const [entries, setEntries] = useState(initial);
-  const [hasMore, setHasMore] = useState(initial.length === DIARY_PAGE_SIZE);
-  const [loading, setLoading] = useState(false);
-  const [failed, setFailed] = useState(false);
-
-  // A fresh first page (the profile reloaded) starts the list over.
-  useEffect(() => {
-    setEntries(initial);
-    setHasMore(initial.length === DIARY_PAGE_SIZE);
-  }, [initial]);
-
-  async function showMore() {
-    const last = entries[entries.length - 1];
-    if (!last) return;
-    setLoading(true);
-    setFailed(false);
-    try {
-      // The cursor is the last entry shown (its day and id), so same-day logs are never skipped.
-      const next = await getDiary(supabase(), userId, {
-        before: { watchedOn: last.watched_on, id: last.id },
-        limit: DIARY_PAGE_SIZE,
-      });
-      setEntries((current) => [...current, ...next]);
-      setHasMore(next.length === DIARY_PAGE_SIZE);
-    } catch {
-      setFailed(true);
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  if (entries.length === 0) {
-    return (
-      <EmptyState title="Nothing logged yet">Logged movies and shows show up here.</EmptyState>
-    );
-  }
-  return (
-    <YStack gap={24}>
-      {groupByMonth(entries).map((group) => (
-        <YStack key={group.month} gap={4} role="region" aria-label={group.month}>
-          <Heading fontSize={20}>{group.month}</Heading>
-          {group.entries.map((log) => {
-            const { day, weekday } = diaryDay(log.watched_on);
-            return (
-              <DiaryRow
-                key={log.id}
-                day={day}
-                weekday={weekday}
-                title={log.title.name}
-                kind={log.title.media_type === "tv" ? "tv" : "film"}
-                rating={log.rating}
-                rewatch={log.is_rewatch}
-                review={!!log.review}
-                onPress={() => router.push(titlePath(asTitle(log.title)))}
-              />
-            );
-          })}
-        </YStack>
-      ))}
-      {failed ? (
-        <Body role="alert" color="$danger">
-          We couldn&apos;t load more of the diary. Try again.
-        </Body>
-      ) : null}
-      {hasMore ? (
-        <Button
-          label="Show more"
-          variant="secondary"
-          loading={loading}
-          onPress={() => void showMore()}
+function TabBody({
+  tab,
+  data,
+  content,
+}: {
+  tab: ProfileTabName;
+  data: ProfileData;
+  content: NonNullable<ProfileData["content"]>;
+}) {
+  const { username, isSelf } = data;
+  const userId = data.profile.id;
+  switch (tab) {
+    case "Diary":
+      return <DiaryTab userId={userId} initial={content.diary} />;
+    case "Lists":
+      return <ListsTab username={username} isSelf={isSelf} lists={content.lists} />;
+    case "Watchlist":
+      return (
+        <WatchlistTab
+          userId={userId}
+          username={username}
+          isSelf={isSelf}
+          initial={content.watchlist}
         />
-      ) : null}
-    </YStack>
-  );
+      );
+    default:
+      return (
+        <ProfileTab
+          isSelf={isSelf}
+          author={nameOf(data)}
+          favorites={content.favorites}
+          reviews={content.reviews}
+        />
+      );
+  }
 }

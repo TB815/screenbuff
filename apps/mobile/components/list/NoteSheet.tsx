@@ -1,0 +1,53 @@
+import { LIST_ERROR_COPY, LIST_NOTE_MAX, listErrorCopy } from "@screenbuff/db";
+import { Button, CountedTextArea, Sheet } from "@screenbuff/ui";
+import { useState } from "react";
+import { YStack } from "tamagui";
+import { ErrorText } from "../ErrorText";
+
+/** Writes or changes the note on one title in a list. An empty note removes it. */
+export function NoteSheet({
+  title,
+  initial,
+  onSave,
+  onClose,
+}: {
+  title: string;
+  initial: string | null;
+  /** Reject to keep the sheet open with an error. */
+  onSave: (note: string | null) => Promise<void>;
+  onClose: () => void;
+}) {
+  const [text, setText] = useState(initial ?? "");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function save() {
+    setBusy(true);
+    setError(null);
+    try {
+      await onSave(text.trim() || null);
+    } catch (e) {
+      setError(listErrorCopy(e, "We couldn't save the note. Try again."));
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Sheet open title={`Note for ${title}`} onClose={onClose}>
+      <YStack gap={12} paddingTop={8}>
+        <CountedTextArea
+          label="Note"
+          value={text}
+          onChange={setText}
+          rows={4}
+          review
+          maxLength={LIST_NOTE_MAX}
+          limitCopy={LIST_ERROR_COPY.note_too_long}
+        />
+        <ErrorText>{error}</ErrorText>
+        <Button label="Save note" loading={busy} onPress={() => void save()} />
+        <Button label="Cancel" variant="secondary" onPress={onClose} />
+      </YStack>
+    </Sheet>
+  );
+}

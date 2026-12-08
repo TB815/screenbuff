@@ -6,6 +6,7 @@ import { useState } from "react";
 import { Modal } from "react-native";
 import { YStack } from "tamagui";
 import { Page } from "../../components/Page";
+import { PrivateAccountSwitch } from "../../components/PrivateAccountSwitch";
 import { supabase } from "../../lib/supabase";
 
 const deleteFailed = "We couldn't delete your account just now. Try again in a moment.";
@@ -42,6 +43,19 @@ export default function AccountSettings() {
   return (
     <Page>
       <Heading>Your account</Heading>
+      <PrivateAccountSwitch />
+      <YStack gap={8}>
+        <Button
+          label="Follow requests"
+          variant="secondary"
+          onPress={() => router.push("/settings/requests")}
+        />
+        <Button
+          label="Notifications"
+          variant="secondary"
+          onPress={() => router.push("/settings/notifications")}
+        />
+      </YStack>
       <Body color="$textSoft">
         Deleting your account removes your profile and everything you&apos;ve logged.
       </Body>

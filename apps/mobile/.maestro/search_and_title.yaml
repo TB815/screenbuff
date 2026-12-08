@@ -33,8 +33,12 @@ name: search_and_title
     timeout: 15000
 - tapOn: "Harbor Lights, TV.*"
 - extendedWaitUntil:
-    visible: "Episodes"
+    visible: "Log it"
     timeout: 15000
 # The Best Episodes card ("Fans ranked these the best"); nobody has picked a Top 5 in the seed.
-- assertVisible: "Fans ranked these the best"
-- assertVisible: "Log it"
+- scrollUntilVisible:
+    element: "Fans ranked these the best"
+    direction: DOWN
+- scrollUntilVisible:
+    element: "Episodes"
+    direction: DOWN
