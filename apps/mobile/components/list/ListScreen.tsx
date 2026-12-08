@@ -93,7 +93,12 @@ function ListBody({
 
   return (
     <YStack gap={24}>
-      <ListHeader list={list} canLike={!isOwner} signedIn={!!viewer} />
+      <ListHeader
+        list={list}
+        canLike={!isOwner}
+        signedIn={!!viewer}
+        onChanged={() => void reload()}
+      />
       {invited ? (
         <InviteBanner listId={list.id} owner={list.owner.username ?? ""} onAnswered={reload} />
       ) : null}

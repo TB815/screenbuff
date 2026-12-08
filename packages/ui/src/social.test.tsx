@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { Platform } from "react-native";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   CheckboxRow,
   CountedTextArea,
@@ -309,6 +310,74 @@ describe("ListEntryRow", () => {
   it("omits move buttons that have no handler (first and last rows)", () => {
     wrap(<ListEntryRow {...entry} editable onRemove={() => {}} />);
     expect(screen.queryByLabelText("Move Harbor Lights up")).toBeNull();
+  });
+});
+
+describe("ListEntryRow on phones", () => {
+  const os = Platform.OS;
+  beforeEach(() => {
+    (Platform as { OS: string }).OS = "android";
+  });
+  afterEach(() => {
+    (Platform as { OS: string }).OS = os;
+  });
+  const entry = { title: "Harbor Lights", kind: "tv" as const, note: "Rewatch yearly" };
+  const controls = {
+    editable: true,
+    onMoveUp: () => {},
+    onMoveDown: () => {},
+    onRemove: () => {},
+    onEditNote: () => {},
+    onDragEnd: () => {},
+  };
+
+  it("opens the title from the poster or the title, in one target of at least 44pt", () => {
+    const onPressTitle = vi.fn();
+    wrap(<ListEntryRow {...entry} editable={false} href="/tv/1-x" onPressTitle={onPressTitle} />);
+    const target = screen.getByRole("link", { name: "Harbor Lights" });
+    expect(parseInt(getComputedStyle(target).minHeight, 10)).toBeGreaterThanOrEqual(44);
+    fireEvent.click(within(target).getByText("H"));
+    expect(onPressTitle).toHaveBeenCalledTimes(1);
+  });
+
+  it("puts every control on its own line, apart from the title and note", () => {
+    wrap(<ListEntryRow {...entry} {...controls} onPressTitle={() => {}} />);
+    const line = screen.getByTestId("list-entry-controls");
+    for (const label of [
+      "Move Harbor Lights up",
+      "Move Harbor Lights down",
+      "Remove Harbor Lights",
+      "Edit note for Harbor Lights",
+    ]) {
+      expect(within(line).getByLabelText(label)).toBeTruthy();
+    }
+    expect(within(line).queryByText("Harbor Lights")).toBeNull();
+    expect(within(line).queryByText("Rewatch yearly")).toBeNull();
+    expect(screen.getByTestId("list-entry-drag-handle")).toBeTruthy();
+  });
+
+  it("has no control line when you can't edit", () => {
+    wrap(<ListEntryRow {...entry} editable={false} />);
+    expect(screen.queryByTestId("list-entry-controls")).toBeNull();
+  });
+
+  it("makes longer ranks smaller, on one line, and leaves single digits alone", () => {
+    const sizes = [5, 10, 500].map((rank) => {
+      const { unmount } = wrap(<ListEntryRow {...entry} rank={rank} editable={false} />);
+      const style = getComputedStyle(screen.getByLabelText(`Number ${rank}`));
+      const result = {
+        size: parseFloat(style.fontSize),
+        width: style.width,
+        wrap: style.whiteSpace,
+      };
+      unmount();
+      return result;
+    });
+    expect(sizes[0]).toMatchObject({ size: 40, width: "31px" });
+    expect(sizes[1]!.size).toBeLessThan(40);
+    expect(sizes[2]!.size).toBeLessThan(sizes[1]!.size);
+    expect(sizes[1]!.wrap).toBe("nowrap");
+    expect(sizes[2]!.wrap).toBe("nowrap");
   });
 });
 

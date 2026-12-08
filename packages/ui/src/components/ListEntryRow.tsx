@@ -1,14 +1,10 @@
 import { Platform } from "react-native";
-import { Button as TamaguiButton, Text, View, XStack, YStack } from "tamagui";
-import { fontFamilies } from "../fonts";
-import { textLineHeight } from "../textLineHeight";
-import { fontSize, fontWeight, layout, radius } from "../tokens";
-import { DragHandle } from "./DragHandle";
-import { focusRing } from "./focus";
-import { IconButton } from "./IconButton";
+import { XStack, YStack } from "tamagui";
+import { radius } from "../tokens";
+import { EditNoteButton, EntryControls, EntryNotes, EntryTitle, EntryYear } from "./ListEntryParts";
+import { ListEntryRowNative } from "./ListEntryRowNative";
 import { MiniPoster } from "./MiniPoster";
 import { RankNumeral } from "./RankNumeral";
-import { TextLink } from "./TextLink";
 
 export interface ListEntryRowProps {
   /** Shown as a big number for ranked lists. */
@@ -43,28 +39,13 @@ export interface ListEntryRowProps {
   dragOffset?: number;
 }
 
-/** One title in a list: poster, title, the owner's note, and (for the owner) reorder, remove and edit-note controls. */
-export function ListEntryRow({
-  rank,
-  title,
-  kind,
-  imageUrl,
-  year,
-  note,
-  addedBy,
-  href,
-  onPressTitle,
-  editable,
-  onMoveUp,
-  onMoveDown,
-  moveDisabled,
-  onRemove,
-  onEditNote,
-  onDragMove,
-  onDragEnd,
-  dragOffset,
-}: ListEntryRowProps) {
-  const native = Platform.OS !== "web";
+/**
+ * One title in a list: poster, title, the owner's note, and (for the owner) reorder, remove and
+ * edit-note controls. On the web it is all one line; phones are too narrow for that.
+ */
+export function ListEntryRow(props: ListEntryRowProps) {
+  if (Platform.OS !== "web") return <ListEntryRowNative {...props} />;
+  const { rank, title, imageUrl, editable, dragOffset } = props;
   const dragging = dragOffset != null;
   return (
     <XStack
@@ -72,7 +53,7 @@ export function ListEntryRow({
       alignItems="center"
       gap={10}
       paddingVertical={8}
-      paddingLeft={editable && native && onDragEnd ? 0 : 10}
+      paddingLeft={10}
       paddingRight={2}
       borderRadius={radius.md}
       backgroundColor="$surface2"
@@ -80,120 +61,29 @@ export function ListEntryRow({
       opacity={dragging ? 0.9 : 1}
       transform={dragging ? [{ translateY: dragOffset }] : undefined}
     >
-      {editable && native && onDragEnd ? (
-        <DragHandle
-          testID="list-entry-drag-handle"
-          onMove={(dy) => onDragMove?.(dy)}
-          onDrop={onDragEnd}
-        />
-      ) : null}
       {rank != null ? <RankNumeral rank={rank} size={40} /> : null}
       <MiniPoster url={imageUrl} letter={title} />
       <YStack flex={1} minWidth={0} gap={2}>
-        <Text
-          color="$text"
-          fontFamily={fontFamilies.ui}
-          fontSize={fontSize.body}
-          lineHeight={textLineHeight(20)}
-          fontWeight={fontWeight.semibold}
-        >
-          {href ? (
-            <TextLink href={href} onPress={onPressTitle} color="$text">
-              {title}
-            </TextLink>
-          ) : (
-            title
-          )}
-          <Text
-            color="$textMuted"
-            fontFamily={fontFamilies.mono}
-            fontSize={fontSize.label}
-            letterSpacing={1}
-          >
-            {kind === "tv" ? "  TV" : "  FILM"}
-          </Text>
-        </Text>
-        {year ? (
-          <Text
-            color="$textMuted"
-            fontFamily={fontFamilies.ui}
-            fontSize={fontSize.caption}
-            lineHeight={textLineHeight(16)}
-          >
-            {year}
-          </Text>
-        ) : null}
-        {note ? (
-          <Text
-            color="$textSoft"
-            fontFamily={fontFamilies.review}
-            fontStyle="italic"
-            fontSize={fontSize.reviewSm}
-            lineHeight={textLineHeight(Math.round(fontSize.reviewSm * 1.5))}
-          >
-            {note}
-          </Text>
-        ) : null}
-        {addedBy ? (
-          <Text
-            color="$textMuted"
-            fontFamily={fontFamilies.ui}
-            fontSize={fontSize.caption}
-            lineHeight={textLineHeight(16)}
-          >
-            {`added by @${addedBy}`}
-          </Text>
-        ) : null}
-        {editable && onEditNote ? (
-          <TamaguiButton
-            role="button"
-            aria-label={`Edit note for ${title}`}
-            onPress={onEditNote}
-            alignSelf="flex-start"
-            minHeight={layout.tapMin}
-            height="auto"
-            paddingHorizontal={0}
-            borderWidth={0}
-            backgroundColor="transparent"
-            cursor="pointer"
-            {...focusRing}
-          >
-            <Text
-              color="$accent"
-              fontFamily={fontFamilies.ui}
-              fontSize={fontSize.bodySm}
-              lineHeight={textLineHeight(18)}
-              fontWeight={fontWeight.semibold}
-            >
-              {note ? "Edit note" : "Add a note"}
-            </Text>
-          </TamaguiButton>
+        <EntryTitle
+          title={title}
+          kind={props.kind}
+          href={props.href}
+          onPressTitle={props.onPressTitle}
+        />
+        <EntryYear year={props.year} />
+        <EntryNotes note={props.note} addedBy={props.addedBy} />
+        {editable ? (
+          <EditNoteButton title={title} note={props.note} onEditNote={props.onEditNote} />
         ) : null}
       </YStack>
       {editable ? (
-        <XStack alignItems="center">
-          {onMoveUp ? (
-            <IconButton
-              icon="chevron-up"
-              label={`Move ${title} up`}
-              onPress={onMoveUp}
-              disabled={moveDisabled}
-            />
-          ) : (
-            <View width={layout.tapMin} />
-          )}
-          {onMoveDown ? (
-            <IconButton
-              icon="chevron-down"
-              label={`Move ${title} down`}
-              onPress={onMoveDown}
-              disabled={moveDisabled}
-            />
-          ) : (
-            <View width={layout.tapMin} />
-          )}
-          {onRemove ? <IconButton icon="x" label={`Remove ${title}`} onPress={onRemove} /> : null}
-        </XStack>
+        <EntryControls
+          title={title}
+          onMoveUp={props.onMoveUp}
+          onMoveDown={props.onMoveDown}
+          moveDisabled={props.moveDisabled}
+          onRemove={props.onRemove}
+        />
       ) : null}
     </XStack>
   );

@@ -149,6 +149,7 @@ export function TitlePage({
               mediaType={tv ? "tv" : "movie"}
               signedIn={signedIn}
               onWatchlist={onWatchlist}
+              myLogs={myLogs}
             />
             {trailer ? (
               <XStack justifyContent="center" paddingVertical={8}>

@@ -2,7 +2,7 @@ import { track } from "@screenbuff/analytics";
 import { addToWatchlist, removeFromWatchlist, type TitleDetail } from "@screenbuff/db";
 import { Button } from "@screenbuff/ui";
 import { useRouter } from "expo-router";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { XStack, YStack } from "tamagui";
 import { supabase } from "../lib/supabase";
 import { AddToListSheet } from "./AddToListSheet";
@@ -12,10 +12,13 @@ import { ErrorText } from "./ErrorText";
 export function ListActions({
   data,
   signedIn,
+  onChanged,
 }: {
   /** As just loaded. Logging the title takes it off the watchlist, so each load counts anew. */
   data: { title: TitleDetail; onWatchlist: boolean };
   signedIn: boolean;
+  /** Loads the title again, replacing any load from before the change. */
+  onChanged: () => void;
 }) {
   const router = useRouter();
   const { title } = data;
@@ -24,11 +27,16 @@ export function ListActions({
   const [failed, setFailed] = useState(false);
   const [adding, setAdding] = useState(false);
 
-  useEffect(() => setOn(data.onWatchlist), [data]);
+  // A load that lands mid-save may be from before it, so it is left for the reload afterwards.
+  const saving = useRef(false);
+  useEffect(() => {
+    if (!saving.current) setOn(data.onWatchlist);
+  }, [data]);
 
   async function toggleWatchlist() {
     if (!signedIn) return router.push("/sign-in");
     const next = !on;
+    saving.current = true;
     setBusy(true);
     setFailed(false);
     try {
@@ -41,7 +49,9 @@ export function ListActions({
     } catch {
       setFailed(true);
     } finally {
+      saving.current = false;
       setBusy(false);
+      onChanged();
     }
   }
 

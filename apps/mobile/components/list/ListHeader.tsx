@@ -8,7 +8,7 @@ import {
 } from "@screenbuff/db";
 import { Body, Heading, IconButton, TextLink, textLineHeight } from "@screenbuff/ui";
 import { useRouter } from "expo-router";
-import { Fragment, useEffect, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { XStack, YStack } from "tamagui";
 import { supabase } from "../../lib/supabase";
 import { ErrorText } from "../ErrorText";
@@ -35,32 +35,37 @@ export function ListHeader({
   list,
   canLike,
   signedIn,
+  onChanged,
 }: {
   list: ListDetail;
   /** False for the owner, who can't like their own list. */
   canLike: boolean;
   signedIn: boolean;
+  /** Loads the list again, replacing any load from before the like. */
+  onChanged: () => void;
 }) {
   const router = useRouter();
   const [liked, setLiked] = useState(list.likedByMe);
   const [count, setCount] = useState(list.likeCount);
-  const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // Each load of the list brings the real numbers.
+  // Each load of the list brings the real numbers. One that lands mid-save may be from before it,
+  // so it is left for the reload afterwards.
+  const saving = useRef(false);
   useEffect(() => {
+    if (saving.current) return;
     setLiked(list.likedByMe);
     setCount(list.likeCount);
   }, [list]);
 
   async function toggleLike() {
     if (!signedIn) return router.push("/sign-in");
-    if (busy) return;
+    if (saving.current) return;
     const next = !liked;
     // Show it straight away; put it back if saving fails.
     setLiked(next);
     setCount((c) => c + (next ? 1 : -1));
-    setBusy(true);
+    saving.current = true;
     setError(null);
     try {
       if (next) await likeList(supabase(), list.id);
@@ -70,7 +75,8 @@ export function ListHeader({
       setCount((c) => c + (next ? -1 : 1));
       setError(listErrorCopy(e));
     } finally {
-      setBusy(false);
+      saving.current = false;
+      onChanged();
     }
   }
 

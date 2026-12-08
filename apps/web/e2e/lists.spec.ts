@@ -77,6 +77,20 @@ test("watchlist-toggle-and-clear-on-log", async ({ page }) => {
   await expect(page.getByRole("link", { name: "Amélie Rêve" })).toHaveCount(0);
 });
 
+test("watchlist-clears-on-log-without-reload", async ({ page }) => {
+  await userOn(page);
+  await page.goto(AMELIE);
+  await waitForApp(page);
+  await page.getByRole("button", { name: "Watchlist", exact: true }).click();
+  await expect(page.getByRole("button", { name: "On your watchlist" })).toBeVisible();
+
+  const dialog = await openLogDialog(page);
+  await rate(page, 4);
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByRole("button", { name: "Watchlist", exact: true })).toBeVisible();
+});
+
 test("create-ranked-list", async ({ page }) => {
   const a = await userOn(page);
   const path = await makeList(page, "Train Movies", { ranked: true });
