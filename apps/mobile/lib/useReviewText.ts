@@ -5,7 +5,7 @@ import { supabase } from "./supabase";
 /**
  * The words of a review, for a ReviewText or ReviewCard, as on the web: spoilers are left out
  * (withoutSpoilers) and fetched when the cover is pressed. When that fails the cover goes back,
- * and `failed` is true.
+ * and `error` says so.
  */
 export function useReviewText(logId: number, initial: string) {
   const [fetched, setFetched] = useState<string | null>(null);

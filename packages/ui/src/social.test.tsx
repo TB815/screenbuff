@@ -232,6 +232,67 @@ describe("FeedItem", () => {
   });
 });
 
+describe("FeedItem on phones", () => {
+  const os = Platform.OS;
+  beforeEach(() => {
+    (Platform as { OS: string }).OS = "android";
+  });
+  afterEach(() => {
+    (Platform as { OS: string }).OS = os;
+  });
+
+  it.each([
+    ["logged", "Sam logged Cozy, 1d"],
+    ["reviewed", "Sam reviewed Cozy, 1d"],
+    ["ranked", "Sam ranked their Top 5 for Cozy, 1d"],
+    ["listed", "Sam made a list: Cozy, 1d"],
+  ] as const)("makes a %s headline one big link, with or without a poster", (verb, label) => {
+    const onTitlePress = vi.fn();
+    wrap(
+      <FeedItem
+        verb={verb}
+        user="Sam"
+        title="Cozy"
+        time="1d"
+        href="/x"
+        onTitlePress={onTitlePress}
+      />,
+    );
+    const link = screen.getByRole("link");
+    expect(link.getAttribute("aria-label")).toBe(label);
+    expect(parseInt(getComputedStyle(link).minHeight)).toBeGreaterThanOrEqual(44);
+    fireEvent.click(link);
+    expect(onTitlePress).toHaveBeenCalledTimes(1);
+  });
+
+  it("says the rating, holds the poster, and keeps what's underneath separate", () => {
+    const onTitlePress = vi.fn();
+    const onShow = vi.fn();
+    wrap(
+      <FeedItem
+        verb="reviewed"
+        user="Sam"
+        title="Cozy"
+        rating={4.5}
+        time="1d"
+        href="/x"
+        onTitlePress={onTitlePress}
+        poster={<span>poster</span>}
+      >
+        <button onClick={onShow}>Show</button>
+      </FeedItem>,
+    );
+    const link = screen.getByRole("link");
+    expect(link.getAttribute("aria-label")).toBe("Sam reviewed Cozy, rated 4.5 out of 5, 1d");
+    expect(within(link).getByText("poster")).toBeTruthy();
+    expect(within(link).queryByRole("button")).toBeNull();
+    expect(within(link).queryByRole("link")).toBeNull();
+    fireEvent.click(screen.getByText("Show"));
+    expect(onShow).toHaveBeenCalledTimes(1);
+    expect(onTitlePress).not.toHaveBeenCalled();
+  });
+});
+
 describe("NotificationRow", () => {
   it("marks unread and calls onPress", () => {
     const onPress = vi.fn();

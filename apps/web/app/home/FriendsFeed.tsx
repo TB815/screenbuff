@@ -1,7 +1,13 @@
 "use client";
 
 import { imageUrl } from "@screenbuff/catalog";
-import { FEED_PAGE_SIZE, feedHref, getFeed, type FeedItem as Item } from "@screenbuff/db";
+import {
+  appendPage,
+  FEED_PAGE_SIZE,
+  feedHref,
+  getFeed,
+  type FeedItem as Item,
+} from "@screenbuff/db";
 import {
   Body,
   Button,
@@ -70,7 +76,7 @@ export function FriendsFeed({
         before: { at: last.at, key: last.key },
         limit: FEED_PAGE_SIZE,
       });
-      setItems((current) => [...current, ...next]);
+      setItems((current) => appendPage(current, next, (item) => item.key));
       setHasMore(next.length === FEED_PAGE_SIZE);
     } catch {
       setFailed(true);

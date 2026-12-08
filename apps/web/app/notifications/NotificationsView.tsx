@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  appendPage,
   getNotifications,
   markNotificationsRead,
   NOTIFICATIONS_PAGE_SIZE,
@@ -64,7 +65,7 @@ export function NotificationsView({ initial }: { initial: NotificationItem[] }) 
         before: { at: last.createdAt, id: last.id },
         limit: NOTIFICATIONS_PAGE_SIZE,
       });
-      setItems((current) => [...current, ...next]);
+      setItems((current) => appendPage(current, next, (n) => n.id));
       setHasMore(next.length === NOTIFICATIONS_PAGE_SIZE);
     } catch {
       setFailed(true);

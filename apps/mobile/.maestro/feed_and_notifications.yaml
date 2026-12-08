@@ -56,6 +56,12 @@ name: feed_and_notifications
 - extendedWaitUntil:
     visible: "Alice reviewed Am.lie R.ve.*"
     timeout: 15000
+# The whole headline is one link, read out as "Alice reviewed Amélie Rêve, rated 4 out of 5, 2m".
+- tapOn: "Alice reviewed Am.lie R.ve.*"
+- extendedWaitUntil:
+    visible: "Review of Am.lie R.ve"
+    timeout: 15000
+- tapOn: "Back"
 
 # The bell.
 - extendedWaitUntil:

@@ -19,6 +19,7 @@ export * from "./lists";
 export * from "./list-invites";
 export * from "./list-page";
 export * from "./list-path";
+export * from "./paging";
 export * from "./profile-access";
 export * from "./profile-tabs";
 export * from "./comments";

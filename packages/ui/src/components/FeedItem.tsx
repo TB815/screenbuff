@@ -1,14 +1,14 @@
 import type { ReactNode } from "react";
-import { Text, View, XStack, YStack } from "tamagui";
-import { fontFamilies } from "../fonts";
-import { textLineHeight } from "../textLineHeight";
-import { fontSize, fontWeight } from "../tokens";
+import { Platform } from "react-native";
+import { View, XStack, YStack } from "tamagui";
 import { Avatar } from "./Avatar";
+import { type FEED_VERBS, FeedHeadline, feedStrong } from "./FeedHeadline";
+import { FeedItemNative } from "./FeedItemNative";
 import { RatingDisplay } from "./RatingDisplay";
 import { TextLink } from "./TextLink";
 
 export interface FeedItemProps {
-  verb: "logged" | "reviewed" | "ranked" | "listed";
+  verb: keyof typeof FEED_VERBS;
   /** Display name of the friend. */
   user: string;
   avatarUrl?: string | null;
@@ -19,35 +19,19 @@ export interface FeedItemProps {
   time: ReactNode;
   /** Small poster shown at the right. */
   poster?: ReactNode;
-  /** Where the title links to. */
+  /** Where the title links to on the web. */
   href: string;
+  /** What a press does on phones, which have no address bar. */
   onTitlePress?: () => void;
   /** Extra content under the line, such as a review excerpt or a Top 5 list. */
   children?: ReactNode;
 }
 
-const VERBS = {
-  logged: "logged",
-  reviewed: "reviewed",
-  ranked: "ranked their Top 5 for",
-  listed: "made a list:",
-} as const;
-
-const strong = { color: "$text", fontWeight: fontWeight.semibold } as const;
-
 /** One row of friends' activity (design: components/social/FeedItem). */
-export function FeedItem({
-  verb,
-  user,
-  avatarUrl,
-  title,
-  rating,
-  time,
-  poster,
-  href,
-  onTitlePress,
-  children,
-}: FeedItemProps) {
+export function FeedItem(props: FeedItemProps) {
+  if (Platform.OS !== "web") return <FeedItemNative {...props} />;
+  const { verb, user, avatarUrl, title, rating, time, poster, href, onTitlePress, children } =
+    props;
   return (
     <XStack
       role="article"
@@ -58,22 +42,16 @@ export function FeedItem({
     >
       <Avatar name={user} url={avatarUrl} size={40} />
       <YStack flex={1} minWidth={0} gap={8}>
-        <Text
-          color="$textMuted"
-          fontFamily={fontFamilies.ui}
-          fontSize={fontSize.body}
-          lineHeight={textLineHeight(21)}
-        >
-          <Text {...strong}>{user}</Text>
-          {` ${VERBS[verb]} `}
-          <TextLink href={href} onPress={onTitlePress} {...strong}>
-            {title}
-          </TextLink>
-          <Text fontSize={fontSize.caption} color="$textMuted">
-            {"  "}
-            {time}
-          </Text>
-        </Text>
+        <FeedHeadline
+          verb={verb}
+          user={user}
+          title={
+            <TextLink href={href} onPress={onTitlePress} {...feedStrong}>
+              {title}
+            </TextLink>
+          }
+          time={time}
+        />
         {rating != null ? <RatingDisplay value={rating} size={14} /> : null}
         {children}
       </YStack>

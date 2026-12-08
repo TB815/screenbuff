@@ -13,7 +13,7 @@ function Group({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-/** Search results from Screenbuff itself: people with accounts, and the lists they've made. */
+/** Search results of our own: people with accounts, and the lists they've made. */
 export function PeopleAndLists({ results }: { results: PeopleListResult[] }) {
   const router = useRouter();
   const people = results.filter((r) => r.kind === "person");

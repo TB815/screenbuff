@@ -85,8 +85,9 @@ function Group({ title, results }: { title: string; results: SearchResult[] }) {
 
 /**
  * Search as you type, the same as the web: the query waits 250ms after the last keystroke,
- * then goes to the catalog function and to Screenbuff's own people and lists. Each shows as
- * soon as it's in, and only for the newest query. Analytics only ever hears how many results came back, never what was typed.
+ * then goes to the catalog function and to our own people and lists. Each shows as soon as it's
+ * in, and only for the newest query. Analytics only ever hears how many results came back, never
+ * what was typed.
  */
 export default function Search() {
   const [text, setText] = useState("");

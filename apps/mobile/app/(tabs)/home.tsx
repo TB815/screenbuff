@@ -58,7 +58,7 @@ export default function Home() {
   // Loaded per person, so one account's feed never shows for the next.
   const userId = state.status === "ready" ? state.userId : null;
   const feed = useLoaded(useCallback(() => loadFeed(userId), [userId]));
-  const bell = useUnread();
+  const bell = useUnread(userId);
   const [data, setData] = useState<HomeData | null>(null);
   const [failed, setFailed] = useState(false);
   const [refreshing, setRefreshing] = useState(false);

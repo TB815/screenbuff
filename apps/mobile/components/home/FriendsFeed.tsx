@@ -59,7 +59,7 @@ function FeedReview({
 
 function FeedList({ initial }: { initial: Item[] }) {
   const router = useRouter();
-  const list = usePaged(initial, FEED_PAGE_SIZE, feedPage);
+  const list = usePaged(initial, FEED_PAGE_SIZE, (item) => item.key, feedPage);
   if (list.items.length === 0) {
     return (
       <EmptyState
