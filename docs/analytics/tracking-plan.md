@@ -9,6 +9,7 @@ Screenbuff uses **PostHog** to count how people use the app: how many sign up, h
 - **No names, emails or IP addresses** are ever sent. People are counted by a random ID only.
 - **No screen recordings, no click tracking.** Only the moments listed below are counted.
 - **Never the words people type**: no search text, review text or usernames.
+- **Page visits are counted by kind of page**: a visit to someone's profile is sent as `/u/[username]` and a list as `/list/[id]`, without the name, and page titles aren't sent at all.
 - Deleting an account also forgets that person on their device.
 
 ## The dashboards

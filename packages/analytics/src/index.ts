@@ -1,7 +1,7 @@
 import { scrub } from "./scrub";
 
 export { scrub } from "./scrub";
-export { scrubAnalyticsEvent, scrubBreadcrumb, scrubErrorEvent } from "./error-event";
+export { scrubAnalyticsEvent, scrubBreadcrumb, scrubErrorEvent, scrubSpan } from "./error-event";
 
 /**
  * Every moment Screenbuff counts. docs/analytics/tracking-plan.md explains each one in plain

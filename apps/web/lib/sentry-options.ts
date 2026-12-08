@@ -1,4 +1,4 @@
-import { scrubBreadcrumb, scrubErrorEvent } from "@screenbuff/analytics";
+import { scrubBreadcrumb, scrubErrorEvent, scrubSpan } from "@screenbuff/analytics";
 import type { Breadcrumb, ErrorEvent } from "@sentry/nextjs";
 
 /**
@@ -13,10 +13,23 @@ export function sentryOptions() {
     dsn,
     // Everything in development, one in ten in production.
     tracesSampleRate: process.env.NODE_ENV === "development" ? 1.0 : 0.1,
-    // Never attach IP addresses, cookies or the signed-in person's details automatically.
-    sendDefaultPii: false,
+    // Never attach IP addresses, cookies, request contents or the signed-in person's details
+    // automatically. (Sentry 11 collects these unless told not to, and ignores the older
+    // sendDefaultPii setting.)
+    dataCollection: {
+      userInfo: false,
+      cookies: false,
+      httpHeaders: false,
+      httpBodies: [],
+      urlQueryParams: false,
+      databaseQueryData: false,
+      stackFrameVariables: false,
+    },
     beforeSend: (event: ErrorEvent) => scrubErrorEvent(event),
-    beforeSendTransaction: <T extends object>(event: T) => scrubErrorEvent(event),
+    // Page timings go out one step ("span") at a time, each cleaned by beforeSendSpan. (Sentry
+    // ignores beforeSendTransaction when they're sent this way.)
+    traceLifecycle: "stream" as const,
+    beforeSendSpan: <T extends { name: string; attributes: object }>(span: T) => scrubSpan(span),
     beforeBreadcrumb: (breadcrumb: Breadcrumb) => scrubBreadcrumb(breadcrumb),
   };
 }

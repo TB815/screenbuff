@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { identify, resetAnalytics, setAnalyticsSink, track } from "./index";
-import { scrubAnalyticsEvent, scrubBreadcrumb, scrubErrorEvent } from "./error-event";
+import { scrubAnalyticsEvent, scrubBreadcrumb, scrubErrorEvent, scrubSpan } from "./error-event";
 
 afterEach(() => setAnalyticsSink(undefined));
 
@@ -29,12 +29,12 @@ describe("scrubErrorEvent", () => {
   it("redacts emails in exception values, messages and the transaction name", () => {
     const event = scrubErrorEvent({
       message: "Email x@y.com is invalid",
-      transaction: "/u/x@y.com",
+      transaction: "/hi/x@y.com",
       exception: { values: [{ type: "AuthError", value: "Email x@y.com not allowed" }] },
     });
     expect(event.exception.values[0]?.value).toBe("Email [email] not allowed");
     expect(event.message).toBe("Email [email] is invalid");
-    expect(event.transaction).toBe("/u/[email]");
+    expect(event.transaction).toBe("/hi/[email]");
   });
 
   it("redacts breadcrumb messages and cleans their data", () => {
@@ -126,13 +126,126 @@ describe("scrubErrorEvent", () => {
     expect(() => scrubErrorEvent({ extra: { loop } })).not.toThrow();
   });
 
+  it("takes usernames and list names out of every address", () => {
+    const event = scrubErrorEvent({
+      transaction: "GET /u/dana",
+      message: "Failed at https://screenbuff.app/list/7-date-night",
+      request: { url: "https://screenbuff.app/u/dana/followers?x=1" },
+      contexts: { nextjs: { request_path: "/list/7-date-night", router_path: "/list/[id]" } },
+      breadcrumbs: [
+        { category: "navigation", data: { from: "/u/dana", to: "/list/7-date-night?tab=x" } },
+        { category: "ui.click", message: 'div > a[aria-label="Dana, @dana"]' },
+        { category: "fetch", data: { url: "/review/12?_rsc=1", method: "GET" } },
+      ],
+      spans: [{ description: "GET /u/dana", data: { "url.path": "/u/dana" } }],
+    });
+    expect(event.request.url).toBe("https://screenbuff.app/u/[username]/followers");
+    expect(event.transaction).toBe("GET /u/[username]");
+    expect(event.breadcrumbs[1]?.message).toBe("div > a[aria-label]");
+    expect(event.breadcrumbs[2]?.data).toEqual({ url: "/review/[id]", method: "GET" });
+    expect(JSON.stringify(event)).not.toMatch(/dana|date-night/i);
+  });
+
+  it("keeps what was tapped on a phone, not what it said", () => {
+    expect(
+      scrubBreadcrumb({
+        category: "touch",
+        message: "Touch event within element: Dana's list",
+        data: { path: [{ name: "ListCard", label: "Dana's list" }] },
+      }),
+    ).toEqual({ category: "touch", message: "Tap", data: { path: [{ name: "ListCard" }] } });
+    expect(
+      scrubBreadcrumb({
+        category: "ui.multiClick",
+        message: "Dana",
+        data: {
+          clickCount: 3,
+          node: { textContent: "Dana" },
+          path: [{ name: "A", label: "Dana" }],
+        },
+      }),
+    ).toEqual({ category: "ui.multiClick", message: "Tap", data: { path: [{ name: "A" }] } });
+  });
+
   it("leaves a bare event alone", () => {
     expect(scrubErrorEvent({})).toEqual({});
     expect(scrubBreadcrumb({})).toEqual({});
   });
 });
 
+describe("scrubSpan", () => {
+  it("cleans the name and attributes, and keeps the rest", () => {
+    expect(
+      scrubSpan({
+        span_id: "s1",
+        name: "GET /u/dana",
+        attributes: {
+          "sentry.segment.name": "/list/7-date-night",
+          "url.full": "https://screenbuff.app/u/dana?x=1",
+          "http.request.header.cookie": "a=b",
+          "user.id": "u1",
+          "user.email": "a@b.com",
+          "user.ip_address": "1.2.3.4",
+          "http.response.status_code": 200,
+        },
+      }),
+    ).toEqual({
+      span_id: "s1",
+      name: "GET /u/[username]",
+      attributes: {
+        "sentry.segment.name": "/list/[id]",
+        "url.full": "https://screenbuff.app/u/[username]",
+        "user.id": "u1",
+        "http.response.status_code": 200,
+      },
+    });
+  });
+});
+
 describe("scrubAnalyticsEvent", () => {
+  it("turns page addresses into patterns and drops titles, wherever they are", () => {
+    const site = "https://screenbuff.app";
+    const event = scrubAnalyticsEvent({
+      event: "$pageview",
+      properties: {
+        title: "@dana · Screenbuff",
+        $current_url: `${site}/u/dana?tab=lists`,
+        $pathname: "/u/dana/following",
+        $referrer: `${site}/list/7-date-night#top`,
+        $initial_current_url: `${site}/review/12`,
+        $session_entry_url: `${site}/movie/5-jaws`,
+        $session_entry_pathname: "/tv/6-lost",
+        $session_entry_referrer: "$direct",
+        $prev_pageview_pathname: "/person/9-someone",
+        $host: "screenbuff.app",
+        navigation_type: "pushState",
+        $set: { $current_url: `${site}/u/dana` },
+        $set_once: { $initial_pathname: "/list/7-date-night", $initial_title: "Date night" },
+      },
+      $set: { $pathname: "/u/dana" },
+      $set_once: { $initial_current_url: `${site}/u/dana/followers`, $title: "@dana" },
+    });
+    expect(event).toEqual({
+      event: "$pageview",
+      properties: {
+        $current_url: `${site}/u/[username]`,
+        $pathname: "/u/[username]/following",
+        $referrer: `${site}/list/[id]`,
+        $initial_current_url: `${site}/review/[id]`,
+        $session_entry_url: `${site}/movie/[id]`,
+        $session_entry_pathname: "/tv/[id]",
+        $session_entry_referrer: "$direct",
+        $prev_pageview_pathname: "/person/[id]",
+        $host: "screenbuff.app",
+        navigation_type: "pushState",
+        $set: { $current_url: `${site}/u/[username]` },
+        $set_once: { $initial_pathname: "/list/[id]" },
+      },
+      $set: { $pathname: "/u/[username]" },
+      $set_once: { $initial_current_url: `${site}/u/[username]/followers` },
+    });
+  });
+
   it("strips query and hash from page addresses and redacts emails", () => {
     const event = scrubAnalyticsEvent({
       event: "$pageview",

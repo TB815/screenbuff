@@ -36,6 +36,12 @@ const EMAIL_PATTERN = /[^\s@]+@[^\s@]+\.[a-z]{2,}\b/i;
 const EMAIL_EVERYWHERE = /[^\s@"'<>(){}[\],;:/?&=#]+@[^\s@"'<>(){}[\],;:/?&=#]+\.[a-z]{2,}\b/gi;
 // A web address followed by ?query or #fragment, inside any piece of text.
 const URL_WITH_EXTRAS = /(\b[a-z][a-z0-9+.-]*:\/\/[^\s?#"'<>]*)[?#][^\s"'<>]*/gi;
+// One of our pages about a person, a list or a title, as a path or inside a full link
+// (/u/dana, https://screenbuff.app/list/7-date-night, screenbuff://u/dana).
+const PAGE_ADDRESS =
+  /((?:^|[\s"'`(=,])\/+|\b[a-z][a-z0-9+.-]*:\/\/(?:[^\s/?#"'<>]*\/+)?)(u|list|review|movie|tv|person)\/+([^\s?#"'`<>)]+)/gi;
+// What error reports note down about something clicked: a[aria-label="Dana, @dana"].
+const SPOKEN_NAME = /\[(aria-label|alt|title)="[\s\S]*?"\]/g;
 const MAX_DEPTH = 12;
 
 /** Splits a key into lower-case words: "access_token", "accessToken", "http.query" all work. */
@@ -67,9 +73,31 @@ const URL_WORDS = new Set(["url", "href", "referrer", "uri", "target", "path", "
 const isUrlKey = (key: string) =>
   key === "from" || key === "to" || wordsOf(key).some((w) => URL_WORDS.has(w));
 
-/** Replaces every email address in the text with "[email]" and drops ?query / #fragment from links. */
+/**
+ * Page addresses without who or what they are about: /u/dana/followers becomes
+ * /u/[username]/followers, and /list/7-date-night becomes /list/[id]. Usernames and list names
+ * are in our addresses, and must not reach analytics or error reports.
+ */
+export function pagePattern(text: string): string {
+  return text.replace(PAGE_ADDRESS, (_, before: string, kind: string, rest: string) => {
+    const page = kind.toLowerCase();
+    if (page !== "u") return `${before}${page}/[id]`;
+    const people = /^[^/]+\/+(followers|following)\/*$/i.exec(rest)?.[1];
+    return `${before}u/[username]${people ? `/${people.toLowerCase()}` : ""}`;
+  });
+}
+
+/**
+ * Replaces every email address in the text with "[email]", drops ?query / #fragment from links,
+ * and takes usernames and list names out of page addresses and the names of things clicked.
+ */
 export function redactText(text: string): string {
-  return text.replace(URL_WITH_EXTRAS, "$1").replace(EMAIL_EVERYWHERE, "[email]");
+  return pagePattern(
+    text
+      .replace(URL_WITH_EXTRAS, "$1")
+      .replace(EMAIL_EVERYWHERE, "[email]")
+      .replace(SPOKEN_NAME, "[$1]"),
+  );
 }
 
 /** A link or path without its ?query and #fragment. */
