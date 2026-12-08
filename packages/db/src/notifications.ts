@@ -14,6 +14,18 @@ export const NOTIFICATION_KINDS = [
 
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
 
+/** The name of each kind's switch in notification settings. */
+export const NOTIFICATION_LABELS: Record<NotificationKind, string> = {
+  follow: "New followers",
+  follow_request: "Follow requests",
+  follow_accepted: "Accepted requests",
+  review_like: "Likes on your reviews",
+  list_like: "Likes on your lists",
+  comment: "Comments",
+  mention: "Mentions",
+  list_invite: "List invitations",
+};
+
 export type NotificationItem = {
   id: number;
   kind: NotificationKind;

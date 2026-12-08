@@ -1,23 +1,17 @@
 "use client";
 
-import { NOTIFICATION_KINDS, setNotificationSetting, type NotificationKind } from "@screenbuff/db";
+import {
+  NOTIFICATION_KINDS,
+  NOTIFICATION_LABELS,
+  setNotificationSetting,
+  type NotificationKind,
+} from "@screenbuff/db";
 import { Body, Heading, Switch } from "@screenbuff/ui";
 import { useState } from "react";
 import { YStack } from "tamagui";
 import { createClient } from "../../../lib/supabase/browser";
 import { Content } from "../../components/Content";
 import { TextLink } from "../../components/TextLink";
-
-const LABELS: Record<NotificationKind, string> = {
-  follow: "New followers",
-  follow_request: "Follow requests",
-  follow_accepted: "Accepted requests",
-  review_like: "Likes on your reviews",
-  list_like: "Likes on your lists",
-  comment: "Comments",
-  mention: "Mentions",
-  list_invite: "List invitations",
-};
 
 /** /settings/notifications: one switch per kind of notification. Each flips back if its save fails. */
 export function NotificationSettingsView({
@@ -54,7 +48,7 @@ export function NotificationSettingsView({
           {NOTIFICATION_KINDS.map((kind) => (
             <Switch
               key={kind}
-              label={LABELS[kind]}
+              label={NOTIFICATION_LABELS[kind]}
               checked={settings[kind]}
               onChange={(enabled) => void change(kind, enabled)}
             />

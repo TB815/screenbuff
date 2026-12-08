@@ -1,10 +1,9 @@
 "use client";
 
-import { LIST_ERROR_COPY, LIST_NOTE_MAX, ListError, listErrorCopy } from "@screenbuff/db";
-import { Body, Button, Sheet } from "@screenbuff/ui";
+import { LIST_ERROR_COPY, LIST_NOTE_MAX, listErrorCopy } from "@screenbuff/db";
+import { Body, Button, CountedTextArea, Sheet } from "@screenbuff/ui";
 import { useState } from "react";
 import { YStack } from "tamagui";
-import { CountedTextArea } from "../../components/CountedTextArea";
 
 /** Writes or changes the note on one title in a list. An empty note removes it. */
 export function NoteDialog({
@@ -29,7 +28,7 @@ export function NoteDialog({
     try {
       await onSave(text.trim() || null);
     } catch (e) {
-      setError(e instanceof ListError ? listErrorCopy(e) : "We couldn't save the note. Try again.");
+      setError(listErrorCopy(e, "We couldn't save the note. Try again."));
       setBusy(false);
     }
   }

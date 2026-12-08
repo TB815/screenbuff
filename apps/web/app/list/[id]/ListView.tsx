@@ -1,12 +1,6 @@
 "use client";
 
-import {
-  leaveList,
-  listErrorCopy,
-  type CommentRow,
-  type ListDetail,
-  type UserRow,
-} from "@screenbuff/db";
+import { leaveList, listErrorCopy, type ListDetail, type ListExtras } from "@screenbuff/db";
 import { Body, Button } from "@screenbuff/ui";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -33,13 +27,7 @@ export function ListView({
 }: {
   list: ListDetail;
   viewer: { id: string; username: string | null } | null;
-  isOwner: boolean;
-  /** The viewer has an invitation they haven't answered. */
-  invited: boolean;
-  /** The owner's unanswered invitations (empty for everyone else). */
-  pendingInvites: UserRow[];
-  comments: CommentRow[];
-}) {
+} & ListExtras) {
   const router = useRouter();
   const ownerName = list.owner.username ?? "";
   const collaborating = !!viewer && list.collaborators.some((c) => c.id === viewer.id);

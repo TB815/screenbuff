@@ -13,6 +13,7 @@ import {
   UIProvider,
   episodeCode,
 } from "./index";
+import { dropIndexByHeight } from "./components/DragHandle";
 import { dropIndex, moveTo } from "./components/Top5Editor";
 
 afterEach(cleanup);
@@ -245,5 +246,21 @@ describe("TmdbAttribution", () => {
       screen.getByText("This product uses the TMDB API but is not endorsed or certified by TMDB."),
     ).toBeTruthy();
     expect(screen.getByText("TMDB")).toBeTruthy();
+  });
+});
+
+describe("dropIndexByHeight", () => {
+  const heights = [100, 200, 100];
+  it("passes a row once the drag is halfway over it", () => {
+    expect(dropIndexByHeight(0, 90, heights, 8)).toBe(0);
+    expect(dropIndexByHeight(0, 110, heights, 8)).toBe(1);
+    expect(dropIndexByHeight(0, 265, heights, 8)).toBe(2);
+    expect(dropIndexByHeight(2, -110, heights, 8)).toBe(1);
+    expect(dropIndexByHeight(1, -60, heights, 8)).toBe(0);
+  });
+  it("stops at the ends and stays put without a drag", () => {
+    expect(dropIndexByHeight(1, 5000, heights, 8)).toBe(2);
+    expect(dropIndexByHeight(1, -5000, heights, 8)).toBe(0);
+    expect(dropIndexByHeight(1, 0, heights, 8)).toBe(1);
   });
 });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { listPath, parseListParam } from "./listPath";
+import { listPath, parseListParam } from "./list-path";
 
 describe("listPath", () => {
   it("puts the slug after the id", () => {

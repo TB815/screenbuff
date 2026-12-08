@@ -60,6 +60,19 @@ function targetArgs(target: CommentTarget): PostCommentArgs {
     : { p_log_id: null, p_list_id: target.listId }) as unknown as PostCommentArgs;
 }
 
+/** What to say when posting a comment fails. */
+export function commentErrorCopy(error: unknown, target: CommentTarget): string {
+  if (error instanceof CommentError) {
+    if (error.reason === "too_long") return "Keep comments to 1,000 characters.";
+    if (error.reason === "empty") return "Write something first.";
+    if (error.reason === "forbidden") {
+      return `You can't comment on this ${"logId" in target ? "review" : "list"}.`;
+    }
+    if (error.reason === "not_a_review") return "This review isn't here anymore.";
+  }
+  return "We couldn't post your comment. Try again.";
+}
+
 /** Posts a comment and returns its id. Mentioned people are notified by the database. */
 export async function postComment(
   client: ScreenbuffClient,

@@ -1,12 +1,11 @@
 "use client";
 
 import { imageUrl } from "@screenbuff/catalog";
-import type { ListSummary } from "@screenbuff/db";
+import { listPath, listSummaryLabel, type ListSummary } from "@screenbuff/db";
 import { EmptyState, ListCard } from "@screenbuff/ui";
 import { XStack, YStack } from "tamagui";
 import { Grid } from "../../components/Content";
 import { BlockLink, TextLink } from "../../components/TextLink";
-import { listPath } from "../../../lib/listPath";
 
 /** A person's lists, most recently changed first. Your own tab has "New list". */
 export function ListsTab({
@@ -42,11 +41,7 @@ export function ListsTab({
             <ListCard
               title={l.name}
               count={l.count}
-              by={
-                [l.isRanked ? "Ranked" : null, l.isCollaborative ? "With friends" : null]
-                  .filter(Boolean)
-                  .join(" · ") || undefined
-              }
+              by={listSummaryLabel(l)}
               posters={l.posters.map((p) => imageUrl(p, "w185"))}
             />
           </BlockLink>

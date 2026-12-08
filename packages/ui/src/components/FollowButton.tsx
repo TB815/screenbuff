@@ -15,6 +15,8 @@ export function FollowButton({ state, onPress, loading = false }: FollowButtonPr
   return (
     <Button
       label={labels[state]}
+      // The Following count on a profile has the same words.
+      testID="follow-button"
       variant={state === "none" ? "primary" : "secondary"}
       onPress={onPress}
       loading={loading}

@@ -2,12 +2,13 @@
 
 import { imageUrl, titlePath } from "@screenbuff/catalog";
 import {
-  addToList,
+  addSearchResultToList,
   listErrorCopy,
   moveEntry,
   removeFromList,
   reorderList,
   setListNote,
+  titleKey,
   yearOf,
   type ListEntry,
 } from "@screenbuff/db";
@@ -49,10 +50,7 @@ export function ListEditor({
 
   useEffect(() => setOrder(entries), [entries]);
 
-  const inList = useMemo(
-    () => new Set(order.map((e) => `${e.title.media_type}:${e.title.tmdb_id}`)),
-    [order],
-  );
+  const inList = useMemo(() => new Set(order.map((e) => titleKey(e.title))), [order]);
 
   async function run(change: () => Promise<void>) {
     setError(null);
@@ -90,10 +88,10 @@ export function ListEditor({
       {canEdit ? (
         <AddTitleSearch
           inList={inList}
-          onAdd={async (titleId) => {
+          onAdd={async (result) => {
             // The search box shows what went wrong, next to what was pressed.
             try {
-              await addToList(createClient(), listId, titleId, null);
+              await addSearchResultToList(createClient(), listId, result);
             } finally {
               refresh();
             }

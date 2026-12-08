@@ -1,25 +1,12 @@
 "use client";
 
 import { track } from "@screenbuff/analytics";
-import { FollowError, followUser, unfollowUser } from "@screenbuff/db";
+import { followErrorCopy, followUser, unfollowUser } from "@screenbuff/db";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { createClient } from "../../../lib/supabase/browser";
 
 export type FollowButtonState = "none" | "pending" | "accepted";
-
-/** What to say when a follow change fails. */
-function followErrorCopy(error: unknown): string {
-  if (error instanceof FollowError) {
-    switch (error.reason) {
-      case "user_not_found":
-        return "This account no longer exists.";
-      default:
-        break;
-    }
-  }
-  return "We couldn't update that just now. Try again.";
-}
 
 /**
  * The Follow button's behaviour: Follow follows (or asks, for a private account), Requested takes

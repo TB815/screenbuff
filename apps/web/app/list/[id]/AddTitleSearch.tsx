@@ -1,13 +1,7 @@
 "use client";
 
 import { imageUrl } from "@screenbuff/catalog";
-import {
-  ensureTitle,
-  ListError,
-  listErrorCopy,
-  searchCatalog,
-  type SearchResult,
-} from "@screenbuff/db";
+import { listErrorCopy, searchCatalog, titleKey, type SearchResult } from "@screenbuff/db";
 import { Body, Poster, SearchField } from "@screenbuff/ui";
 import { useEffect, useState } from "react";
 import { Button as TamaguiButton, XStack, YStack } from "tamagui";
@@ -22,8 +16,8 @@ export function AddTitleSearch({
 }: {
   /** "movie:123" keys (media type and TMDB id) of titles already on the list. */
   inList: Set<string>;
-  /** Adds the stored title; reject to show an error. */
-  onAdd: (titleId: number) => Promise<void>;
+  /** Adds it; reject to show an error. */
+  onAdd: (result: SearchResult) => Promise<void>;
 }) {
   const [text, setText] = useState("");
   const [results, setResults] = useState<SearchResult[]>([]);
@@ -56,18 +50,12 @@ export function AddTitleSearch({
   }, [text]);
 
   async function add(r: SearchResult) {
-    const key = `${r.media_type}:${r.tmdb_id}`;
-    setAdding(key);
+    setAdding(titleKey(r));
     setAddError(null);
     try {
-      // Search results may not be stored yet; this stores the title and gives its id.
-      const stored = await ensureTitle(createClient(), r.media_type!, r.tmdb_id);
-      if (stored.status !== "ok") throw new Error(stored.status);
-      await onAdd(stored.title_id);
+      await onAdd(r);
     } catch (e) {
-      setAddError(
-        e instanceof ListError ? listErrorCopy(e) : "We couldn't add that title. Try again.",
-      );
+      setAddError(listErrorCopy(e, "We couldn't add that title. Try again."));
     } finally {
       setAdding(null);
     }
@@ -94,7 +82,7 @@ export function AddTitleSearch({
       {results.length > 0 ? (
         <XStack flexWrap="wrap" gap={12}>
           {results.map((r) => {
-            const key = `${r.media_type}:${r.tmdb_id}`;
+            const key = titleKey(r);
             const added = inList.has(key);
             return (
               <TamaguiButton

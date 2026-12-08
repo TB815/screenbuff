@@ -3,16 +3,14 @@
 import {
   LIST_DESCRIPTION_MAX,
   LIST_ERROR_COPY,
-  ListError,
   listErrorCopy,
-  LIST_NAME_MAX,
+  listNameErrorCopy,
   validateListName,
   type ListInput,
 } from "@screenbuff/db";
-import { Body, Button, Switch, TextField } from "@screenbuff/ui";
+import { Body, Button, CountedTextArea, Switch, TextField } from "@screenbuff/ui";
 import { useState } from "react";
 import { YStack } from "tamagui";
-import { CountedTextArea } from "./CountedTextArea";
 
 /** A list's name, description and switches. Used by New list and Edit list. */
 export function ListForm({
@@ -39,11 +37,7 @@ export function ListForm({
   async function submit() {
     const check = validateListName(name);
     if (!check.ok) {
-      setNameError(
-        check.reason === "empty"
-          ? "Give your list a name."
-          : `Keep the name to ${LIST_NAME_MAX} characters.`,
-      );
+      setNameError(listNameErrorCopy(check.reason));
       return;
     }
     setNameError(undefined);
@@ -57,7 +51,7 @@ export function ListForm({
         collaborative,
       });
     } catch (e) {
-      setError(e instanceof ListError ? listErrorCopy(e) : failedCopy);
+      setError(listErrorCopy(e, failedCopy));
       setBusy(false);
     }
   }

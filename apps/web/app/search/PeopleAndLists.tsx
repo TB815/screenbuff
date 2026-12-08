@@ -1,8 +1,7 @@
-import type { PeopleListResult } from "@screenbuff/db";
+import { listPath, type PeopleListResult } from "@screenbuff/db";
 import { Heading, ListCard, UserRow } from "@screenbuff/ui";
 import type { ReactNode } from "react";
 import { YStack } from "tamagui";
-import { listPath } from "../../lib/listPath";
 import { Grid } from "../components/Content";
 import { BlockLink } from "../components/TextLink";
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { mentionsIn, validateComment } from "./comments";
+import { CommentError, commentErrorCopy, mentionsIn, validateComment } from "./comments";
 
 describe("validateComment", () => {
   it("trims and accepts a normal comment", () => {
@@ -47,5 +47,22 @@ describe("mentionsIn", () => {
 
   it("returns nothing for no mentions", () => {
     expect(mentionsIn("no mentions here")).toEqual([]);
+  });
+});
+
+describe("commentErrorCopy", () => {
+  it("explains known reasons, naming what was commented on", () => {
+    expect(commentErrorCopy(new CommentError("forbidden"), { listId: 1 })).toBe(
+      "You can't comment on this list.",
+    );
+    expect(commentErrorCopy(new CommentError("forbidden"), { logId: 1 })).toBe(
+      "You can't comment on this review.",
+    );
+    expect(commentErrorCopy(new CommentError("too_long"), { listId: 1 })).toBe(
+      "Keep comments to 1,000 characters.",
+    );
+    expect(commentErrorCopy(new Error("offline"), { listId: 1 })).toBe(
+      "We couldn't post your comment. Try again.",
+    );
   });
 });

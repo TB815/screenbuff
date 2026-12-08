@@ -1,10 +1,14 @@
 import { describe, expect, it } from "vitest";
 import type { ScreenbuffClient } from "./client";
 import {
+  createListWithTitle,
   listErrorCopy,
   ListError,
+  listNameErrorCopy,
+  listSummaryLabel,
   moveEntry,
   setListNote,
+  titleIdFromParam,
   updateList,
   validateListName,
 } from "./lists";
@@ -90,5 +94,63 @@ describe("length errors from the database", () => {
         collaborative: false,
       }),
     ).rejects.toMatchObject({ reason: "description_too_long" });
+  });
+});
+
+describe("listErrorCopy with its own fallback", () => {
+  it("uses it only when there is nothing better to say", () => {
+    expect(listErrorCopy(new Error("offline"), "Not saved.")).toBe("Not saved.");
+    expect(listErrorCopy(new ListError("duplicate"), "Not saved.")).toBe(
+      "That's already on this list.",
+    );
+  });
+});
+
+describe("listNameErrorCopy", () => {
+  it("explains each problem", () => {
+    expect(listNameErrorCopy("empty")).toBe("Give your list a name.");
+    expect(listNameErrorCopy("too_long")).toBe("Keep the name to 100 characters.");
+  });
+});
+
+describe("listSummaryLabel", () => {
+  it("names what kind of list it is, or nothing for a plain one", () => {
+    expect(listSummaryLabel({ isRanked: true, isCollaborative: true })).toBe(
+      "Ranked · With friends",
+    );
+    expect(listSummaryLabel({ isRanked: false, isCollaborative: true })).toBe("With friends");
+    expect(listSummaryLabel({ isRanked: false, isCollaborative: false })).toBeUndefined();
+  });
+});
+
+describe("titleIdFromParam", () => {
+  it("reads a plain id and ignores anything else", () => {
+    expect(titleIdFromParam("12")).toBe(12);
+    expect(titleIdFromParam("12x")).toBeNull();
+    expect(titleIdFromParam(undefined)).toBeNull();
+    expect(titleIdFromParam(["1", "2"])).toBeNull();
+  });
+});
+
+describe("createListWithTitle", () => {
+  const input = { name: "A", description: null, ranked: false, collaborative: false };
+  const client = (addError: object | null, calls: string[]) =>
+    ({
+      rpc: async (name: string) => {
+        calls.push(name);
+        return name === "create_list" ? { data: 7, error: null } : { data: null, error: addError };
+      },
+    }) as unknown as ScreenbuffClient;
+
+  it("adds the title, and still succeeds when only that part fails", async () => {
+    const calls: string[] = [];
+    await expect(createListWithTitle(client({ message: "offline" }, calls), input, 3)).resolves.toBe(7);
+    expect(calls).toEqual(["create_list", "add_to_list"]);
+  });
+
+  it("only makes the list when there is no title", async () => {
+    const calls: string[] = [];
+    await expect(createListWithTitle(client(null, calls), input, null)).resolves.toBe(7);
+    expect(calls).toEqual(["create_list"]);
   });
 });

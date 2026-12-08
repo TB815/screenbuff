@@ -1,5 +1,4 @@
-// Shared by the profile page (server) and ProfileView (client). Constants exported from a
-// "use client" file reach the server only as references, so they live here instead.
+// The tabs on a profile, and how much each loads at a time. Shared by the web and the app.
 
 export const DIARY_PAGE_SIZE = 50;
 export const WATCHLIST_PAGE_SIZE = 60;

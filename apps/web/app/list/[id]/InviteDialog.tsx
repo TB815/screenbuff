@@ -1,40 +1,18 @@
 "use client";
 
 import {
+  inviteChoices,
   inviteCollaborator,
-  ListError,
-  listErrorCopy,
-  listFollowers,
-  listFollowing,
-  validateUsername,
+  inviteErrorCopy,
+  listFriends,
+  usernamesOf,
   type UserRow as Person,
 } from "@screenbuff/db";
 import { Body, Button, SearchField, Sheet, UserRow } from "@screenbuff/ui";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { YStack } from "tamagui";
 import { createClient } from "../../../lib/supabase/browser";
-
-/** Friends follow each other. Only the newest 50 each way are checked, so these are suggestions. */
-async function loadFriends(ownerId: string): Promise<Person[]> {
-  const client = createClient();
-  const [followers, following] = await Promise.all([
-    listFollowers(client, ownerId),
-    listFollowing(client, ownerId),
-  ]);
-  const followerIds = new Set(followers.map((u) => u.id));
-  return following.filter((u) => followerIds.has(u.id));
-}
-
-const namesOf = (people: Person[]) => new Set(people.map((p) => p.username?.toLowerCase() ?? ""));
-
-function inviteErrorCopy(error: unknown): string {
-  // Here it is usually a typing mistake, not a deleted account.
-  if (error instanceof ListError && error.reason === "user_not_found") {
-    return "There's no account with that username.";
-  }
-  return listErrorCopy(error);
-}
 
 /**
  * "Invite a friend": suggests friends as you type, and offers to invite any full username
@@ -60,13 +38,13 @@ export function InviteDialog({
   const [loadFailed, setLoadFailed] = useState(false);
   const [text, setText] = useState("");
   // Lowercase usernames.
-  const [invited, setInvited] = useState(() => namesOf(pending));
+  const [invited, setInvited] = useState(() => usernamesOf(pending));
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     let stale = false;
-    loadFriends(owner.id)
+    listFriends(createClient(), owner.id)
       .then((found) => !stale && setFriends(found))
       .catch(() => !stale && setLoadFailed(true));
     return () => {
@@ -74,26 +52,14 @@ export function InviteDialog({
     };
   }, [owner.id]);
 
-  const query = text.trim().toLowerCase().replace(/^@/, "");
-  const memberNames = useMemo(() => namesOf(members), [members]);
-  const shown = (friends ?? []).filter(
-    (f) =>
-      !memberNames.has(f.username?.toLowerCase() ?? "") &&
-      (!query ||
-        f.username?.toLowerCase().includes(query) ||
-        f.display_name?.toLowerCase().includes(query)),
-  );
   const loading = friends === null && !loadFailed;
-  const isMember = memberNames.has(query);
-  // A full username that isn't already suggested.
-  const typed =
-    !loading &&
-    validateUsername(query).ok &&
-    !isMember &&
-    query !== owner.username.toLowerCase() &&
-    !namesOf(shown).has(query)
-      ? query
-      : null;
+  // Without the suggestions, a full username can still be typed.
+  const { query, shown, isMember, typed } = inviteChoices({
+    text,
+    friends: loadFailed ? [] : friends,
+    members,
+    ownerUsername: owner.username,
+  });
 
   async function invite(username: string) {
     const name = username.toLowerCase();

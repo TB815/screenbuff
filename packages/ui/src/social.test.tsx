@@ -2,6 +2,8 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  CheckboxRow,
+  CountedTextArea,
   CommentComposer,
   CommentList,
   FeedItem,
@@ -265,9 +267,7 @@ describe("ListEntryRow", () => {
     expect(screen.getByText("Rewatch yearly")).toBeTruthy();
   });
   it("links the title and says who added it", () => {
-    wrap(
-      <ListEntryRow {...entry} editable={false} href="/movie/1-harbor-lights" addedBy="bea" />,
-    );
+    wrap(<ListEntryRow {...entry} editable={false} href="/movie/1-harbor-lights" addedBy="bea" />);
     expect(screen.getByRole("link", { name: "Harbor Lights" }).getAttribute("href")).toBe(
       "/movie/1-harbor-lights",
     );
@@ -339,5 +339,33 @@ describe("UserRow", () => {
     expect(container.querySelector("a")?.contains(button)).toBe(false);
     fireEvent.click(button);
     expect(onPress).toHaveBeenCalled();
+  });
+});
+
+describe("CheckboxRow", () => {
+  it("reports the new state when pressed, unless disabled", () => {
+    const onChange = vi.fn();
+    const { unmount } = wrap(
+      <CheckboxRow label="Train Movies" checked={false} onChange={onChange} />,
+    );
+    fireEvent.click(screen.getByRole("checkbox", { name: "Train Movies" }));
+    expect(onChange).toHaveBeenCalledWith(true);
+    unmount();
+    onChange.mockClear();
+    wrap(<CheckboxRow label="Train Movies" checked disabled onChange={onChange} />);
+    fireEvent.click(screen.getByRole("checkbox", { name: "Train Movies" }));
+    expect(onChange).not.toHaveBeenCalled();
+  });
+});
+
+describe("CountedTextArea", () => {
+  it("counts, and says why it stopped only when full", () => {
+    const props = { label: "Note", onChange: () => {}, maxLength: 5, limitCopy: "Five at most." };
+    const { unmount } = wrap(<CountedTextArea {...props} value="abc" />);
+    expect(screen.getByText("3/5")).toBeTruthy();
+    expect(screen.queryByText("Five at most.")).toBeNull();
+    unmount();
+    wrap(<CountedTextArea {...props} value="abcde" />);
+    expect(screen.getByText("Five at most.")).toBeTruthy();
   });
 });

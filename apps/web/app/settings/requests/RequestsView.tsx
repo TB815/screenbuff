@@ -1,6 +1,6 @@
 "use client";
 
-import { answerFollowRequest, FollowError, type UserRow as Person } from "@screenbuff/db";
+import { answerFollowRequest, followRequestProblem, type UserRow as Person } from "@screenbuff/db";
 import { Body, Button, EmptyState, Heading, UserRow } from "@screenbuff/ui";
 import { useState } from "react";
 import { YStack } from "tamagui";
@@ -23,13 +23,9 @@ export function RequestsView({ initial }: { initial: Person[] }) {
       await answerFollowRequest(createClient(), username, accept);
       drop();
     } catch (e) {
-      if (e instanceof FollowError && e.reason === "request_not_found") {
-        // Taken back, or answered on another device: nothing left to answer.
-        drop();
-        setError("That request is no longer pending.");
-      } else {
-        setError(`We couldn't answer @${username} just now. Try again.`);
-      }
+      const problem = followRequestProblem(e, username);
+      if (problem.gone) drop();
+      setError(problem.copy);
     } finally {
       setBusy(null);
     }

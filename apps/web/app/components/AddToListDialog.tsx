@@ -7,11 +7,10 @@ import {
   removeFromList,
   type ListContaining,
 } from "@screenbuff/db";
-import { Body, Sheet } from "@screenbuff/ui";
+import { Body, CheckboxRow, Sheet } from "@screenbuff/ui";
 import { useEffect, useState } from "react";
 import { YStack } from "tamagui";
 import { createClient } from "../../lib/supabase/browser";
-import { CheckboxRow } from "./CheckboxRow";
 import { TextLink } from "./TextLink";
 
 /**

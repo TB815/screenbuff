@@ -1,3 +1,4 @@
+import { ensureTitle, type SearchResult } from "./catalog";
 import type { ScreenbuffClient } from "./client";
 import {
   currentUserId,
@@ -81,6 +82,21 @@ export function validateListName(name: string): ListNameCheck {
   return { ok: true, value };
 }
 
+/** What to say about a list name that isn't allowed. */
+export function listNameErrorCopy(reason: "empty" | "too_long"): string {
+  return reason === "empty"
+    ? "Give your list a name."
+    : `Keep the name to ${LIST_NAME_MAX} characters.`;
+}
+
+/** The New list form before anything is filled in. */
+export const BLANK_LIST: ListInput = {
+  name: "",
+  description: null,
+  ranked: false,
+  collaborative: false,
+};
+
 /** Moves one entry of a list to a new place and returns the new order (the input is untouched). */
 export function moveEntry(ids: readonly number[], from: number, to: number): number[] {
   const next = [...ids];
@@ -100,6 +116,23 @@ export async function createList(client: ScreenbuffClient, input: ListInput): Pr
   });
   if (error) fail(error);
   return data;
+}
+
+/** The title id in "/lists/new?add={titleId}" (from "Add to list"), or null. */
+export function titleIdFromParam(param: string | string[] | undefined): number | null {
+  return typeof param === "string" && /^\d+$/.test(param) ? Number(param) : null;
+}
+
+/** Makes a list, with a title already on it when given. Returns the list's id. */
+export async function createListWithTitle(
+  client: ScreenbuffClient,
+  input: ListInput,
+  titleId: number | null,
+): Promise<number> {
+  const id = await createList(client, input);
+  // The list exists now; if adding the title fails, it can be added from the list's page.
+  if (titleId !== null) await addToList(client, id, titleId, null).catch(() => {});
+  return id;
 }
 
 /** Owner only. */
@@ -137,6 +170,22 @@ export async function addToList(
     p_note: note ?? undefined,
   });
   if (error) fail(error);
+}
+
+/** A title's "movie:123" key (media type and TMDB id), which search results have too. */
+export const titleKey = (t: { media_type?: string | null; tmdb_id: number }): string =>
+  `${t.media_type}:${t.tmdb_id}`;
+
+/** Adds a search result to a list. It may not be stored yet, so this stores it first. */
+export async function addSearchResultToList(
+  client: ScreenbuffClient,
+  listId: number,
+  result: Pick<SearchResult, "media_type" | "tmdb_id">,
+): Promise<void> {
+  if (!result.media_type) throw new Error("not_a_title");
+  const stored = await ensureTitle(client, result.media_type, result.tmdb_id);
+  if (stored.status !== "ok") throw new Error(stored.status);
+  await addToList(client, listId, stored.title_id, null);
 }
 
 export async function removeFromList(
@@ -297,6 +346,17 @@ export type ListSummary = {
   posters: (string | null)[];
   updatedAt: string;
 };
+
+/** "Ranked · With friends", or undefined for a plain list. */
+export function listSummaryLabel(
+  list: Pick<ListSummary, "isRanked" | "isCollaborative">,
+): string | undefined {
+  return (
+    [list.isRanked ? "Ranked" : null, list.isCollaborative ? "With friends" : null]
+      .filter(Boolean)
+      .join(" · ") || undefined
+  );
+}
 
 /** A person's lists, most recently changed first, each with its size and a poster strip. */
 export async function getUserLists(
@@ -481,9 +541,12 @@ export const LIST_ERROR_COPY = {
   description_too_long: `Descriptions can be up to ${LIST_DESCRIPTION_MAX.toLocaleString("en-US")} characters.`,
 } satisfies Partial<Record<ListReason, string>>;
 
-/** What to tell people when a list change fails. */
-export function listErrorCopy(error: unknown): string {
+/** What to tell people when a list change fails. `fallback` is for a reason we don't know. */
+export function listErrorCopy(
+  error: unknown,
+  fallback = "Something went wrong. Try again.",
+): string {
   const known: Partial<Record<ListReason, string>> = LIST_ERROR_COPY;
   const copy = error instanceof ListError ? known[error.reason] : undefined;
-  return copy ?? "Something went wrong. Try again.";
+  return copy ?? fallback;
 }

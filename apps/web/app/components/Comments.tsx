@@ -2,7 +2,7 @@
 
 import { track } from "@screenbuff/analytics";
 import {
-  CommentError,
+  commentErrorCopy,
   deleteComment,
   postComment,
   type CommentRow,
@@ -15,18 +15,6 @@ import { YStack } from "tamagui";
 import { createClient } from "../../lib/supabase/browser";
 import { RelativeTime } from "./RelativeTime";
 import { TextLink } from "./TextLink";
-
-function postErrorCopy(error: unknown, target: CommentTarget): string {
-  if (error instanceof CommentError) {
-    if (error.reason === "too_long") return "Keep comments to 1,000 characters.";
-    if (error.reason === "empty") return "Write something first.";
-    if (error.reason === "forbidden") {
-      return `You can't comment on this ${"logId" in target ? "review" : "list"}.`;
-    }
-    if (error.reason === "not_a_review") return "This review isn't here anymore.";
-  }
-  return "We couldn't post your comment. Try again.";
-}
 
 /** Comments on a list or review, oldest first, with a box to add one (signed in) and Delete where allowed. */
 export function Comments({
@@ -47,7 +35,7 @@ export function Comments({
     try {
       await postComment(createClient(), target, body);
     } catch (e) {
-      setError(postErrorCopy(e, target));
+      setError(commentErrorCopy(e, target));
       throw e; // keeps the text in the box
     }
     track("comment_posted");

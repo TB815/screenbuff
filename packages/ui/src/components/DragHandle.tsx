@@ -10,6 +10,26 @@ export function dropIndex(from: number, dy: number, step: number, count: number)
   return Math.min(count - 1, Math.max(0, from + Math.round(dy / step)));
 }
 
+/** Like dropIndex, for rows of different heights (list entries with and without notes). */
+export function dropIndexByHeight(
+  from: number,
+  dy: number,
+  heights: readonly number[],
+  gap: number,
+): number {
+  const step = dy < 0 ? -1 : 1;
+  let left = Math.abs(dy);
+  let to = from;
+  // Each neighbour gives way once the drag is halfway past it.
+  for (let i = from + step; i >= 0 && i < heights.length; i += step) {
+    const size = (heights[i] ?? 0) + gap;
+    if (left < size / 2) break;
+    left -= size;
+    to = i;
+  }
+  return to;
+}
+
 /** Moves the item at `from` to `to`, shifting the ones between. */
 export function moveTo<T>(list: readonly T[], from: number, to: number): T[] {
   const next = list.slice();

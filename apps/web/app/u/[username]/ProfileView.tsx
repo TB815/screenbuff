@@ -1,11 +1,16 @@
 "use client";
 
-import type {
-  DiaryEntry,
-  FollowCounts,
-  ListSummary,
-  TitleCard,
-  WatchlistCard,
+import {
+  DIARY_PAGE_SIZE,
+  PROFILE_TABS,
+  tabQuery,
+  WATCHLIST_PAGE_SIZE,
+  type DiaryEntry,
+  type FollowCounts,
+  type ListSummary,
+  type ProfileTabName,
+  type TitleCard,
+  type WatchlistCard,
 } from "@screenbuff/db";
 import { Body, EmptyState, ProfileHeader, Tabs } from "@screenbuff/ui";
 import { useRouter } from "next/navigation";
@@ -16,13 +21,6 @@ import { ListsTab } from "./ListsTab";
 import { ProfileTab } from "./ProfileTab";
 import { UnfollowDialog } from "./UnfollowDialog";
 import { WatchlistTab } from "./WatchlistTab";
-import {
-  DIARY_PAGE_SIZE,
-  PROFILE_TABS,
-  type ProfileTabName,
-  tabQuery,
-  WATCHLIST_PAGE_SIZE,
-} from "./tabs";
 import { type FollowButtonState, useFollow } from "./useFollow";
 
 export type ProfilePerson = {

@@ -1,20 +1,16 @@
-"use client";
-
-import { Body, Icon } from "@screenbuff/ui";
 import { Button as TamaguiButton, View } from "tamagui";
+import { Body } from "./Body";
+import { Icon } from "./Icon";
 
-/** A tick box with its label; the whole row is the checkbox, so it is easy to hit. */
-export function CheckboxRow({
-  label,
-  checked,
-  disabled,
-  onChange,
-}: {
+export interface CheckboxRowProps {
   label: string;
   checked: boolean;
   disabled?: boolean;
   onChange: (checked: boolean) => void;
-}) {
+}
+
+/** A tick box with its label; the whole row is the checkbox, so it is easy to hit. */
+export function CheckboxRow({ label, checked, disabled, onChange }: CheckboxRowProps) {
   return (
     <TamaguiButton
       role="checkbox"

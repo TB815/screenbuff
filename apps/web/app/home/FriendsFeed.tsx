@@ -1,7 +1,7 @@
 "use client";
 
 import { imageUrl, titlePath } from "@screenbuff/catalog";
-import { getFeed, type FeedItem as Item } from "@screenbuff/db";
+import { getFeed, listPath, type FeedItem as Item } from "@screenbuff/db";
 import {
   Body,
   Button,
@@ -14,7 +14,6 @@ import {
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { YStack } from "tamagui";
-import { listPath } from "../../lib/listPath";
 import { createClient } from "../../lib/supabase/browser";
 import { RelativeTime } from "../components/RelativeTime";
 import { TextLink } from "../components/TextLink";

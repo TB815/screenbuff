@@ -1,10 +1,9 @@
 "use client";
 
-import { updateList, type ListInput } from "@screenbuff/db";
+import { listPath, updateList, type ListInput } from "@screenbuff/db";
 import { Sheet } from "@screenbuff/ui";
 import { useRouter } from "next/navigation";
 import { YStack } from "tamagui";
-import { listPath } from "../../../lib/listPath";
 import { createClient } from "../../../lib/supabase/browser";
 import { ListForm } from "../../components/ListForm";
 

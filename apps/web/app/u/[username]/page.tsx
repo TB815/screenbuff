@@ -1,10 +1,13 @@
 import {
+  DIARY_PAGE_SIZE,
   getDiary,
   getFavorites,
   getFollowCounts,
   getRecentReviews,
   getUserLists,
   getWatchlist,
+  tabFrom,
+  WATCHLIST_PAGE_SIZE,
   type DiaryEntry,
   type FollowCounts,
   type ListSummary,
@@ -16,7 +19,6 @@ import { decodeParam } from "../../../lib/loaders";
 import { createClient } from "../../../lib/supabase/server";
 import { loadProfileAccess } from "./access";
 import { ProfileView } from "./ProfileView";
-import { DIARY_PAGE_SIZE, tabFrom, WATCHLIST_PAGE_SIZE } from "./tabs";
 
 type Params = { params: Promise<{ username: string }>; searchParams: Promise<{ tab?: string }> };
 

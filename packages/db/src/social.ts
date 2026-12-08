@@ -78,6 +78,32 @@ export async function getFollowState(
   return data.status === "pending" ? "pending" : "accepted";
 }
 
+/** Whether a viewer may see someone's activity: the same rule as can_see_user() in the database,
+ * which (through RLS) is the real guard. */
+export function canSeeProfile(followState: FollowState, isPrivate: boolean): boolean {
+  return followState === "self" || followState === "accepted" || !isPrivate;
+}
+
+/** What to say when following or unfollowing fails. */
+export function followErrorCopy(error: unknown): string {
+  if (error instanceof FollowError && error.reason === "user_not_found") {
+    return "This account no longer exists.";
+  }
+  return "We couldn't update that just now. Try again.";
+}
+
+/** What went wrong answering a follow request, and whether there is still a request to answer. */
+export function followRequestProblem(
+  error: unknown,
+  username: string,
+): { gone: boolean; copy: string } {
+  if (error instanceof FollowError && error.reason === "request_not_found") {
+    // Taken back, or answered on another device.
+    return { gone: true, copy: "That request is no longer pending." };
+  }
+  return { gone: false, copy: `We couldn't answer @${username} just now. Try again.` };
+}
+
 /** Followers and following. Zeros when the person is private and you don't follow them. */
 export async function getFollowCounts(
   client: ScreenbuffClient,
