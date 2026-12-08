@@ -39,7 +39,8 @@ export default async function ProfilePage({ params, searchParams }: Params) {
     id: profile.id,
     username: access.username,
     displayName: profile.display_name,
-    bio: profile.bio,
+    // Not just hidden: a private bio is never sent to someone who can't see the profile.
+    bio: canSee ? profile.bio : null,
     avatarUrl: profile.avatar_url,
     isPrivate: profile.is_private,
   };
