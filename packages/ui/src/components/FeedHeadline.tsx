@@ -21,7 +21,7 @@ export function FeedHeadline({
   time,
 }: {
   verb: keyof typeof FEED_VERBS;
-  user: string;
+  user: ReactNode;
   title: ReactNode;
   time: ReactNode;
 }) {
@@ -32,7 +32,7 @@ export function FeedHeadline({
       fontSize={fontSize.body}
       lineHeight={textLineHeight(21)}
     >
-      <Text {...feedStrong}>{user}</Text>
+      {user}
       {` ${FEED_VERBS[verb]} `}
       {title}
       <Text fontSize={fontSize.caption} color="$textMuted">

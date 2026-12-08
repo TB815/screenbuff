@@ -108,6 +108,7 @@ export function FriendsFeed({
               key={item.key}
               verb={item.kind}
               user={item.actor.display_name || `@${item.actor.username}`}
+              userHref={item.actor.username ? `/u/${item.actor.username}` : undefined}
               avatarUrl={item.actor.avatar_url}
               title={item.title?.name ?? item.listName ?? ""}
               rating={item.rating}

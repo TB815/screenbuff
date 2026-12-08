@@ -62,6 +62,10 @@ test("feed-shows-followed-activity", async ({ page, browser }) => {
   const item = feed(b.page).getByRole("article").first();
   await expect(item).toContainText(`@${a.username} reviewed Amélie Rêve`);
   await expect(item).toContainText(text);
+  await expect(item.getByRole("link", { name: `@${a.username}` })).toHaveAttribute(
+    "href",
+    `/u/${a.username}`,
+  );
   await item.getByRole("link", { name: "Amélie Rêve" }).click();
   await expect(b.page).toHaveURL(new RegExp(`${path}$`));
   await expect(b.page.getByText(text)).toBeVisible();

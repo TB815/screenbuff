@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { Platform } from "react-native";
-import { View, XStack, YStack } from "tamagui";
+import { Text, View, XStack, YStack } from "tamagui";
 import { Avatar } from "./Avatar";
 import { type FEED_VERBS, FeedHeadline, feedStrong } from "./FeedHeadline";
 import { FeedItemNative } from "./FeedItemNative";
@@ -12,6 +12,10 @@ export interface FeedItemProps {
   /** Display name of the friend. */
   user: string;
   avatarUrl?: string | null;
+  /** Where the friend's name links to on the web (their profile). */
+  userHref?: string;
+  /** What pressing the friend's avatar does on phones. */
+  onUserPress?: () => void;
   /** The title (or list name) the activity is about. */
   title: string;
   rating?: number | null;
@@ -30,8 +34,19 @@ export interface FeedItemProps {
 /** One row of friends' activity (design: components/social/FeedItem). */
 export function FeedItem(props: FeedItemProps) {
   if (Platform.OS !== "web") return <FeedItemNative {...props} />;
-  const { verb, user, avatarUrl, title, rating, time, poster, href, onTitlePress, children } =
-    props;
+  const {
+    verb,
+    user,
+    avatarUrl,
+    userHref,
+    title,
+    rating,
+    time,
+    poster,
+    href,
+    onTitlePress,
+    children,
+  } = props;
   return (
     <XStack
       role="article"
@@ -44,7 +59,15 @@ export function FeedItem(props: FeedItemProps) {
       <YStack flex={1} minWidth={0} gap={8}>
         <FeedHeadline
           verb={verb}
-          user={user}
+          user={
+            userHref ? (
+              <TextLink href={userHref} {...feedStrong}>
+                {user}
+              </TextLink>
+            ) : (
+              <Text {...feedStrong}>{user}</Text>
+            )
+          }
           title={
             <TextLink href={href} onPress={onTitlePress} {...feedStrong}>
               {title}

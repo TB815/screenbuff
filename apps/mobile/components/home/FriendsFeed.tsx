@@ -80,6 +80,7 @@ function FeedList({ initial }: { initial: Item[] }) {
               key={item.key}
               verb={item.kind}
               user={item.actor.display_name || `@${item.actor.username}`}
+              onUserPress={() => router.push(`/u/${item.actor.username}`)}
               avatarUrl={item.actor.avatar_url}
               title={item.title?.name ?? item.listName ?? ""}
               rating={item.rating}

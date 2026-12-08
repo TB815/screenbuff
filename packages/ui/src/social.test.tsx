@@ -212,6 +212,47 @@ describe("CommentList", () => {
     expect(container.querySelector('a[href="/u/bo_b2"]')).toBeTruthy();
     expect(container.querySelectorAll("a").length).toBe(2);
   });
+  it("links the author to their profile, with @username next to a display name", () => {
+    const { container } = wrap(
+      <CommentList
+        comments={[
+          { id: 1, author: "Dana", username: "dana_1", body: "Hi", time: "2h", canDelete: false },
+          { id: 2, author: "@sam", username: "sam", body: "Yo", time: "1d", canDelete: false },
+        ]}
+        onDelete={() => {}}
+      />,
+    );
+    const dana = screen.getByRole("link", { name: "Dana, @dana_1" });
+    expect(dana.getAttribute("href")).toBe("/u/dana_1");
+    expect(within(dana).getByText("@dana_1")).toBeTruthy();
+    expect(parseInt(getComputedStyle(dana).minHeight)).toBeGreaterThanOrEqual(44);
+    const sam = screen.getByRole("link", { name: "@sam" });
+    expect(sam.getAttribute("href")).toBe("/u/sam");
+    expect(sam.textContent).toBe("@sam");
+    expect(container.querySelectorAll("a").length).toBe(2);
+  });
+  it("calls onUserPress for an author and a mention", () => {
+    const onUserPress = vi.fn();
+    wrap(
+      <CommentList
+        comments={[
+          {
+            id: 1,
+            author: "Dana",
+            username: "dana",
+            body: "Hi @bob",
+            time: "2h",
+            canDelete: false,
+          },
+        ]}
+        onDelete={() => {}}
+        onUserPress={onUserPress}
+      />,
+    );
+    fireEvent.click(screen.getByRole("link", { name: "Dana, @dana" }));
+    fireEvent.click(screen.getByRole("link", { name: "@bob" }));
+    expect(onUserPress.mock.calls).toEqual([["dana"], ["bob"]]);
+  });
   it("shows Delete only when canDelete, and calls onDelete with the id", () => {
     const onDelete = vi.fn();
     wrap(<CommentList comments={comments} onDelete={onDelete} />);
@@ -240,6 +281,13 @@ describe("FeedItem", () => {
       expect(container.textContent).toContain(text);
     }
   });
+  it("links the friend to their profile", () => {
+    const { container } = wrap(
+      <FeedItem verb="logged" user="Dana" userHref="/u/dana" title="X" time="2h" href="/t/9" />,
+    );
+    expect(container.querySelector('a[href="/u/dana"]')?.textContent).toBe("Dana");
+    expect(container.textContent).toContain("Dana logged X");
+  });
   it("links the title and shows the time and children", () => {
     const { container } = wrap(
       <FeedItem verb="logged" user="Dana" title="Long Film" rating={4.5} time="2h" href="/t/9">
@@ -259,6 +307,30 @@ describe("FeedItem on phones", () => {
   });
   afterEach(() => {
     (Platform as { OS: string }).OS = os;
+  });
+
+  it("opens the friend's profile from the avatar, beside the headline rather than in it", () => {
+    const onTitlePress = vi.fn();
+    const onUserPress = vi.fn();
+    wrap(
+      <FeedItem
+        verb="logged"
+        user="Sam"
+        title="Cozy"
+        time="1d"
+        href="/x"
+        onTitlePress={onTitlePress}
+        onUserPress={onUserPress}
+      />,
+    );
+    const avatar = screen.getByRole("link", { name: "Sam's profile" });
+    const headline = screen.getByRole("link", { name: "Sam logged Cozy, 1d" });
+    expect(headline.contains(avatar) || avatar.contains(headline)).toBe(false);
+    expect(parseInt(getComputedStyle(avatar).width)).toBeGreaterThanOrEqual(44);
+    expect(parseInt(getComputedStyle(avatar).minHeight)).toBeGreaterThanOrEqual(44);
+    fireEvent.click(avatar);
+    expect(onUserPress).toHaveBeenCalledTimes(1);
+    expect(onTitlePress).not.toHaveBeenCalled();
   });
 
   it.each([
