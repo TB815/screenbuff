@@ -1,4 +1,3 @@
-import type { ReactNode } from "react";
 import { Button as TamaguiButton, Text, View, XStack, YStack } from "tamagui";
 import { fontFamilies } from "../fonts";
 import { textLineHeight } from "../textLineHeight";
@@ -7,8 +6,8 @@ import { focusRing } from "./focus";
 
 export interface NotificationRowProps {
   text: string;
-  /** e.g. "3m". */
-  time: ReactNode;
+  /** e.g. "3m". Text, since it's part of the spoken name. Blank until it's known. */
+  time: string;
   unread: boolean;
   /** Where the row links to on the web: a real link. Without one the row is a button. */
   href?: string;
@@ -18,7 +17,7 @@ export interface NotificationRowProps {
 
 /** One line of the notifications list. Unread rows get an accent dot and heavier text. */
 export function NotificationRow({ text, time, unread, href, onPress }: NotificationRowProps) {
-  const when = typeof time === "string" ? `, ${time}` : "";
+  const when = time ? `, ${time}` : "";
   const frame = {
     "aria-label": `${unread ? "Unread: " : ""}${text}${when}`,
     onPress,

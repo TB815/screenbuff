@@ -33,7 +33,7 @@ export function ReviewView({
 }) {
   const router = useRouter();
   const { title, author } = review;
-  const { text, onReveal } = useReviewText(review.logId, review.review);
+  const { text, onReveal, failed } = useReviewText(review.logId, review.review);
   const [liked, setLiked] = useState(review.likedByMe);
   const [likes, setLikes] = useState(review.likeCount);
   const [saving, setSaving] = useState(false);
@@ -113,6 +113,11 @@ export function ReviewView({
           canLike={author.id !== viewerId}
           onLike={() => void toggleLike()}
         />
+        {failed ? (
+          <Body role="alert" color="$danger">
+            We couldn&apos;t load this review. Try again.
+          </Body>
+        ) : null}
         {likeFailed ? (
           <Body role="alert" color="$danger">
             We couldn&apos;t save that like. Try again.

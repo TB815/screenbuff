@@ -171,6 +171,13 @@ describe("ReviewCard", () => {
     fireEvent.click(screen.getByRole("button", { name: "Contains spoilers. Tap to show." }));
     expect(onReveal).toHaveBeenCalledTimes(1);
   });
+  it("puts the cover back when the spoiler's text can't be fetched", async () => {
+    wrap(<ReviewCard {...base} text="" spoiler onReveal={() => Promise.reject(new Error("x"))} />);
+    const cover = { name: "Contains spoilers. Tap to show." };
+    fireEvent.click(screen.getByRole("button", cover));
+    expect(screen.queryByRole("button", cover)).toBeNull();
+    expect(await screen.findByRole("button", cover)).toBeTruthy();
+  });
   it("links to the review's own page only when it has one", () => {
     const { unmount } = wrap(<ReviewCard {...base} />);
     expect(screen.queryByRole("link")).toBeNull();

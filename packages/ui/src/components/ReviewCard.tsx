@@ -20,8 +20,8 @@ export interface ReviewCardProps {
   text: string;
   /** Hides the text behind a labelled cover until it is pressed. */
   spoiler?: boolean;
-  /** Called when the spoiler cover is pressed, for text that is only fetched then. */
-  onReveal?: () => void;
+  /** Called when the spoiler cover is pressed (see ReviewText). */
+  onReveal?: () => void | Promise<void>;
   /** Shows the dashed "Imported" badge. */
   imported?: boolean;
   likes: number;

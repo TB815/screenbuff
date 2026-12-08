@@ -12,24 +12,48 @@ import { useEffect, useState } from "react";
 import { YStack } from "tamagui";
 import { createClient } from "../../lib/supabase/browser";
 import { Content } from "../components/Content";
-import { RelativeTime } from "../components/RelativeTime";
+import { useRelativeTime } from "../components/RelativeTime";
 
 const PAGE_SIZE = 30; // getNotifications' default
 
-/** Your notifications, newest first. Opening the page marks them all read. */
+function Row({ item }: { item: NotificationItem }) {
+  return (
+    <NotificationRow
+      text={notificationText(item)}
+      time={useRelativeTime(item.createdAt)}
+      unread={item.readAt === null}
+      href={item.href}
+    />
+  );
+}
+
+/** Your notifications, newest first. Opening the page marks the ones it loaded read. */
 export function NotificationsView({ initial }: { initial: NotificationItem[] }) {
   const router = useRouter();
-  // Kept as first loaded, so what was new stays highlighted after it's marked read.
+  // The newest one loaded, exactly as the database wrote it: marking stops there, so anything
+  // that arrives later stays unread.
+  const [cutoff] = useState(initial[0]?.createdAt);
+  // Rows stay as first loaded, so what was new stays highlighted after it's marked read.
   const [items, setItems] = useState(initial);
   const [hasMore, setHasMore] = useState(initial.length === PAGE_SIZE);
   const [loading, setLoading] = useState(false);
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
-    markNotificationsRead(createClient())
+    if (cutoff === undefined) return;
+    markNotificationsRead(createClient(), cutoff)
       .then(() => router.refresh()) // clears the bell's badge
       .catch(() => undefined); // they stay unread until next time
-  }, [router]);
+  }, [router, cutoff]);
+
+  // A refresh brings anything new (ids go up, so the newest has the highest).
+  useEffect(() => {
+    setItems((current) => {
+      const known = new Set(current.map((n) => n.id));
+      const added = initial.filter((n) => !known.has(n.id));
+      return added.length ? [...current, ...added].sort((a, b) => b.id - a.id) : current;
+    });
+  }, [initial]);
 
   async function showMore() {
     const last = items[items.length - 1];
@@ -59,13 +83,7 @@ export function NotificationsView({ initial }: { initial: NotificationItem[] }) 
         {items.length === 0 ? <EmptyState title="Nothing here yet" /> : null}
         <YStack gap={4}>
           {items.map((n) => (
-            <NotificationRow
-              key={n.id}
-              text={notificationText(n)}
-              time={<RelativeTime iso={n.createdAt} />}
-              unread={n.readAt === null}
-              href={n.href}
-            />
+            <Row key={n.id} item={n} />
           ))}
         </YStack>
         {failed ? (

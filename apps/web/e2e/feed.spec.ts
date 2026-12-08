@@ -89,6 +89,14 @@ test("feed-keeps-spoilers-covered", async ({ page, browser }) => {
   await b.page.goto(path);
   await waitForApp(b.page);
   await expect(b.page.getByText(secret)).toHaveCount(0);
+  // When it can't be fetched the cover comes back, to press again.
+  await b.page.route("**/rest/v1/logs?*", (route) =>
+    route.fulfill({ status: 400, json: { message: "nope" } }),
+  );
+  await b.page.getByRole("button", cover).click();
+  await expect(b.page.getByText("We couldn't load this review. Try again.")).toBeVisible();
+  await expect(b.page.getByRole("button", cover)).toBeVisible();
+  await b.page.unroute("**/rest/v1/logs?*");
   await b.page.getByRole("button", cover).click();
   await expect(b.page.getByText(secret)).toBeVisible();
 });
@@ -115,6 +123,7 @@ test("review-comments-and-mention", async ({ page, browser }) => {
   await expect(c.page).toHaveURL(/\/notifications$/);
   const row = c.page.getByRole("link", { name: `@${b.username} mentioned you` });
   await expect(row).toBeVisible();
+  await expect(row).toHaveAttribute("aria-label", /mentioned you, (now|\d+m)$/);
   // Opening the page marks everything read, so the badge clears, and stays clear.
   await expect(c.page.getByRole("link", { name: "Notifications, 0 unread" })).toBeVisible();
   await c.page.reload();
@@ -132,6 +141,50 @@ test("review-comments-and-mention", async ({ page, browser }) => {
   await expect(
     page.getByRole("link", { name: `@${b.username} liked your review of Amélie Rêve` }),
   ).toBeVisible();
+});
+
+test("late-notification-stays-unread", async ({ page, browser }) => {
+  const a = await userOn(page);
+  const b = await otherUser(browser);
+  await page.goto("/lists/new");
+  await waitForApp(page);
+  await page.getByRole("textbox", { name: "Name" }).fill("Night Owls");
+  await page.getByRole("button", { name: "Create", exact: true }).click();
+  await expect(page).toHaveURL(/\/list\/\d+-/);
+  const listPath = new URL(page.url()).pathname;
+  await follow(b.page, a.username);
+
+  // A opens notifications, and B likes the list before A's browser gets to mark them read.
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route("**/rpc/mark_notifications_read", async (route) => {
+    await held;
+    await route.continue();
+  });
+  await page.goto("/notifications");
+  await waitForApp(page);
+  await expect(page.getByRole("link", { name: `@${b.username} followed you` })).toBeVisible();
+  await b.page.goto(listPath);
+  await waitForApp(b.page);
+  const liked = b.page.waitForResponse(
+    (r) => r.url().includes("list_like") && r.request().method() === "POST",
+  );
+  await b.page.getByRole("button", { name: "Like this list" }).click();
+  expect((await liked).ok()).toBe(true);
+  const refreshed = page.waitForResponse((r) => r.url().includes("_rsc="));
+  release();
+  await refreshed;
+
+  // The follow was seen; the like still counts, and joins the list.
+  const late = page.getByRole("link", { name: `@${b.username} liked your list Night Owls` });
+  await expect(late).toBeVisible();
+  await expect(page.getByRole("link", { name: "Notifications, 1 unread" })).toBeVisible();
+
+  // Nothing's lost: the next visit marks it read.
+  await page.reload();
+  await waitForApp(page);
+  await expect(late).toBeVisible();
+  await expect(page.getByRole("link", { name: "Notifications, 0 unread" })).toBeVisible();
 });
 
 test("review-page-hidden-or-missing", async ({ page, browser }) => {
@@ -198,4 +251,28 @@ test("search-people-and-lists", async ({ page }) => {
   await page.route("**/functions/v1/catalog", (route) => route.abort());
   await search.fill("alic");
   await expect(people.getByRole("link", { name: "Alice, @alice", exact: true })).toBeVisible();
+});
+
+test("search-titles-dont-wait-for-people", async ({ page }) => {
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route("**/rpc/search_people_lists", async (route) => {
+    await held;
+    await route.continue().catch(() => undefined);
+  });
+  await page.goto("/search");
+  await waitForApp(page);
+  const search = page.getByRole("searchbox");
+  await search.fill("harbor");
+  await expect(page.getByRole("link", { name: /^Harbor Lights/ })).toBeVisible();
+
+  // With no titles, it isn't "nothing" until the people and lists have answered too.
+  const searched = page.waitForResponse((r) => r.url().includes("/functions/v1/catalog"));
+  await search.fill("zzqxvkw");
+  await searched;
+  await expect(page.getByRole("link", { name: /^Harbor Lights/ })).toHaveCount(0);
+  await expect(page.getByRole("status", { name: "Searching" })).toBeVisible();
+  await expect(page.getByText("Nothing yet. Try a different spelling?")).toHaveCount(0);
+  release();
+  await expect(page.getByText("Nothing yet. Try a different spelling?")).toBeVisible();
 });

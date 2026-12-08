@@ -5,6 +5,7 @@ import { type DiaryEntry, type FeedItem, type TitleCard, diaryDay } from "@scree
 import { Body, DiaryRow, EmptyState, Heading, PosterRow, textLineHeight } from "@screenbuff/ui";
 import { useRouter } from "next/navigation";
 import { YStack } from "tamagui";
+import { homeEmpty } from "../../lib/homeEmpty";
 import { Content } from "../components/Content";
 import { FriendsFeed } from "./FriendsFeed";
 
@@ -19,15 +20,25 @@ export function HomeView({
   rows,
   recent,
   feed,
+  failed,
 }: {
   username: string;
   rows: HomeRow[];
   recent: DiaryEntry[];
   /** The first page of the friends feed, or null when it couldn't be loaded. */
   feed: FeedItem[] | null;
+  /** Some of the rows or the recent logs couldn't be loaded. */
+  failed: boolean;
 }) {
   const router = useRouter();
   const filled = rows.filter((row) => row.titles.length > 0);
+
+  const empty = homeEmpty({
+    rows: filled.length,
+    recent: recent.length,
+    feed: feed?.length ?? 0,
+    failed,
+  });
 
   return (
     <Content>
@@ -79,7 +90,10 @@ export function HomeView({
           />
         ))}
 
-        {filled.length === 0 && recent.length === 0 && !feed?.length ? (
+        {empty === "failed" ? (
+          <EmptyState glyph="!" title="We couldn't load this right now. Try again in a minute." />
+        ) : null}
+        {empty === "empty" ? (
           <EmptyState title="Nothing here yet">
             Search for something you watched recently and log it.
           </EmptyState>

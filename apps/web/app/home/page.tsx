@@ -26,12 +26,14 @@ export default async function HomePage() {
   const client = await createClient();
   // One section failing leaves the others on the page. If none load, it's an error.
   let anyLoaded = false;
-  async function section<T, F>(load: Promise<T>, fallback: F): Promise<T | F> {
+  let mainFailed = false; // the catalog rows or the diary
+  async function section<T, F>(load: Promise<T>, fallback: F, main = true): Promise<T | F> {
     try {
       const loaded = await load;
       anyLoaded = true;
       return loaded;
     } catch (error) {
+      if (main) mainFailed = true;
       console.error("A Home section failed to load", error);
       return fallback;
     }
@@ -44,7 +46,7 @@ export default async function HomePage() {
       })),
     ),
     section(getDiary(client, profile.id, { limit: 5 }), []),
-    section(getFeed(client), null),
+    section(getFeed(client), null, false),
   ]);
   if (!anyLoaded) throw new Error("home_unavailable");
   return (
@@ -52,6 +54,7 @@ export default async function HomePage() {
       username={profile.username}
       rows={rows}
       recent={recent}
+      failed={mainFailed}
       feed={feed?.map(withoutSpoilers) ?? null}
     />
   );

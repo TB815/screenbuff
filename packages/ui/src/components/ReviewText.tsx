@@ -10,8 +10,11 @@ export interface ReviewTextProps {
   text: string;
   /** Hides the text behind a labelled cover until it is pressed. */
   spoiler?: boolean;
-  /** Called when the cover is pressed, for text that is only fetched then. */
-  onReveal?: () => void;
+  /**
+   * Called when the cover is pressed, for text that is only fetched then. If it returns a promise
+   * that fails, the cover goes back so it can be pressed again.
+   */
+  onReveal?: () => void | Promise<void>;
   /** Cuts long text short, for feeds. */
   numberOfLines?: number;
 }
@@ -19,15 +22,20 @@ export interface ReviewTextProps {
 /** A review's words, in the serif face, behind a spoiler cover when needed. */
 export function ReviewText({ text, spoiler = false, onReveal, numberOfLines }: ReviewTextProps) {
   const [shown, setShown] = useState(false);
+  async function reveal() {
+    setShown(true);
+    try {
+      await onReveal?.();
+    } catch {
+      setShown(false);
+    }
+  }
   if (spoiler && !shown) {
     return (
       <TamaguiButton
         role="button"
         aria-label="Contains spoilers. Tap to show."
-        onPress={() => {
-          setShown(true);
-          onReveal?.();
-        }}
+        onPress={() => void reveal()}
         minHeight={72}
         paddingHorizontal={16}
         flexDirection="row"

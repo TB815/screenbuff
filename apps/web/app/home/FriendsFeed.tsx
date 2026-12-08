@@ -39,8 +39,17 @@ function FeedReview({
   review: string;
   spoiler: boolean;
 }) {
-  const { text, onReveal } = useReviewText(logId, review);
-  return <ReviewText text={text} spoiler={spoiler} onReveal={onReveal} numberOfLines={4} />;
+  const { text, onReveal, failed } = useReviewText(logId, review);
+  return (
+    <>
+      <ReviewText text={text} spoiler={spoiler} onReveal={onReveal} numberOfLines={4} />
+      {failed ? (
+        <Body role="alert" color="$danger">
+          We couldn&apos;t load this review. Try again.
+        </Body>
+      ) : null}
+    </>
+  );
 }
 
 /** What the people you follow have been logging, reviewing, ranking and listing, newest first. */

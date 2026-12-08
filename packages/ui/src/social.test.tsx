@@ -243,13 +243,17 @@ describe("NotificationRow", () => {
 });
 
 describe("NotificationRow as a link", () => {
-  it("is a real link, and takes a time drawn by the app", () => {
-    wrap(<NotificationRow text="Dana followed you" time={<b>3m</b>} unread href="/u/dana" />);
-    const link = screen.getByRole("link", { name: "Unread: Dana followed you" });
+  it("is a real link whose spoken name has the time", () => {
+    wrap(<NotificationRow text="Dana followed you" time="3m" unread href="/u/dana" />);
+    const link = screen.getByRole("link", { name: "Unread: Dana followed you, 3m" });
     expect(link.tagName).toBe("A");
     expect(link.getAttribute("href")).toBe("/u/dana");
     expect(link.textContent).toContain("3m");
     expect(screen.queryByRole("button")).toBeNull();
+  });
+  it("leaves the time out of the spoken name until it is known", () => {
+    wrap(<NotificationRow text="Dana followed you" time="" unread={false} href="/u/dana" />);
+    expect(screen.getByRole("link").getAttribute("aria-label")).toBe("Dana followed you");
   });
 });
 
