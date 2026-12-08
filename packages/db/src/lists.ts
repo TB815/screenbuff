@@ -137,7 +137,10 @@ export async function removeFromList(
   listId: number,
   titleId: number,
 ): Promise<void> {
-  const { error } = await client.rpc("remove_from_list", { p_list_id: listId, p_title_id: titleId });
+  const { error } = await client.rpc("remove_from_list", {
+    p_list_id: listId,
+    p_title_id: titleId,
+  });
   if (error) fail(error);
 }
 
@@ -172,7 +175,7 @@ export type ListEntry = {
   position: number;
   note: string | null;
   addedAt: string;
-  /** Username of whoever added it; null if that account was deleted. */
+  /** Username of whoever added it; null if that account was deleted or is hidden from the viewer. */
   addedBy: string | null;
   title: TitleCard;
 };
@@ -187,7 +190,7 @@ export type ListDetail = {
   updatedAt: string;
   owner: UserRow;
   entries: ListEntry[];
-  /** Accepted collaborators (empty while the list isn't collaborative). */
+  /** Accepted collaborators the viewer may see (empty while the list isn't collaborative). */
   collaborators: UserRow[];
   canEdit: boolean;
   likeCount: number;
@@ -223,14 +226,14 @@ export async function getList(
   if (!list) return null;
   const row = list as unknown as ListRowJoined;
 
-  const [entries, collaborators, canEdit, likeCount, likedByMe] = await Promise.all([
+  const [entries, adders, collaborators, canEdit, likeCount, likedByMe] = await Promise.all([
     client
       .from("list_entries")
-      .select(
-        `position, note, added_at, adder:profiles!added_by(username), title:titles!inner(${TITLE_CARD_COLUMNS})`,
-      )
+      .select(`position, note, added_at, title:titles!inner(${TITLE_CARD_COLUMNS})`)
       .eq("list_id", listId)
       .order("position"),
+    // added_by itself isn't readable: the database only names people the viewer may see.
+    client.rpc("list_entry_adders", { p_list_id: listId }),
     row.is_collaborative
       ? client
           .from("list_collaborators")
@@ -239,16 +242,24 @@ export async function getList(
           .eq("status", "accepted")
           .order("invited_at")
       : Promise.resolve({ data: [], error: null }),
-    me ? client.rpc("can_edit_list", { p_list_id: listId }) : Promise.resolve({ data: false, error: null }),
+    me
+      ? client.rpc("can_edit_list", { p_list_id: listId })
+      : Promise.resolve({ data: false, error: null }),
     client.rpc("list_like_count", { p_list_id: listId }),
     me
-      ? client.from("list_likes").select("list_id").eq("list_id", listId).eq("user_id", me).maybeSingle()
+      ? client
+          .from("list_likes")
+          .select("list_id")
+          .eq("list_id", listId)
+          .eq("user_id", me)
+          .maybeSingle()
       : Promise.resolve({ data: null, error: null }),
   ]);
-  for (const result of [entries, collaborators, canEdit, likeCount, likedByMe]) {
+  for (const result of [entries, adders, collaborators, canEdit, likeCount, likedByMe]) {
     if (result.error) throw result.error;
   }
 
+  const addedBy = new Map(adders.data?.map((a) => [a.title_id, a.username]));
   return {
     id: row.id,
     name: row.name,
@@ -263,14 +274,13 @@ export async function getList(
         position: number;
         note: string | null;
         added_at: string;
-        adder: { username: string | null } | null;
         title: TitleCard;
       }[]
     ).map((e) => ({
       position: e.position,
       note: e.note,
       addedAt: e.added_at,
-      addedBy: e.adder?.username ?? null,
+      addedBy: addedBy.get(e.title.id) ?? null,
       title: e.title,
     })),
     collaborators: (collaborators.data as unknown as { user: UserRow }[]).map((c) => c.user),
@@ -299,8 +309,7 @@ export async function getUserLists(
   const { data, error } = await client
     .from("lists")
     .select(
-      `id, name, is_ranked, is_collaborative, updated_at,
-       total:list_entries(count),
+      `id, name, is_ranked, is_collaborative, updated_at, entry_count,
        preview:list_entries(position, title:titles(poster_path))`,
     )
     .eq("owner_id", userId)
@@ -316,7 +325,7 @@ export async function getUserLists(
       is_ranked: boolean;
       is_collaborative: boolean;
       updated_at: string;
-      total: { count: number }[];
+      entry_count: number;
       preview: { title: { poster_path: string | null } | null }[];
     }[]
   ).map((l) => ({
@@ -324,7 +333,7 @@ export async function getUserLists(
     name: l.name,
     isRanked: l.is_ranked,
     isCollaborative: l.is_collaborative,
-    count: l.total[0]?.count ?? 0,
+    count: l.entry_count,
     posters: l.preview.map((p) => p.title?.poster_path ?? null),
     updatedAt: l.updated_at,
   }));
@@ -362,7 +371,10 @@ export async function getListsContaining(
       return data ? l : null;
     }),
   );
-  const lists: Candidate[] = [...owned.data, ...editable.filter((l): l is NonNullable<typeof l> => !!l)];
+  const lists: Candidate[] = [
+    ...owned.data,
+    ...editable.filter((l): l is NonNullable<typeof l> => !!l),
+  ];
   if (lists.length === 0) return [];
   const { data: held, error } = await client
     .from("list_entries")
