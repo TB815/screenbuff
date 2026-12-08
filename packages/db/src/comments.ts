@@ -28,7 +28,8 @@ export class CommentError extends Error {
 /** A comment goes on a review (a log) or a list: exactly one. */
 export type CommentTarget = { logId: number } | { listId: number };
 
-export type CommentCheck = { ok: true; value: string } | { ok: false; reason: "empty" | "too_long" };
+export type CommentCheck =
+  { ok: true; value: string } | { ok: false; reason: "empty" | "too_long" };
 
 // Same rule as the comments table: 1 to 1,000 characters once trimmed (counted by code point).
 export function validateComment(body: string): CommentCheck {
@@ -129,8 +130,7 @@ export async function getComments(
     .order("created_at", { ascending: false })
     .order("id", { ascending: false })
     .limit(options.limit ?? COMMENTS_PAGE_SIZE);
-  query =
-    "logId" in target ? query.eq("log_id", target.logId) : query.eq("list_id", target.listId);
+  query = "logId" in target ? query.eq("log_id", target.logId) : query.eq("list_id", target.listId);
   if (options.before) {
     const { at, id } = options.before;
     if (!isIsoTimestamp(at) || !Number.isInteger(id)) throw new Error("invalid_comment_cursor");
