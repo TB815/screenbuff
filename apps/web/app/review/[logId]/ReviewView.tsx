@@ -1,0 +1,125 @@
+"use client";
+
+import { track } from "@screenbuff/analytics";
+import { imageUrl, titlePath } from "@screenbuff/catalog";
+import {
+  likeReview,
+  seasonName,
+  unlikeReview,
+  watchedLabel,
+  type CommentRow,
+  type ReviewDetail,
+} from "@screenbuff/db";
+import { Body, Heading, Poster, ReviewCard } from "@screenbuff/ui";
+import { useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
+import { XStack, YStack } from "tamagui";
+import { createClient } from "../../../lib/supabase/browser";
+import { Comments } from "../../components/Comments";
+import { Content } from "../../components/Content";
+import { BlockLink, TextLink } from "../../components/TextLink";
+import { useReviewText } from "../../components/useReviewText";
+
+/** One review: the title it's of, the review with its likes, then comments. */
+export function ReviewView({
+  review,
+  comments,
+  viewerId,
+}: {
+  review: ReviewDetail;
+  comments: CommentRow[];
+  /** The signed-in person, or null. */
+  viewerId: string | null;
+}) {
+  const router = useRouter();
+  const { title, author } = review;
+  const { text, onReveal } = useReviewText(review.logId, review.review);
+  const [liked, setLiked] = useState(review.likedByMe);
+  const [likes, setLikes] = useState(review.likeCount);
+  const [saving, setSaving] = useState(false);
+  const [likeFailed, setLikeFailed] = useState(false);
+
+  useEffect(() => {
+    setLiked(review.likedByMe);
+    setLikes(review.likeCount);
+  }, [review.likedByMe, review.likeCount]);
+
+  async function toggleLike() {
+    if (!viewerId) {
+      router.push("/sign-in");
+      return;
+    }
+    if (saving) return;
+    const like = !liked;
+    const show = (on: boolean) => {
+      setLiked(on);
+      setLikes((n) => n + (on ? 1 : -1));
+    };
+    show(like);
+    setSaving(true);
+    setLikeFailed(false);
+    try {
+      const client = createClient();
+      if (like) await likeReview(client, review.logId);
+      else await unlikeReview(client, review.logId);
+      if (like) track("review_liked");
+    } catch {
+      show(!like);
+      setLikeFailed(true);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  const titleHref = titlePath({
+    media_type: title.media_type as "movie" | "tv",
+    tmdb_id: title.tmdb_id,
+    name: title.name,
+  });
+
+  return (
+    <Content>
+      <YStack gap={32} maxWidth={760}>
+        <XStack gap={20} alignItems="center">
+          <BlockLink href={titleHref} label={title.name}>
+            <Poster
+              title={title.name}
+              kind={title.media_type === "tv" ? "tv" : "film"}
+              imageUrl={imageUrl(title.poster_path, "w185")}
+              size="sm"
+            />
+          </BlockLink>
+          <YStack flex={1} minWidth={0} gap={6}>
+            <Heading render="h1" fontSize={32}>
+              {`Review of ${title.name}`}
+            </Heading>
+            {review.season ? <Body color="$textMuted">{seasonName(review.season)}</Body> : null}
+            <TextLink href={`/u/${encodeURIComponent(author.username ?? "")}`}>
+              {`@${author.username}`}
+            </TextLink>
+          </YStack>
+        </XStack>
+        <ReviewCard
+          author={author.display_name || `@${author.username}`}
+          avatarUrl={author.avatar_url}
+          date={watchedLabel(review.watchedOn)}
+          rating={review.rating}
+          text={text}
+          spoiler={review.containsSpoilers}
+          onReveal={onReveal}
+          imported={review.source === "import"}
+          likes={likes}
+          liked={liked}
+          canLike={author.id !== viewerId}
+          onLike={() => void toggleLike()}
+        />
+        {likeFailed ? (
+          <Body role="alert" color="$danger">
+            We couldn&apos;t save that like. Try again.
+          </Body>
+        ) : null}
+        <Comments target={{ logId: review.logId }} comments={comments} signedIn={!!viewerId} />
+      </YStack>
+    </Content>
+  );
+}

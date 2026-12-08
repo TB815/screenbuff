@@ -16,7 +16,7 @@ export interface FeedItemProps {
   title: string;
   rating?: number | null;
   /** e.g. "2h". */
-  time: string;
+  time: ReactNode;
   /** Small poster shown at the right. */
   poster?: ReactNode;
   /** Where the title links to. */
@@ -70,7 +70,8 @@ export function FeedItem({
             {title}
           </TextLink>
           <Text fontSize={fontSize.caption} color="$textMuted">
-            {`  ${time}`}
+            {"  "}
+            {time}
           </Text>
         </Text>
         {rating != null ? <RatingDisplay value={rating} size={14} /> : null}

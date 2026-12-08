@@ -42,6 +42,8 @@ import {
   unreadNotificationCount,
 } from "./notifications";
 import { getFeed } from "./feed";
+import { deleteLog, getMyLogsForTitle, likeReview, saveLog, unlikeReview } from "./logs";
+import { getReview } from "./reviews";
 
 const url = process.env.SUPABASE_URL;
 const anonKey = process.env.SUPABASE_ANON_KEY;
@@ -216,6 +218,50 @@ describe("follows, watchlist, lists, comments, notifications and feed (local sta
     expect(listed).toMatchObject({ listName: "Harbor nights", listCount: 1 });
     expect(listed?.actor.username).toBe("alice");
     expect(await getFeed(alice)).not.toContainEqual(expect.objectContaining({ listId }));
+  });
+
+  it("loads one review by its log id, and nothing for a hidden or review-less log", async () => {
+    for (const l of await getMyLogsForTitle(alice, titleId)) await deleteLog(alice, l.id);
+    const input = {
+      titleId,
+      kind: "show" as const,
+      watchedOn: "2026-11-02",
+      rating: 4.5,
+      review: "Moody and lovely.",
+      containsSpoilers: true,
+      isRewatch: false,
+      liked: false,
+    };
+    const { id } = await saveLog(alice, input);
+    try {
+      await unfollowUser(bob, "alice");
+      await likeReview(bob, id);
+      expect(await getReview(bob, id)).toMatchObject({
+        logId: id,
+        author: { id: aliceId, username: "alice" },
+        title: { tmdb_id: 900000002, name: "Harbor Lights" },
+        season: null,
+        rating: 4.5,
+        review: "Moody and lovely.",
+        containsSpoilers: true,
+        watchedOn: "2026-11-02",
+        likeCount: 1,
+        likedByMe: true,
+      });
+      expect(await getReview(alice, id)).toMatchObject({ likeCount: 1, likedByMe: false });
+      await unlikeReview(bob, id);
+
+      await setAccountPrivate(alice, true);
+      expect(await getReview(bob, id)).toBeNull();
+      await setAccountPrivate(alice, false);
+
+      await saveLog(alice, { ...input, review: null }, id);
+      expect(await getReview(alice, id)).toBeNull();
+    } finally {
+      await setAccountPrivate(alice, false);
+      await deleteLog(alice, id);
+    }
+    expect(await getReview(alice, id)).toBeNull();
   });
 
   it("finds people and lists by search", async () => {

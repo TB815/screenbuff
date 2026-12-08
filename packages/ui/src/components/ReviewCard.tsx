@@ -1,14 +1,14 @@
-import { useState } from "react";
-import { Button as TamaguiButton, Text, View, XStack, YStack } from "tamagui";
+import { Text, View, XStack, YStack } from "tamagui";
 import { fontFamilies } from "../fonts";
 import { textLineHeight } from "../textLineHeight";
 import { fontSize, fontWeight, radius } from "../tokens";
 import { Avatar } from "./Avatar";
 import { Badge } from "./Badge";
-import { focusRing } from "./focus";
 import { Icon } from "./Icon";
 import { IconButton } from "./IconButton";
 import { RatingDisplay } from "./RatingDisplay";
+import { ReviewText } from "./ReviewText";
+import { TextLink } from "./TextLink";
 
 export interface ReviewCardProps {
   /** The reviewer's display name. */
@@ -20,6 +20,8 @@ export interface ReviewCardProps {
   text: string;
   /** Hides the text behind a labelled cover until it is pressed. */
   spoiler?: boolean;
+  /** Called when the spoiler cover is pressed, for text that is only fetched then. */
+  onReveal?: () => void;
   /** Shows the dashed "Imported" badge. */
   imported?: boolean;
   likes: number;
@@ -29,6 +31,8 @@ export interface ReviewCardProps {
   onLike?: () => void;
   /** Shows a flag button that opens the report flow. */
   onReport?: () => void;
+  /** The review's own page. Adds a "Comments" link to it. */
+  href?: string;
   /** Short lowercase tilted label on the top-right corner, e.g. "fan favorite". */
   sticker?: string;
 }
@@ -41,16 +45,16 @@ export function ReviewCard({
   rating,
   text,
   spoiler = false,
+  onReveal,
   imported = false,
   likes,
   liked = false,
   canLike = true,
   onLike,
   onReport,
+  href,
   sticker,
 }: ReviewCardProps) {
-  const [shown, setShown] = useState(false);
-  const covered = spoiler && !shown;
   return (
     <YStack
       role="article"
@@ -83,45 +87,7 @@ export function ReviewCard({
         {imported ? <Badge kind="imported" /> : null}
       </XStack>
       {rating != null ? <RatingDisplay value={rating} showValue /> : null}
-      {covered ? (
-        <TamaguiButton
-          role="button"
-          aria-label="Contains spoilers. Tap to show."
-          onPress={() => setShown(true)}
-          minHeight={72}
-          paddingHorizontal={16}
-          flexDirection="row"
-          alignItems="center"
-          gap={10}
-          borderWidth={1}
-          borderStyle="dashed"
-          borderColor="$borderStrong"
-          borderRadius={radius.md}
-          backgroundColor="$surface2"
-          cursor="pointer"
-          {...focusRing}
-        >
-          <Icon name="eye-off" size={20} />
-          <Text
-            color="$text"
-            fontFamily={fontFamilies.ui}
-            fontSize={fontSize.body}
-            lineHeight={textLineHeight(20)}
-            fontWeight={fontWeight.semibold}
-          >
-            Contains spoilers. Tap to show.
-          </Text>
-        </TamaguiButton>
-      ) : (
-        <Text
-          color="$textSoft"
-          fontFamily={fontFamilies.review}
-          fontSize={fontSize.review}
-          lineHeight={textLineHeight(Math.round(fontSize.review * 1.6))}
-        >
-          {text}
-        </Text>
-      )}
+      <ReviewText text={text} spoiler={spoiler} onReveal={onReveal} />
       <XStack alignItems="center" gap={4} marginLeft={-10}>
         {canLike ? (
           <IconButton icon="heart" label="Like" count={likes} active={liked} onPress={onLike} />
@@ -138,6 +104,20 @@ export function ReviewCard({
               {likes === 1 ? "1 like" : `${likes} likes`}
             </Text>
           </XStack>
+        ) : null}
+        {href ? (
+          <TextLink
+            href={href}
+            aria-label={`Comments on ${author}'s review`}
+            color="$textMuted"
+            fontFamily={fontFamilies.ui}
+            fontSize={fontSize.bodySm}
+            lineHeight={textLineHeight(44)}
+            fontWeight={fontWeight.semibold}
+            paddingHorizontal={10}
+          >
+            Comments
+          </TextLink>
         ) : null}
         <View flex={1} />
         {onReport ? <IconButton icon="flag" label="Report" onPress={onReport} /> : null}

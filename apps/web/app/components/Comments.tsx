@@ -1,31 +1,40 @@
 "use client";
 
 import { track } from "@screenbuff/analytics";
-import { CommentError, deleteComment, postComment, type CommentRow } from "@screenbuff/db";
+import {
+  CommentError,
+  deleteComment,
+  postComment,
+  type CommentRow,
+  type CommentTarget,
+} from "@screenbuff/db";
 import { Body, CommentComposer, CommentList, Heading } from "@screenbuff/ui";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { YStack } from "tamagui";
-import { createClient } from "../../../lib/supabase/browser";
-import { RelativeTime } from "../../components/RelativeTime";
-import { TextLink } from "../../components/TextLink";
+import { createClient } from "../../lib/supabase/browser";
+import { RelativeTime } from "./RelativeTime";
+import { TextLink } from "./TextLink";
 
-function postErrorCopy(error: unknown): string {
+function postErrorCopy(error: unknown, target: CommentTarget): string {
   if (error instanceof CommentError) {
     if (error.reason === "too_long") return "Keep comments to 1,000 characters.";
     if (error.reason === "empty") return "Write something first.";
-    if (error.reason === "forbidden") return "You can't comment on this list.";
+    if (error.reason === "forbidden") {
+      return `You can't comment on this ${"logId" in target ? "review" : "list"}.`;
+    }
+    if (error.reason === "not_a_review") return "This review isn't here anymore.";
   }
   return "We couldn't post your comment. Try again.";
 }
 
-/** Comments on a list, oldest first, with a box to add one (signed in) and Delete where allowed. */
-export function ListComments({
-  listId,
+/** Comments on a list or review, oldest first, with a box to add one (signed in) and Delete where allowed. */
+export function Comments({
+  target,
   comments,
   signedIn,
 }: {
-  listId: number;
+  target: CommentTarget;
   /** Newest first, as loaded. */
   comments: CommentRow[];
   signedIn: boolean;
@@ -36,9 +45,9 @@ export function ListComments({
   async function post(body: string) {
     setError(null);
     try {
-      await postComment(createClient(), { listId }, body);
+      await postComment(createClient(), target, body);
     } catch (e) {
-      setError(postErrorCopy(e));
+      setError(postErrorCopy(e, target));
       throw e; // keeps the text in the box
     }
     track("comment_posted");

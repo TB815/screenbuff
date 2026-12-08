@@ -164,6 +164,22 @@ describe("ReviewCard", () => {
     fireEvent.click(screen.getByRole("button", { name: "Contains spoilers. Tap to show." }));
     expect(screen.getByText(base.text)).toBeTruthy();
   });
+  it("says when a spoiler is uncovered, so its text can be fetched then", () => {
+    const onReveal = vi.fn();
+    wrap(<ReviewCard {...base} text="" spoiler onReveal={onReveal} />);
+    expect(onReveal).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Contains spoilers. Tap to show." }));
+    expect(onReveal).toHaveBeenCalledTimes(1);
+  });
+  it("links to the review's own page only when it has one", () => {
+    const { unmount } = wrap(<ReviewCard {...base} />);
+    expect(screen.queryByRole("link")).toBeNull();
+    unmount();
+    wrap(<ReviewCard {...base} href="/review/7" />);
+    expect(
+      screen.getByRole("link", { name: "Comments on Dana Okafor's review" }).getAttribute("href"),
+    ).toBe("/review/7");
+  });
   it("likes and reports", () => {
     const onLike = vi.fn();
     const onReport = vi.fn();

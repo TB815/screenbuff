@@ -19,6 +19,7 @@ export * from "./lists";
 export * from "./comments";
 export * from "./notifications";
 export * from "./feed";
+export * from "./reviews";
 export { claimUsername, deleteMyAccount, getMyProfile, getProfileByUsername } from "./profile";
 export { signOut } from "./session";
 export type { Profile } from "./profile";

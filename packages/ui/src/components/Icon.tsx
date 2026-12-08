@@ -1,6 +1,7 @@
 import {
   AlignLeft,
   BadgeCheck,
+  Bell,
   BookmarkPlus,
   Calendar,
   Check,
@@ -59,6 +60,7 @@ const icons = {
   "align-left": AlignLeft, // has a review
   house: House, // Home tab
   user: User, // Profile tab
+  bell: Bell, // notifications
   "grip-vertical": GripVertical, // drag handle (Top 5 reorder)
 } satisfies Record<string, LucideIcon>;
 

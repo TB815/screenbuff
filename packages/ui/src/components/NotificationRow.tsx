@@ -1,4 +1,5 @@
-import { Button as TamaguiButton, Text, View, YStack } from "tamagui";
+import type { ReactNode } from "react";
+import { Button as TamaguiButton, Text, View, XStack, YStack } from "tamagui";
 import { fontFamilies } from "../fonts";
 import { textLineHeight } from "../textLineHeight";
 import { fontSize, fontWeight, layout, radius } from "../tokens";
@@ -7,33 +8,37 @@ import { focusRing } from "./focus";
 export interface NotificationRowProps {
   text: string;
   /** e.g. "3m". */
-  time: string;
+  time: ReactNode;
   unread: boolean;
-  onPress(): void;
+  /** Where the row links to on the web: a real link. Without one the row is a button. */
+  href?: string;
+  /** What a press does on phones, which have no address bar. */
+  onPress?: () => void;
 }
 
 /** One line of the notifications list. Unread rows get an accent dot and heavier text. */
-export function NotificationRow({ text, time, unread, onPress }: NotificationRowProps) {
-  return (
-    <TamaguiButton
-      role="button"
-      aria-label={`${unread ? "Unread: " : ""}${text}, ${time}`}
-      onPress={onPress}
-      flexDirection="row"
-      alignItems="center"
-      justifyContent="flex-start"
-      gap={12}
-      width="100%"
-      height="auto"
-      minHeight={layout.tapMin}
-      paddingVertical={12}
-      paddingHorizontal={12}
-      borderWidth={0}
-      borderRadius={radius.md}
-      backgroundColor={unread ? "$accentSoft" : "transparent"}
-      cursor="pointer"
-      {...focusRing}
-    >
+export function NotificationRow({ text, time, unread, href, onPress }: NotificationRowProps) {
+  const when = typeof time === "string" ? `, ${time}` : "";
+  const frame = {
+    "aria-label": `${unread ? "Unread: " : ""}${text}${when}`,
+    onPress,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "flex-start",
+    gap: 12,
+    width: "100%",
+    height: "auto",
+    minHeight: layout.tapMin,
+    paddingVertical: 12,
+    paddingHorizontal: 12,
+    borderWidth: 0,
+    borderRadius: radius.md,
+    backgroundColor: unread ? "$accentSoft" : "transparent",
+    cursor: "pointer",
+    ...focusRing,
+  } as const;
+  const content = (
+    <>
       <View
         aria-hidden
         width={8}
@@ -61,6 +66,23 @@ export function NotificationRow({ text, time, unread, onPress }: NotificationRow
           {time}
         </Text>
       </YStack>
+    </>
+  );
+  if (href) {
+    return (
+      // render="a" makes a real link on the web (not underlined); native ignores href and render.
+      <XStack
+        {...({ href, render: "a", style: { textDecorationLine: "none" } } as object)}
+        role="link"
+        {...frame}
+      >
+        {content}
+      </XStack>
+    );
+  }
+  return (
+    <TamaguiButton role="button" {...frame}>
+      {content}
     </TamaguiButton>
   );
 }

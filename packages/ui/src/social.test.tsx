@@ -242,6 +242,17 @@ describe("NotificationRow", () => {
   });
 });
 
+describe("NotificationRow as a link", () => {
+  it("is a real link, and takes a time drawn by the app", () => {
+    wrap(<NotificationRow text="Dana followed you" time={<b>3m</b>} unread href="/u/dana" />);
+    const link = screen.getByRole("link", { name: "Unread: Dana followed you" });
+    expect(link.tagName).toBe("A");
+    expect(link.getAttribute("href")).toBe("/u/dana");
+    expect(link.textContent).toContain("3m");
+    expect(screen.queryByRole("button")).toBeNull();
+  });
+});
+
 describe("ListEntryRow", () => {
   const entry = { title: "Harbor Lights", kind: "film" as const, note: "Rewatch yearly", rank: 2 };
   it("is read-only when not editable", () => {

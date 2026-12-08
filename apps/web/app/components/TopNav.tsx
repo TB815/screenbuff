@@ -2,7 +2,7 @@
 
 import { resetAnalytics, track } from "@screenbuff/analytics";
 import { signOut } from "@screenbuff/db";
-import { Body, Button, Icon, SearchField, Wordmark } from "@screenbuff/ui";
+import { Body, Button, Icon, SearchField, textLineHeight, Wordmark } from "@screenbuff/ui";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
@@ -26,6 +26,47 @@ function NavLink({ href, label, current }: { href: string; label: string; curren
       <Body fontWeight="600" color={current ? "$text" : { default: "$textMuted", hover: "$text" }}>
         {label}
       </Body>
+    </Link>
+  );
+}
+
+/** The notifications bell, with how many are unread (no number when there are none, or we can't tell). */
+function Bell({ unread, current }: { unread: number | null; current: boolean }) {
+  return (
+    <Link
+      href="/notifications"
+      aria-label={unread === null ? "Notifications" : `Notifications, ${unread} unread`}
+      aria-current={current ? "page" : undefined}
+      style={{
+        position: "relative",
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        width: 44,
+        height: 44,
+        textDecoration: "none",
+      }}
+    >
+      <Icon name="bell" size={22} color={current ? "$text" : "$textMuted"} />
+      {unread ? (
+        <YStack
+          aria-hidden
+          position="absolute"
+          top={2}
+          right={0}
+          minWidth={20}
+          height={20}
+          paddingHorizontal={5}
+          borderRadius={999}
+          alignItems="center"
+          justifyContent="center"
+          backgroundColor="$accent"
+        >
+          <Body color="$onAccent" fontSize={12} lineHeight={textLineHeight(16)} fontWeight="700">
+            {unread > 99 ? "99+" : unread}
+          </Body>
+        </YStack>
+      ) : null}
     </Link>
   );
 }
@@ -117,8 +158,15 @@ function AccountMenu({ username }: { username: string }) {
   );
 }
 
-/** The bar across the top of every catalog page: wordmark, Home, Profile, search, account. */
-export function TopNav({ username }: { username: string | null }) {
+/** The bar across the top of every catalog page: wordmark, Home, Profile, search, bell, account. */
+export function TopNav({
+  username,
+  unread,
+}: {
+  username: string | null;
+  /** Unread notifications, or null when we can't tell. */
+  unread: number | null;
+}) {
   const path = usePathname();
   const router = useRouter();
   const [query, setQuery] = useState("");
@@ -172,7 +220,10 @@ export function TopNav({ username }: { username: string | null }) {
             </YStack>
           )}
           {username ? (
-            <AccountMenu username={username} />
+            <XStack alignItems="center" gap={8}>
+              <Bell unread={unread} current={path === "/notifications"} />
+              <AccountMenu username={username} />
+            </XStack>
           ) : (
             <Button label="Sign in" variant="secondary" onPress={() => router.push("/sign-in")} />
           )}

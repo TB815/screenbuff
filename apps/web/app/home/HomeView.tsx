@@ -1,11 +1,12 @@
 "use client";
 
 import { imageUrl, titlePath } from "@screenbuff/catalog";
-import { type DiaryEntry, type TitleCard, diaryDay } from "@screenbuff/db";
+import { type DiaryEntry, type FeedItem, type TitleCard, diaryDay } from "@screenbuff/db";
 import { Body, DiaryRow, EmptyState, Heading, PosterRow, textLineHeight } from "@screenbuff/ui";
 import { useRouter } from "next/navigation";
 import { YStack } from "tamagui";
 import { Content } from "../components/Content";
+import { FriendsFeed } from "./FriendsFeed";
 
 export type HomeRow = { key: string; title: string; titles: TitleCard[] };
 
@@ -17,10 +18,13 @@ export function HomeView({
   username,
   rows,
   recent,
+  feed,
 }: {
   username: string;
   rows: HomeRow[];
   recent: DiaryEntry[];
+  /** The first page of the friends feed, or null when it couldn't be loaded. */
+  feed: FeedItem[] | null;
 }) {
   const router = useRouter();
   const filled = rows.filter((row) => row.titles.length > 0);
@@ -59,6 +63,8 @@ export function HomeView({
           </YStack>
         ) : null}
 
+        <FriendsFeed initial={feed} />
+
         {filled.map((row) => (
           <PosterRow
             key={row.key}
@@ -73,7 +79,7 @@ export function HomeView({
           />
         ))}
 
-        {filled.length === 0 && recent.length === 0 ? (
+        {filled.length === 0 && recent.length === 0 && !feed?.length ? (
           <EmptyState title="Nothing here yet">
             Search for something you watched recently and log it.
           </EmptyState>

@@ -1,4 +1,4 @@
-import { getCatalogList, getDiary } from "@screenbuff/db";
+import { getCatalogList, getDiary, getFeed, withoutSpoilers } from "@screenbuff/db";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { loadViewer } from "../../lib/loaders";
@@ -24,14 +24,35 @@ export default async function HomePage() {
   if (!profile.username) redirect("/welcome/username");
 
   const client = await createClient();
-  const [rows, recent] = await Promise.all([
+  // One section failing leaves the others on the page. If none load, it's an error.
+  let anyLoaded = false;
+  async function section<T, F>(load: Promise<T>, fallback: F): Promise<T | F> {
+    try {
+      const loaded = await load;
+      anyLoaded = true;
+      return loaded;
+    } catch (error) {
+      console.error("A Home section failed to load", error);
+      return fallback;
+    }
+  }
+  const [rows, recent, feed] = await Promise.all([
     Promise.all(
       ROWS.map(async (row): Promise<HomeRow> => ({
         ...row,
-        titles: await getCatalogList(client, row.key),
+        titles: await section(getCatalogList(client, row.key), []),
       })),
     ),
-    getDiary(client, profile.id, { limit: 5 }),
+    section(getDiary(client, profile.id, { limit: 5 }), []),
+    section(getFeed(client), null),
   ]);
-  return <HomeView username={profile.username} rows={rows} recent={recent} />;
+  if (!anyLoaded) throw new Error("home_unavailable");
+  return (
+    <HomeView
+      username={profile.username}
+      rows={rows}
+      recent={recent}
+      feed={feed?.map(withoutSpoilers) ?? null}
+    />
+  );
 }

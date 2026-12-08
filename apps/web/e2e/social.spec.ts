@@ -96,7 +96,7 @@ test("notification-settings-toggle", async ({ page }) => {
   await userOn(page);
   await page.goto("/settings/account");
   await waitForApp(page);
-  await page.getByRole("link", { name: "Notifications" }).click();
+  await page.getByRole("link", { name: "Notifications", exact: true }).click();
   await expect(page).toHaveURL(/\/settings\/notifications$/);
   await waitForApp(page);
 

@@ -12,9 +12,9 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { YStack } from "tamagui";
 import { createClient } from "../../../lib/supabase/browser";
+import { Comments } from "../../components/Comments";
 import { Content } from "../../components/Content";
 import { InviteBanner } from "./InviteBanner";
-import { ListComments } from "./ListComments";
 import { ListEditor } from "./ListEditor";
 import { ListHeader } from "./ListHeader";
 import { OwnerTools } from "./OwnerTools";
@@ -101,7 +101,7 @@ export function ListView({
             ) : null}
           </YStack>
         ) : null}
-        <ListComments listId={list.id} comments={comments} signedIn={!!viewer} />
+        <Comments target={{ listId: list.id }} comments={comments} signedIn={!!viewer} />
       </YStack>
     </Content>
   );
