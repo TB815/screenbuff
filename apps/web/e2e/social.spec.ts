@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Request } from "@playwright/test";
 import { AMELIE, cleanUpAccounts, openLogDialog, openProfile, rate, waitForApp } from "./helpers";
 
 const { userOn, otherUser } = cleanUpAccounts();
@@ -53,7 +53,11 @@ test("private-account-flow", async ({ page, browser }) => {
 
   await page.goto("/settings/account");
   await waitForApp(page);
-  await expect(page.getByText("Only people you approve can see your activity.")).toBeVisible();
+  await expect(
+    page.getByText(
+      "Only people you approve can see your activity. People who already follow you still can.",
+    ),
+  ).toBeVisible();
   const privateSwitch = page.getByRole("switch", { name: "Private account" });
   await expect(privateSwitch).toHaveAttribute("aria-checked", "false");
   const saved = page.waitForResponse(
@@ -90,6 +94,59 @@ test("private-account-flow", async ({ page, browser }) => {
   await expect(b.page.getByText("This account is private.")).toHaveCount(0);
   await expect(b.page.getByRole("button", { name: "Following", exact: true })).toBeVisible();
   await expect(b.page.getByText("Amélie Rêve")).toBeVisible();
+});
+
+test("going-public-asks-first", async ({ page, browser }) => {
+  const a = await userOn(page);
+  await page.goto("/settings/account");
+  await waitForApp(page);
+  const privateSwitch = page.getByRole("switch", { name: "Private account" });
+  const isSave = (r: Request) => r.url().includes("/rest/v1/profiles") && r.method() === "PATCH";
+
+  // Going private doesn't ask. The switch waits for the save.
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route("**/rest/v1/profiles*", async (route) => {
+    if (isSave(route.request())) await held;
+    await route.continue();
+  });
+  await privateSwitch.click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(privateSwitch).toHaveAttribute("aria-checked", "true");
+  await expect(privateSwitch).toHaveAttribute("aria-disabled", "true");
+  release();
+  await expect(privateSwitch).not.toHaveAttribute("aria-disabled", "true");
+
+  const b = await otherUser(browser);
+  await openProfile(b.page, a.username);
+  await b.page.getByRole("button", { name: "Follow", exact: true }).click();
+  await expect(b.page.getByRole("button", { name: "Requested", exact: true })).toBeVisible();
+
+  // Going public asks, and Cancel leaves everything as it was.
+  let saves = 0;
+  page.on("request", (r) => {
+    if (isSave(r)) saves++;
+  });
+  await privateSwitch.click();
+  const dialog = page.getByRole("dialog", { name: "Make your account public?" });
+  await expect(
+    dialog.getByText(
+      "Anyone will be able to see your activity, and people waiting to follow you will be approved.",
+    ),
+  ).toBeVisible();
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(privateSwitch).toHaveAttribute("aria-checked", "true");
+  expect(saves).toBe(0);
+
+  await privateSwitch.click();
+  const saved = page.waitForResponse((r) => isSave(r.request()));
+  await dialog.getByRole("button", { name: "Make public" }).click();
+  expect((await saved).ok()).toBe(true);
+  await expect(dialog).toBeHidden();
+  await expect(privateSwitch).toHaveAttribute("aria-checked", "false");
+  await openProfile(b.page, a.username);
+  await expect(b.page.getByRole("button", { name: "Following", exact: true })).toBeVisible();
 });
 
 test("notification-settings-toggle", async ({ page }) => {

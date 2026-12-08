@@ -11,6 +11,7 @@ import {
   FollowButton,
   ListCard,
   ListEntryRow,
+  MakePublicSheet,
   NotificationRow,
   ProfileHeader,
   UserRow,
@@ -172,6 +173,25 @@ describe("CommentComposer", () => {
       fireEvent.click(post());
     });
     expect(field().value).toBe("hello");
+  });
+});
+
+describe("MakePublicSheet", () => {
+  it("asks first, with Make public and Cancel", () => {
+    const onConfirm = vi.fn();
+    const onCancel = vi.fn();
+    wrap(<MakePublicSheet open onConfirm={onConfirm} onCancel={onCancel} />);
+    expect(screen.getByRole("dialog", { name: "Make your account public?" })).toBeTruthy();
+    expect(
+      screen.getByText(
+        "Anyone will be able to see your activity, and people waiting to follow you will be approved.",
+      ),
+    ).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(onCancel).toHaveBeenCalledTimes(1);
+    expect(onConfirm).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Make public" }));
+    expect(onConfirm).toHaveBeenCalledTimes(1);
   });
 });
 

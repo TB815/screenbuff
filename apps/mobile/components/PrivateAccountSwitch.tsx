@@ -1,5 +1,5 @@
 import { getMyProfile, setAccountPrivate, type Loaded } from "@screenbuff/db";
-import { Body, Skeleton, Switch } from "@screenbuff/ui";
+import { Body, MakePublicSheet, Skeleton, Switch } from "@screenbuff/ui";
 import { useState } from "react";
 import { YStack } from "tamagui";
 import { supabase } from "../lib/supabase";
@@ -20,26 +20,47 @@ export function PrivateAccountSwitch() {
   return <Toggle initial={loaded.data} />;
 }
 
-/** It flips straight away and flips back if the save fails. */
+/**
+ * It flips straight away and flips back if the save fails. Turning it off asks first, because
+ * going public can't be fully undone.
+ */
 function Toggle({ initial }: { initial: boolean }) {
   const [on, setOn] = useState(initial);
+  const [confirming, setConfirming] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [failed, setFailed] = useState(false);
 
-  async function change(next: boolean) {
+  async function save(next: boolean) {
+    setConfirming(false);
     setOn(next);
+    setSaving(true);
     setFailed(false);
     try {
       await setAccountPrivate(supabase(), next);
     } catch {
       setOn(!next);
       setFailed(true);
+    } finally {
+      setSaving(false);
     }
   }
 
   return (
     <YStack gap={4}>
-      <Switch label="Private account" checked={on} onChange={(next) => void change(next)} />
-      <Body color="$textSoft">Only people you approve can see your activity.</Body>
+      <Switch
+        label="Private account"
+        checked={on}
+        disabled={saving}
+        onChange={(next) => (next ? void save(true) : setConfirming(true))}
+      />
+      <Body color="$textSoft">
+        Only people you approve can see your activity. People who already follow you still can.
+      </Body>
+      <MakePublicSheet
+        open={confirming}
+        onConfirm={() => void save(false)}
+        onCancel={() => setConfirming(false)}
+      />
       <ErrorText>{failed ? "We couldn't save that just now. Try again." : null}</ErrorText>
     </YStack>
   );

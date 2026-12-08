@@ -41,7 +41,7 @@ name: follow_and_private
     element: "Private account"
     direction: UP
 
-# Private off.
+# Private off, which asks first.
 - scrollUntilVisible:
     element: "Account settings"
     direction: DOWN
@@ -53,6 +53,13 @@ name: follow_and_private
     visible: "Private account.*"
     timeout: 15000
 - tapOn: "Private account.*"
+- extendedWaitUntil:
+    visible: "Make your account public?"
+    timeout: 10000
+- tapOn: "Make public"
+- extendedWaitUntil:
+    notVisible: "Make your account public?"
+    timeout: 10000
 - tapOn: "Notifications"
 - extendedWaitUntil:
     visible: "List invitations.*"

@@ -88,6 +88,7 @@ export { FeedItem } from "./components/FeedItem";
 export type { FeedItemProps } from "./components/FeedItem";
 export { FollowButton } from "./components/FollowButton";
 export type { FollowButtonProps } from "./components/FollowButton";
+export { MakePublicSheet } from "./components/MakePublicSheet";
 export { ListCard } from "./components/ListCard";
 export type { ListCardProps } from "./components/ListCard";
 export { ListEntryRow } from "./components/ListEntryRow";

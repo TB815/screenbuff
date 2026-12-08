@@ -259,6 +259,14 @@ describe("small components", () => {
     fireEvent.click(s);
     expect(onChange).toHaveBeenCalledWith(true);
   });
+  it("Switch does nothing while disabled", () => {
+    const onChange = vi.fn();
+    wrap(<Switch label="Private account" checked disabled onChange={onChange} />);
+    const s = screen.getByRole("switch", { name: "Private account" });
+    expect(s.getAttribute("aria-disabled")).toBe("true");
+    fireEvent.click(s);
+    expect(onChange).not.toHaveBeenCalled();
+  });
   it("Chip is a pressed-state button", () => {
     const onPress = vi.fn();
     wrap(
