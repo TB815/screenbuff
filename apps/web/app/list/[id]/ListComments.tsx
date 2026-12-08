@@ -1,12 +1,13 @@
 "use client";
 
 import { track } from "@screenbuff/analytics";
-import { CommentError, deleteComment, postComment, timeAgo, type CommentRow } from "@screenbuff/db";
+import { CommentError, deleteComment, postComment, type CommentRow } from "@screenbuff/db";
 import { Body, CommentComposer, CommentList, Heading } from "@screenbuff/ui";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { YStack } from "tamagui";
 import { createClient } from "../../../lib/supabase/browser";
+import { RelativeTime } from "../../components/RelativeTime";
 import { TextLink } from "../../components/TextLink";
 
 function postErrorCopy(error: unknown): string {
@@ -66,7 +67,7 @@ export function ListComments({
             id: c.id,
             author: c.author.display_name || `@${c.author.username}`,
             body: c.body,
-            time: timeAgo(c.createdAt),
+            time: <RelativeTime iso={c.createdAt} />,
             canDelete: c.canDelete,
           }))}
           onDelete={(id) => void remove(id)}

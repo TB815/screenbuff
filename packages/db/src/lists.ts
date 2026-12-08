@@ -9,6 +9,8 @@ import {
 import { TITLE_CARD_COLUMNS, type TitleCard } from "./logs";
 
 export const LIST_NAME_MAX = 100;
+export const LIST_DESCRIPTION_MAX = 1000;
+export const LIST_NOTE_MAX = 280;
 export const LIST_MAX_ENTRIES = 500;
 
 export type ListReason =
@@ -22,7 +24,9 @@ export type ListReason =
   | "invite_not_found"
   | "cannot_invite_self"
   | "user_not_found"
-  | "own_list";
+  | "own_list"
+  | "note_too_long"
+  | "description_too_long";
 
 export class ListError extends Error {
   readonly reason: ListReason;
@@ -45,6 +49,9 @@ const MESSAGE_REASONS: readonly [string, ListReason][] = [
   ["cannot_invite_self", "cannot_invite_self"],
   ["user_not_found", "user_not_found"],
   ["cannot_like_own_list", "own_list"],
+  // Length checks on the tables, by constraint name.
+  ["list_entries_note_length", "note_too_long"],
+  ["lists_description_length", "description_too_long"],
 ];
 
 function fail(error: { code?: string; message: string }): never {
@@ -459,20 +466,24 @@ export async function getListInvites(
   return (data as unknown as { user: UserRow }[]).map((c) => c.user);
 }
 
-const LIST_ERROR_COPY: Partial<Record<ListReason, string>> = {
+/** Friendly words for a list change that fails. */
+export const LIST_ERROR_COPY = {
   duplicate: "That's already on this list.",
   full: `A list can hold up to ${LIST_MAX_ENTRIES} titles.`,
   reorder_mismatch: "This list changed while you were editing. Reload to see the latest.",
-  not_a_friend: "You can only invite people who follow you and whom you follow.",
-  not_collaborative: "Turn on “Friends can add to this list” first.",
+  not_a_friend: "You can only invite people who follow you back.",
+  not_collaborative: "Turn on 'Friends can add to this list' in Edit list.",
   forbidden: "You can't change this list.",
   invite_not_found: "That invitation is no longer open.",
   user_not_found: "This account no longer exists.",
   own_list: "You can't like your own list.",
-};
+  note_too_long: `Notes can be up to ${LIST_NOTE_MAX} characters.`,
+  description_too_long: `Descriptions can be up to ${LIST_DESCRIPTION_MAX.toLocaleString("en-US")} characters.`,
+} satisfies Partial<Record<ListReason, string>>;
 
 /** What to tell people when a list change fails. */
 export function listErrorCopy(error: unknown): string {
-  const copy = error instanceof ListError ? LIST_ERROR_COPY[error.reason] : undefined;
+  const known: Partial<Record<ListReason, string>> = LIST_ERROR_COPY;
+  const copy = error instanceof ListError ? known[error.reason] : undefined;
   return copy ?? "Something went wrong. Try again.";
 }

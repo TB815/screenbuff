@@ -13,7 +13,7 @@ import {
 } from "@screenbuff/db";
 import { Body, EmptyState, ListEntryRow } from "@screenbuff/ui";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, useTransition } from "react";
 import { YStack } from "tamagui";
 import { createClient } from "../../../lib/supabase/browser";
 import { AddTitleSearch } from "./AddTitleSearch";
@@ -42,6 +42,11 @@ export function ListEditor({
   const [noteFor, setNoteFor] = useState<ListEntry | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  const [moving, setMoving] = useState(false);
+  // Moves also wait for the refreshed list, so an older order can't land on top of a newer move.
+  const [refreshing, startRefresh] = useTransition();
+  const refresh = () => startRefresh(() => router.refresh());
+
   useEffect(() => setOrder(entries), [entries]);
 
   const inList = useMemo(
@@ -56,11 +61,12 @@ export function ListEditor({
     } catch (e) {
       setError(listErrorCopy(e));
     } finally {
-      router.refresh();
+      refresh();
     }
   }
 
   function move(from: number, to: number) {
+    if (moving || refreshing) return;
     const before = order;
     const ids = moveEntry(
       before.map((e) => e.title.id),
@@ -68,6 +74,7 @@ export function ListEditor({
       to,
     );
     setOrder(ids.map((id) => before.find((e) => e.title.id === id)!));
+    setMoving(true);
     void run(async () => {
       try {
         await reorderList(createClient(), listId, ids);
@@ -75,7 +82,7 @@ export function ListEditor({
         setOrder(before);
         throw e;
       }
-    });
+    }).finally(() => setMoving(false));
   }
 
   return (
@@ -84,11 +91,12 @@ export function ListEditor({
         <AddTitleSearch
           inList={inList}
           onAdd={async (titleId) => {
-            await addToList(createClient(), listId, titleId, null).catch((e: unknown) => {
-              setError(listErrorCopy(e));
-              throw e;
-            });
-            router.refresh();
+            // The search box shows what went wrong, next to what was pressed.
+            try {
+              await addToList(createClient(), listId, titleId, null);
+            } finally {
+              refresh();
+            }
           }}
         />
       ) : null}
@@ -124,6 +132,7 @@ export function ListEditor({
                 editable={canEdit}
                 onMoveUp={i > 0 ? () => move(i, i - 1) : undefined}
                 onMoveDown={i < order.length - 1 ? () => move(i, i + 1) : undefined}
+                moveDisabled={moving || refreshing}
                 onRemove={() => void run(() => removeFromList(createClient(), listId, e.title.id))}
                 onEditNote={() => setNoteFor(e)}
               />
@@ -139,7 +148,7 @@ export function ListEditor({
           onSave={async (note) => {
             await setListNote(createClient(), listId, noteFor.title.id, note);
             setNoteFor(null);
-            router.refresh();
+            refresh();
           }}
         />
       ) : null}

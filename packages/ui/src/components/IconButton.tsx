@@ -14,17 +14,21 @@ export interface IconButtonProps {
   /** Shown beside the icon, e.g. a like count. */
   count?: number | string;
   onPress?: () => void;
+  /** Dims it and ignores presses. */
+  disabled?: boolean;
 }
 
 /** An icon (with an optional count) in a 44pt tap target: like, comment, share, report. */
-export function IconButton({ icon, label, active, count, onPress }: IconButtonProps) {
+export function IconButton({ icon, label, active, count, onPress, disabled }: IconButtonProps) {
   const color = active ? "$accent" : "$textMuted";
   return (
     <TamaguiButton
       role="button"
       aria-label={label}
       aria-pressed={active}
-      onPress={onPress}
+      disabled={disabled}
+      onPress={disabled ? undefined : onPress}
+      opacity={disabled ? 0.4 : 1}
       minWidth={layout.tapMin}
       height={layout.tapMin}
       paddingHorizontal={count != null ? 10 : 0}
@@ -35,7 +39,7 @@ export function IconButton({ icon, label, active, count, onPress }: IconButtonPr
       borderWidth={0}
       borderRadius={radius.pill}
       backgroundColor={{ default: "transparent", hover: "$accentSoft" }}
-      cursor="pointer"
+      cursor={disabled ? "default" : "pointer"}
       {...focusRing}
     >
       <Icon name={icon} size={20} color={color} />

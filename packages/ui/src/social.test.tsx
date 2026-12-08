@@ -258,6 +258,17 @@ describe("ListEntryRow", () => {
     );
     expect(screen.getByText("added by @bea")).toBeTruthy();
   });
+  it("ignores the move buttons while a move is saving", () => {
+    const up = vi.fn();
+    const down = vi.fn();
+    wrap(<ListEntryRow {...entry} editable moveDisabled onMoveUp={up} onMoveDown={down} />);
+    const button = screen.getByLabelText("Move Harbor Lights up");
+    expect(button.getAttribute("aria-disabled")).toBe("true");
+    fireEvent.click(button);
+    fireEvent.click(screen.getByLabelText("Move Harbor Lights down"));
+    expect(up).not.toHaveBeenCalled();
+    expect(down).not.toHaveBeenCalled();
+  });
   it("offers move, remove and edit note when editable", () => {
     const f = { up: vi.fn(), down: vi.fn(), rm: vi.fn(), note: vi.fn() };
     const { container } = wrap(

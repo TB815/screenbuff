@@ -2,9 +2,11 @@
 
 import {
   inviteCollaborator,
+  ListError,
   listErrorCopy,
   listFollowers,
   listFollowing,
+  validateUsername,
   type UserRow as Person,
 } from "@screenbuff/db";
 import { Body, Button, SearchField, Sheet, UserRow } from "@screenbuff/ui";
@@ -13,7 +15,7 @@ import { useEffect, useMemo, useState } from "react";
 import { YStack } from "tamagui";
 import { createClient } from "../../../lib/supabase/browser";
 
-/** Friends are people who follow you and whom you follow back. (The first page of each.) */
+/** Friends follow each other. Only the newest 50 each way are checked, so these are suggestions. */
 async function loadFriends(ownerId: string): Promise<Person[]> {
   const client = createClient();
   const [followers, following] = await Promise.all([
@@ -24,59 +26,85 @@ async function loadFriends(ownerId: string): Promise<Person[]> {
   return following.filter((u) => followerIds.has(u.id));
 }
 
-/** "Invite a friend": search your friends and invite them to add to the list. */
+const namesOf = (people: Person[]) => new Set(people.map((p) => p.username?.toLowerCase() ?? ""));
+
+function inviteErrorCopy(error: unknown): string {
+  // Here it is usually a typing mistake, not a deleted account.
+  if (error instanceof ListError && error.reason === "user_not_found") {
+    return "There's no account with that username.";
+  }
+  return listErrorCopy(error);
+}
+
+/**
+ * "Invite a friend": suggests friends as you type, and offers to invite any full username
+ * (the database checks that they are a friend).
+ */
 export function InviteDialog({
   listId,
-  ownerId,
-  memberIds,
-  invitedIds,
+  owner,
+  members,
+  pending,
   onClose,
 }: {
   listId: number;
-  ownerId: string;
-  /** Already collaborating: left out. */
-  memberIds: Set<string>;
+  owner: { id: string; username: string };
+  /** Already collaborating: not offered. */
+  members: Person[];
   /** Invited and not answered yet: shown as "Invited". */
-  invitedIds: Set<string>;
+  pending: Person[];
   onClose: () => void;
 }) {
   const router = useRouter();
   const [friends, setFriends] = useState<Person[] | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
   const [text, setText] = useState("");
-  const [invited, setInvited] = useState(invitedIds);
+  // Lowercase usernames.
+  const [invited, setInvited] = useState(() => namesOf(pending));
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     let stale = false;
-    loadFriends(ownerId)
+    loadFriends(owner.id)
       .then((found) => !stale && setFriends(found))
       .catch(() => !stale && setLoadFailed(true));
     return () => {
       stale = true;
     };
-  }, [ownerId]);
+  }, [owner.id]);
 
-  const shown = useMemo(() => {
-    const q = text.trim().toLowerCase().replace(/^@/, "");
-    return (friends ?? []).filter(
-      (f) =>
-        !memberIds.has(f.id) &&
-        (!q || f.username?.toLowerCase().includes(q) || f.display_name?.toLowerCase().includes(q)),
-    );
-  }, [friends, text, memberIds]);
+  const query = text.trim().toLowerCase().replace(/^@/, "");
+  const memberNames = useMemo(() => namesOf(members), [members]);
+  const shown = (friends ?? []).filter(
+    (f) =>
+      !memberNames.has(f.username?.toLowerCase() ?? "") &&
+      (!query ||
+        f.username?.toLowerCase().includes(query) ||
+        f.display_name?.toLowerCase().includes(query)),
+  );
+  const loading = friends === null && !loadFailed;
+  const isMember = memberNames.has(query);
+  // A full username that isn't already suggested.
+  const typed =
+    !loading &&
+    validateUsername(query).ok &&
+    !isMember &&
+    query !== owner.username.toLowerCase() &&
+    !namesOf(shown).has(query)
+      ? query
+      : null;
 
-  async function invite(friend: Person) {
-    if (!friend.username) return;
-    setBusy(friend.id);
+  async function invite(username: string) {
+    const name = username.toLowerCase();
+    setBusy(name);
     setError(null);
     try {
-      await inviteCollaborator(createClient(), listId, friend.username);
-      setInvited((current) => new Set(current).add(friend.id));
+      await inviteCollaborator(createClient(), listId, username);
+      setInvited((current) => new Set(current).add(name));
       router.refresh();
     } catch (e) {
-      setError(listErrorCopy(e));
+      setError(inviteErrorCopy(e));
     } finally {
       setBusy(null);
     }
@@ -91,21 +119,29 @@ export function InviteDialog({
         </Body>
         <SearchField
           value={text}
-          onChangeText={setText}
+          onChangeText={(next) => {
+            setText(next);
+            setError(null);
+          }}
           label="Search your friends"
-          placeholder="Search your friends"
+          placeholder="Name or username"
         />
         {loadFailed ? (
           <Body role="alert" color="$danger">
-            We couldn&apos;t load your friends. Try again in a minute.
+            We couldn&apos;t load suggestions. You can still type a username.
           </Body>
-        ) : friends === null ? (
+        ) : loading ? (
           <Body color="$textMuted">Loading your friends…</Body>
-        ) : shown.length === 0 ? (
+        ) : isMember ? (
+          <Body color="$textMuted">{`@${query} is already on this list.`}</Body>
+        ) : shown.length === 0 && !typed ? (
           <Body color="$textMuted">
-            {friends.length === 0 ? "No friends to invite yet." : "No friends match that."}
+            {query
+              ? "No suggestions for that. Type a full username to invite them."
+              : "No suggestions yet. Type a username to invite someone."}
           </Body>
-        ) : (
+        ) : null}
+        {shown.length > 0 ? (
           <YStack>
             {shown.map((f) => (
               <UserRow
@@ -115,23 +151,34 @@ export function InviteDialog({
                 avatarUrl={f.avatar_url}
                 href={`/u/${encodeURIComponent(f.username ?? "")}`}
                 trailing={
-                  invited.has(f.id) ? (
+                  invited.has(f.username?.toLowerCase() ?? "") ? (
                     <Body color="$textMuted">Invited</Body>
                   ) : (
                     <Button
                       label="Invite"
                       accessibilityLabel={`Invite @${f.username}`}
                       variant="secondary"
-                      loading={busy === f.id}
+                      loading={busy === f.username?.toLowerCase()}
                       disabled={busy !== null}
-                      onPress={() => void invite(f)}
+                      onPress={() => void invite(f.username ?? "")}
                     />
                   )
                 }
               />
             ))}
           </YStack>
-        )}
+        ) : null}
+        {typed && invited.has(typed) ? (
+          <Body color="$textMuted">{`Invited @${typed}`}</Body>
+        ) : typed ? (
+          <Button
+            label={`Invite @${typed}`}
+            variant="secondary"
+            loading={busy === typed}
+            disabled={busy !== null}
+            onPress={() => void invite(typed)}
+          />
+        ) : null}
         {error ? (
           <Body role="alert" color="$danger">
             {error}

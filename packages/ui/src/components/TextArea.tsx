@@ -9,6 +9,8 @@ export interface TextAreaProps {
   value: string;
   onChange: (value: string) => void;
   placeholder?: string;
+  /** The most characters it takes. */
+  maxLength?: number;
   /** Visible lines. */
   rows?: number;
   /** Set it when the user is writing a review, so the text is in the reading serif. */
@@ -23,6 +25,7 @@ export function TextArea({
   value,
   onChange,
   placeholder,
+  maxLength,
   rows = 4,
   review = false,
   testID,
@@ -38,6 +41,7 @@ export function TextArea({
       placeholder={placeholder}
       placeholderTextColor="$textMuted"
       testID={testID}
+      maxLength={maxLength}
       numberOfLines={rows}
       minHeight={rows * leading + 28}
       padding={14}

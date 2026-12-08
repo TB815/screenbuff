@@ -80,9 +80,13 @@ export function ListView({
         {isOwner && viewer?.username ? (
           <OwnerTools
             listId={list.id}
-            name={list.name}
+            settings={{
+              name: list.name,
+              description: list.description,
+              ranked: list.isRanked,
+              collaborative: list.isCollaborative,
+            }}
             owner={{ id: viewer.id, username: viewer.username }}
-            collaborative={list.isCollaborative}
             collaborators={list.collaborators}
             pendingInvites={pendingInvites}
           />

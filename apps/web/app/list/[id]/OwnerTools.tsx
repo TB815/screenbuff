@@ -4,6 +4,7 @@ import {
   deleteList,
   listErrorCopy,
   removeCollaborator,
+  type ListInput,
   type UserRow as Person,
 } from "@screenbuff/db";
 import { Body, Button, Heading, UserRow } from "@screenbuff/ui";
@@ -12,28 +13,29 @@ import { useState } from "react";
 import { XStack, YStack } from "tamagui";
 import { createClient } from "../../../lib/supabase/browser";
 import { DeleteListDialog } from "./DeleteListDialog";
+import { EditListDialog } from "./EditListDialog";
 import { InviteDialog } from "./InviteDialog";
 
 /**
  * The owner's controls: who is on the list (with Remove), "Invite a friend" on a collaborative
- * list, and "Delete list".
+ * list, "Edit list" and "Delete list".
  */
 export function OwnerTools({
   listId,
-  name,
+  settings,
   owner,
-  collaborative,
   collaborators,
   pendingInvites,
 }: {
   listId: number;
-  name: string;
+  settings: ListInput;
   owner: { id: string; username: string };
-  collaborative: boolean;
   collaborators: Person[];
   pendingInvites: Person[];
 }) {
   const router = useRouter();
+  const { collaborative } = settings;
+  const [editing, setEditing] = useState(false);
   const [inviting, setInviting] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
@@ -106,20 +108,24 @@ export function OwnerTools({
         {collaborative ? (
           <Button label="Invite a friend" variant="secondary" onPress={() => setInviting(true)} />
         ) : null}
+        <Button label="Edit list" variant="secondary" onPress={() => setEditing(true)} />
         <Button label="Delete list" variant="ghost" onPress={() => setDeleting(true)} />
       </XStack>
       {inviting ? (
         <InviteDialog
           listId={listId}
-          ownerId={owner.id}
-          memberIds={new Set(collaborators.map((p) => p.id))}
-          invitedIds={new Set(pendingInvites.map((p) => p.id))}
+          owner={owner}
+          members={collaborators}
+          pending={pendingInvites}
           onClose={() => setInviting(false)}
         />
       ) : null}
+      {editing ? (
+        <EditListDialog listId={listId} initial={settings} onClose={() => setEditing(false)} />
+      ) : null}
       {deleting ? (
         <DeleteListDialog
-          name={name}
+          name={settings.name}
           onClose={() => setDeleting(false)}
           onDelete={async () => {
             await deleteList(createClient(), listId);

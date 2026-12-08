@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { Button as TamaguiButton, Text, XStack, YStack } from "tamagui";
 import { fontFamilies } from "../fonts";
 import { textLineHeight } from "../textLineHeight";
@@ -11,7 +12,7 @@ export interface CommentListItem {
   author: string;
   body: string;
   /** e.g. "2h". */
-  time: string;
+  time: ReactNode;
   /** True for your own comments and for comments on your own things. */
   canDelete: boolean;
 }

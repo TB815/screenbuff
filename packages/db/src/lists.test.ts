@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { listErrorCopy, ListError, moveEntry, validateListName } from "./lists";
+import type { ScreenbuffClient } from "./client";
+import {
+  listErrorCopy,
+  ListError,
+  moveEntry,
+  setListNote,
+  updateList,
+  validateListName,
+} from "./lists";
 
 describe("validateListName", () => {
   it("trims and accepts a normal name", () => {
@@ -49,6 +57,38 @@ describe("listErrorCopy", () => {
   it("explains known reasons and falls back for anything else", () => {
     expect(listErrorCopy(new ListError("duplicate"))).toBe("That's already on this list.");
     expect(listErrorCopy(new ListError("full"))).toBe("A list can hold up to 500 titles.");
+    expect(listErrorCopy(new ListError("not_a_friend"))).toBe(
+      "You can only invite people who follow you back.",
+    );
+    expect(listErrorCopy(new ListError("note_too_long"))).toBe(
+      "Notes can be up to 280 characters.",
+    );
+    expect(listErrorCopy(new ListError("description_too_long"))).toBe(
+      "Descriptions can be up to 1,000 characters.",
+    );
     expect(listErrorCopy(new Error("offline"))).toBe("Something went wrong. Try again.");
+  });
+});
+
+describe("length errors from the database", () => {
+  const failing = (constraint: string) =>
+    ({
+      rpc: async () => ({
+        error: { code: "23514", message: `violates check constraint "${constraint}"` },
+      }),
+    }) as unknown as ScreenbuffClient;
+
+  it("maps a note or description that is too long", async () => {
+    await expect(
+      setListNote(failing("list_entries_note_length"), 1, 2, "x".repeat(281)),
+    ).rejects.toMatchObject({ reason: "note_too_long" });
+    await expect(
+      updateList(failing("lists_description_length"), 1, {
+        name: "A",
+        description: "x".repeat(1001),
+        ranked: false,
+        collaborative: false,
+      }),
+    ).rejects.toMatchObject({ reason: "description_too_long" });
   });
 });

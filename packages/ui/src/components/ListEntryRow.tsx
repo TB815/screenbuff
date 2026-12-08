@@ -32,6 +32,8 @@ export interface ListEntryRowProps {
   onMoveUp?: () => void;
   /** Leave out on the last row. */
   onMoveDown?: () => void;
+  /** Holds the move buttons while a move is being saved. */
+  moveDisabled?: boolean;
   onRemove?: () => void;
   onEditNote?: () => void;
   /** Phones: the drag reports how far the row has moved, and where it was let go. Lists wire these like Top5Editor. */
@@ -55,6 +57,7 @@ export function ListEntryRow({
   editable,
   onMoveUp,
   onMoveDown,
+  moveDisabled,
   onRemove,
   onEditNote,
   onDragMove,
@@ -170,12 +173,22 @@ export function ListEntryRow({
       {editable ? (
         <XStack alignItems="center">
           {onMoveUp ? (
-            <IconButton icon="chevron-up" label={`Move ${title} up`} onPress={onMoveUp} />
+            <IconButton
+              icon="chevron-up"
+              label={`Move ${title} up`}
+              onPress={onMoveUp}
+              disabled={moveDisabled}
+            />
           ) : (
             <View width={layout.tapMin} />
           )}
           {onMoveDown ? (
-            <IconButton icon="chevron-down" label={`Move ${title} down`} onPress={onMoveDown} />
+            <IconButton
+              icon="chevron-down"
+              label={`Move ${title} down`}
+              onPress={onMoveDown}
+              disabled={moveDisabled}
+            />
           ) : (
             <View width={layout.tapMin} />
           )}

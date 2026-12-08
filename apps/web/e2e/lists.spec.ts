@@ -177,3 +177,122 @@ test("list-like-and-comment", async ({ page, browser }) => {
     `/u/${a.username}`,
   );
 });
+
+test("edit-list-settings", async ({ page }) => {
+  await userOn(page);
+  const path = await makeList(page, "Solo Picks");
+  await expect(page.getByRole("button", { name: "Invite a friend" })).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Edit list" }).click();
+  const dialog = page.getByRole("dialog", { name: "Edit list" });
+  await expect(dialog.getByRole("textbox", { name: "Name" })).toHaveValue("Solo Picks");
+  await dialog.getByRole("switch", { name: "Friends can add to this list" }).click();
+  // The description stops at 1,000 characters and says so.
+  const description = dialog.getByRole("textbox", { name: "Description (optional)" });
+  await description.fill("d".repeat(1000));
+  await description.press("End");
+  await description.press("x");
+  await expect(description).toHaveValue("d".repeat(1000));
+  await expect(dialog.getByText("1000/1000")).toBeVisible();
+  await expect(dialog.getByText("Descriptions can be up to 1,000 characters.")).toBeVisible();
+  await description.fill("For the two of us");
+  await dialog.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page).toHaveURL(new RegExp(`${path}$`));
+  await expect(page.getByRole("button", { name: "Invite a friend" })).toBeVisible();
+  await expect(page.getByText("For the two of us")).toBeVisible();
+
+  // Someone who isn't a suggestion can be invited by username, but only a friend.
+  await page.getByRole("button", { name: "Invite a friend" }).click();
+  const invite = page.getByRole("dialog", { name: "Invite a friend" });
+  await invite.getByRole("searchbox", { name: "Search your friends" }).fill("@alice");
+  await invite.getByRole("button", { name: "Invite @alice" }).click();
+  await expect(invite.getByText("You can only invite people who follow you back.")).toBeVisible();
+  await invite.getByRole("searchbox", { name: "Search your friends" }).fill("no_such_person_x");
+  await invite.getByRole("button", { name: "Invite @no_such_person_x" }).click();
+  await expect(invite.getByText("There's no account with that username.")).toBeVisible();
+  await invite.getByRole("button", { name: "Close" }).click();
+
+  // Renaming moves the list to its new address.
+  await page.getByRole("button", { name: "Edit list" }).click();
+  await expect(
+    dialog.getByRole("switch", { name: "Friends can add to this list" }),
+  ).toHaveAttribute("aria-checked", "true");
+  await dialog.getByRole("textbox", { name: "Name" }).fill("Duo Picks");
+  await dialog.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page).toHaveURL(new RegExp(`${path.replace("solo-picks", "duo-picks")}$`));
+  await expect(page.getByRole("heading", { name: "Duo Picks", level: 1 })).toBeVisible();
+  await expect(dialog).toBeHidden();
+});
+
+test("list-editing-guards", async ({ page }) => {
+  await userOn(page);
+  await makeList(page, "Guarded");
+
+  // A failed add shows one error, not two.
+  await page.route("**/rpc/add_to_list", (route) =>
+    route.fulfill({ status: 400, json: { code: "P0001", message: "list_full" } }),
+  );
+  await page.getByRole("searchbox", { name: "Search titles to add" }).fill("harbor");
+  await page.getByRole("button", { name: "Add Harbor Lights" }).click();
+  await expect(page.getByText("A list can hold up to 500 titles.")).toHaveCount(1);
+  await expect(page.getByText(/couldn't add that title/)).toHaveCount(0);
+  await page.unroute("**/rpc/add_to_list");
+
+  await addTitle(page, "harbor", "Harbor Lights");
+  await addTitle(page, "amelie", "Amélie Rêve");
+
+  // Moving waits for the last move to save.
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route("**/rpc/reorder_list", async (route) => {
+    await held;
+    await route.continue();
+  });
+  const down = page.getByRole("button", { name: "Move Amélie Rêve down" });
+  await page.getByRole("button", { name: "Move Amélie Rêve up" }).click();
+  await expect(down).toHaveAttribute("aria-disabled", "true");
+  release();
+  await expect(down).not.toHaveAttribute("aria-disabled", "true");
+
+  // Notes stop at 280 characters and say so.
+  await page.getByRole("button", { name: "Edit note for Harbor Lights" }).click();
+  const note = page.getByRole("textbox", { name: "Note", exact: true });
+  await note.fill("n".repeat(280));
+  await note.press("End");
+  await note.press("x");
+  await expect(note).toHaveValue("n".repeat(280));
+  await expect(page.getByText("280/280")).toBeVisible();
+  await expect(page.getByText("Notes can be up to 280 characters.")).toBeVisible();
+  await page.getByRole("button", { name: "Save note" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+});
+
+test("old-comment-no-hydration-error", async ({ page, browser }) => {
+  await userOn(page);
+  const path = await makeList(page, "Time Capsule");
+  await page.getByRole("textbox", { name: "Write a comment" }).fill("from a while ago");
+  await page.getByRole("button", { name: "Post", exact: true }).click();
+  await expect(page.getByRole("article")).toContainText("from a while ago");
+
+  // A visitor whose clock is 8 days on sees the comment as 8 days old, in their own time zone.
+  const context = await browser.newContext({ timezoneId: "Pacific/Honolulu" });
+  try {
+    const visitor = await context.newPage();
+    const problems: string[] = [];
+    const note = (text: string) => {
+      if (/hydrat|Minified React error/i.test(text)) problems.push(text);
+    };
+    visitor.on("console", (m) => note(m.text()));
+    visitor.on("pageerror", (e) => note(String(e)));
+    await visitor.clock.setFixedTime(Date.now() + 8 * 86_400_000);
+    await visitor.goto(path);
+    await waitForApp(visitor);
+    await expect(visitor.getByRole("article")).toContainText(
+      /(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d+/,
+    );
+    expect(problems).toEqual([]);
+  } finally {
+    await context.close();
+  }
+});

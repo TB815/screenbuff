@@ -1,7 +1,13 @@
 "use client";
 
 import { imageUrl } from "@screenbuff/catalog";
-import { ensureTitle, searchCatalog, type SearchResult } from "@screenbuff/db";
+import {
+  ensureTitle,
+  ListError,
+  listErrorCopy,
+  searchCatalog,
+  type SearchResult,
+} from "@screenbuff/db";
 import { Body, Poster, SearchField } from "@screenbuff/ui";
 import { useEffect, useState } from "react";
 import { Button as TamaguiButton, XStack, YStack } from "tamagui";
@@ -23,7 +29,7 @@ export function AddTitleSearch({
   const [results, setResults] = useState<SearchResult[]>([]);
   const [searchFailed, setSearchFailed] = useState(false);
   const [adding, setAdding] = useState<string | null>(null);
-  const [addFailed, setAddFailed] = useState(false);
+  const [addError, setAddError] = useState<string | null>(null);
 
   useEffect(() => {
     const query = text.trim();
@@ -52,14 +58,16 @@ export function AddTitleSearch({
   async function add(r: SearchResult) {
     const key = `${r.media_type}:${r.tmdb_id}`;
     setAdding(key);
-    setAddFailed(false);
+    setAddError(null);
     try {
       // Search results may not be stored yet; this stores the title and gives its id.
       const stored = await ensureTitle(createClient(), r.media_type!, r.tmdb_id);
       if (stored.status !== "ok") throw new Error(stored.status);
       await onAdd(stored.title_id);
-    } catch {
-      setAddFailed(true);
+    } catch (e) {
+      setAddError(
+        e instanceof ListError ? listErrorCopy(e) : "We couldn't add that title. Try again.",
+      );
     } finally {
       setAdding(null);
     }
@@ -78,9 +86,9 @@ export function AddTitleSearch({
           We couldn&apos;t search right now. Try again in a minute.
         </Body>
       ) : null}
-      {addFailed ? (
+      {addError ? (
         <Body role="alert" color="$danger">
-          We couldn&apos;t add that title. Try again.
+          {addError}
         </Body>
       ) : null}
       {results.length > 0 ? (
