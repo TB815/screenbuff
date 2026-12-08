@@ -291,9 +291,9 @@ isOneToOne: false
                   ]
                 },"lists": {
                   Row: {
-                    "created_at": string,"description": string | null,"id": number,"is_collaborative": boolean,"is_ranked": boolean,"name": string,"owner_id": string,"search_text": string | null,"updated_at": string
+                    "created_at": string,"description": string | null,"id": number,"is_collaborative": boolean,"is_ranked": boolean,"name": string,"owner_id": string,"search_text": string | null,"updated_at": string,"entry_count": number | null
                   }
-                  ComputedFields: never
+                  ComputedFields: "entry_count"
                   Insert: {
                     "created_at"?: string,"description"?: string | null,"id"?: never,"is_collaborative"?: boolean,"is_ranked"?: boolean,"name": string,"owner_id": string,"search_text"?: never,"updated_at"?: string
                   }
@@ -707,6 +707,9 @@ isOneToOne: false
 "delete_my_account":
 { Args: Record<PropertyKey, never>; Returns: undefined
                            },
+"entry_count":
+{ Args: { "": Database["public"]['Tables']["lists"]['Row'] }; Returns: { error: true } & "the function public.entry_count with parameter or with a single unnamed json/jsonb parameter, but no matches were found in the schema cache"
+                           },
 "feed":
 { Args: { "p_before_at"?: string,"p_before_key"?: string,"p_limit"?: number }; Returns: {
               "actor_id": string,"at": string,"avatar_url": string,"contains_spoilers": boolean,"display_name": string,"key": string,"kind": string,"list_count": number,"list_id": number,"list_name": string,"log_id": number,"media_type": string,"poster_path": string,"rating": number,"review": string,"title_id": number,"title_name": string,"tmdb_id": number,"username": string
@@ -728,6 +731,11 @@ isOneToOne: false
                            },
 "leave_list":
 { Args: { "p_list_id": number }; Returns: undefined
+                           },
+"list_entry_adders":
+{ Args: { "p_list_id": number }; Returns: {
+              "title_id": number,"username": string
+            }[]
                            },
 "list_like_count":
 { Args: { "p_list_id": number }; Returns: number

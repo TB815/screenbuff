@@ -29,8 +29,10 @@ import {
   getListsContaining,
   getUserLists,
   inviteCollaborator,
+  leaveList,
   likeList,
   ListError,
+  removeCollaborator,
   unlikeList,
 } from "./lists";
 import { deleteComment, getComments, postComment, CommentError } from "./comments";
@@ -321,6 +323,52 @@ describe("follows, watchlist, lists, comments, notifications and feed (local sta
     } finally {
       await deleteList(alice, shared).catch(() => undefined);
       await unfollowUser(alice, bobName).catch(() => undefined);
+    }
+  });
+
+  it("hides a private collaborator and what they added from strangers", async () => {
+    const anon = createScreenbuffClient({
+      SUPABASE_URL: url!,
+      SUPABASE_ANON_KEY: anonKey!,
+      AUTH_APPLE_ENABLED: false,
+      AUTH_GOOGLE_ENABLED: false,
+    });
+    const sharedId = await createList(alice, {
+      name: "Shared shelf",
+      description: null,
+      ranked: false,
+      collaborative: true,
+    });
+    try {
+      await followUser(bob, "alice");
+      await followUser(alice, bobName);
+      await inviteCollaborator(alice, sharedId, bobName);
+      await answerListInvite(bob, sharedId, true);
+      await addToList(bob, sharedId, titleId, null);
+      await setAccountPrivate(bob, true);
+
+      const seenByAnyone = await getList(anon, sharedId);
+      expect(seenByAnyone?.collaborators).toEqual([]);
+      expect(seenByAnyone?.entries).toMatchObject([{ addedBy: null }]);
+
+      for (const client of [alice, bob]) {
+        const seen = await getList(client, sharedId);
+        expect(seen?.collaborators.map((c) => c.username)).toEqual([bobName]);
+        expect(seen?.entries).toMatchObject([{ addedBy: bobName }]);
+        expect(seen?.canEdit).toBe(true);
+      }
+
+      await leaveList(bob, sharedId);
+      expect((await getList(bob, sharedId))?.canEdit).toBe(false);
+      await inviteCollaborator(alice, sharedId, bobName);
+      await answerListInvite(bob, sharedId, true);
+      await removeCollaborator(alice, sharedId, bobName);
+      expect((await getList(bob, sharedId))?.canEdit).toBe(false);
+      expect((await getList(alice, sharedId))?.collaborators).toEqual([]);
+    } finally {
+      await setAccountPrivate(bob, false);
+      await deleteList(alice, sharedId);
+      await unfollowUser(alice, bobName);
     }
   });
 });

@@ -60,7 +60,7 @@ select is(
   (select array_agg(title_id order by position) from public.list_entries where list_id = (select id from f4_lists where k = 'l1')),
   (select array[m1, show, m3] from f4_ids), 'create_and_fill_list: appended in order');
 select is(
-  (select count(*) from public.list_entries where list_id = (select id from f4_lists where k = 'l1') and added_by = auth.uid()),
+  (select count(*) from public.list_entry_adders((select id from f4_lists where k = 'l1')) where username = 'f4_alice'),
   3::bigint, 'create_and_fill_list: added_by is the owner');
 select is(
   (select note from public.list_entries where list_id = (select id from f4_lists where k = 'l1') and position = 1),
@@ -187,8 +187,8 @@ select ok(public.can_edit_list((select id from f4_lists where k = 'l2')), 'only_
 select lives_ok($$select public.add_to_list((select id from f4_lists where k = 'l2'), (select m1 from f4_ids), 'Bob pick')$$,
   'only_friends_can_collaborate: collaborator adds');
 select is(
-  (select added_by from public.list_entries where list_id = (select id from f4_lists where k = 'l2') and title_id = (select m1 from f4_ids)),
-  auth.uid(), 'only_friends_can_collaborate: added_by is the collaborator');
+  (select username from public.list_entry_adders((select id from f4_lists where k = 'l2')) where title_id = (select m1 from f4_ids)),
+  'f4_bob', 'only_friends_can_collaborate: added_by is the collaborator');
 select lives_ok($$select public.set_list_note((select id from f4_lists where k = 'l2'), (select m1 from f4_ids), 'Edited')$$,
   'collaborator_can_edit_entries: note');
 select throws_ok($$select public.update_list((select id from f4_lists where k = 'l2'), 'Mine now', null, false, true)$$,
