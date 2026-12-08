@@ -187,6 +187,12 @@ describe("ReviewCard", () => {
       screen.getByRole("link", { name: "Comments on Dana Okafor's review" }).getAttribute("href"),
     ).toBe("/review/7");
   });
+  it("lets the app open the review itself, where links do nothing", () => {
+    const onOpen = vi.fn();
+    wrap(<ReviewCard {...base} href="/review/7" onOpen={onOpen} />);
+    fireEvent.click(screen.getByRole("link"));
+    expect(onOpen).toHaveBeenCalledTimes(1);
+  });
   it("likes and reports", () => {
     const onLike = vi.fn();
     const onReport = vi.fn();

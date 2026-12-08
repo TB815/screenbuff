@@ -77,6 +77,8 @@ export function ProfileTab({
                 text={r.review ?? ""}
                 spoiler={r.contains_spoilers}
                 imported={r.source === "import"}
+                href={`/review/${r.id}`}
+                onOpen={() => router.push(`/review/${r.id}`)}
                 likes={0}
                 canLike={false}
               />

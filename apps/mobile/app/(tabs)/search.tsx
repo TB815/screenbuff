@@ -1,23 +1,25 @@
 import { track } from "@screenbuff/analytics";
 import { imageUrl, personPath, titlePath } from "@screenbuff/catalog";
-import { searchCatalog, type SearchResult } from "@screenbuff/db";
+import {
+  searchCatalog,
+  searchPeopleAndLists,
+  searchStatus,
+  type PeopleListResult,
+  type SearchHalf,
+  type SearchResult,
+} from "@screenbuff/db";
 import { Body, EmptyState, Heading, Poster, SearchField } from "@screenbuff/ui";
 import { useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import { Image } from "react-native";
 import { YStack } from "tamagui";
 import { Loading } from "../../components/LoadStates";
+import { PeopleAndLists } from "../../components/PeopleAndLists";
 import { PressRow } from "../../components/PressRow";
 import { Scroller } from "../../components/Scroller";
 import { supabase } from "../../lib/supabase";
 
 const DEBOUNCE_MS = 250;
-
-type State =
-  | { phase: "idle" }
-  | { phase: "loading" }
-  | { phase: "done"; results: SearchResult[] }
-  | { phase: "failed" };
 
 function resultPath(r: SearchResult): string {
   if (r.kind === "person") return personPath(r);
@@ -83,13 +85,14 @@ function Group({ title, results }: { title: string; results: SearchResult[] }) {
 
 /**
  * Search as you type, the same as the web: the query waits 250ms after the last keystroke,
- * then goes to the catalog function. Only the newest answer is shown. Analytics only ever
- * hears how many results came back, never what was typed.
+ * then goes to the catalog function and to Screenbuff's own people and lists. Each shows as
+ * soon as it's in, and only for the newest query. Analytics only ever hears how many results came back, never what was typed.
  */
 export default function Search() {
   const [text, setText] = useState("");
   const [query, setQuery] = useState("");
-  const [state, setState] = useState<State>({ phase: "idle" });
+  const [titles, setTitles] = useState<SearchHalf<SearchResult>>();
+  const [social, setSocial] = useState<SearchHalf<PeopleListResult>>();
 
   useEffect(() => {
     const timer = setTimeout(() => setQuery(text.trim()), DEBOUNCE_MS);
@@ -97,25 +100,35 @@ export default function Search() {
   }, [text]);
 
   useEffect(() => {
-    if (!query) {
-      setState({ phase: "idle" });
-      return;
-    }
+    setTitles(undefined);
+    setSocial(undefined);
+    if (!query) return;
     let stale = false;
-    setState({ phase: "loading" });
-    searchCatalog(supabase(), query)
-      .then((results) => {
+    const client = supabase();
+    searchCatalog(client, query).then(
+      (results) => {
         if (stale) return;
-        setState({ phase: "done", results });
+        setTitles(results);
         track("title_searched", { results: results.length });
-      })
-      .catch(() => {
-        if (!stale) setState({ phase: "failed" });
-      });
+      },
+      () => {
+        if (!stale) setTitles(null);
+      },
+    );
+    searchPeopleAndLists(client, query).then(
+      (results) => {
+        if (!stale) setSocial(results);
+      },
+      () => {
+        if (!stale) setSocial(null);
+      },
+    );
     return () => {
       stale = true;
     };
   }, [query]);
+
+  const status = query ? searchStatus(titles, social) : null;
 
   return (
     <Scroller>
@@ -129,22 +142,15 @@ export default function Search() {
         />
       </YStack>
 
-      {state.phase === "idle" ? (
-        <Body color="$textMuted">Search for a movie, a show or a person.</Body>
-      ) : null}
-      {state.phase === "loading" ? <Loading label="Searching" /> : null}
-      {state.phase === "failed" ? (
+      {!query ? <Body color="$textMuted">Search for a movie, a show or a person.</Body> : null}
+      {status === "searching" ? <Loading label="Searching" /> : null}
+      {status === "failed" ? (
         <EmptyState glyph="!" title="We couldn't search right now. Try again in a minute." />
       ) : null}
-      {state.phase === "done" && state.results.length === 0 ? (
-        <EmptyState title="Nothing yet. Try a different spelling?" />
-      ) : null}
-      {state.phase === "done" ? (
-        <YStack gap={28}>
-          <Group title="Movies & shows" results={state.results.filter((r) => r.kind === "title")} />
-          <Group title="People" results={state.results.filter((r) => r.kind === "person")} />
-        </YStack>
-      ) : null}
+      {status === "empty" ? <EmptyState title="Nothing yet. Try a different spelling?" /> : null}
+      <Group title="Movies & shows" results={titles?.filter((r) => r.kind === "title") ?? []} />
+      <Group title="Cast & crew" results={titles?.filter((r) => r.kind === "person") ?? []} />
+      <PeopleAndLists results={social ?? []} />
     </Scroller>
   );
 }

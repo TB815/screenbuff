@@ -469,6 +469,8 @@ function ReviewsTab({
           text={r.review}
           spoiler={r.contains_spoilers}
           imported={r.source === "import"}
+          href={`/review/${r.log_id}`}
+          onOpen={() => router.push(`/review/${r.log_id}`)}
           likes={r.like_count}
           liked={r.liked_by_me}
           canLike={r.user_id !== viewerId}

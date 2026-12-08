@@ -122,6 +122,8 @@ select is(
 
 -- ---------------------------------------------------------------- title_reviews order
 -- Two reviews with the same likes and the same created_at (one transaction): newest id first.
+-- The seed's own review of this film goes first, so these are the only two.
+delete from public.logs where title_id = (select id from public.titles where tmdb_id = 900000003 and media_type = 'movie');
 insert into auth.users (id, instance_id, aud, role, email, raw_app_meta_data, raw_user_meta_data, created_at, updated_at)
 values
   ('dddddddd-0000-0000-0000-00000000000d', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'rd@example.test', '{}', '{}', now(), now()),

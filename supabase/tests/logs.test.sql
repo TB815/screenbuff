@@ -236,6 +236,8 @@ select throws_ok(
 reset role;
 
 -- rating summary: tie-break on identical watched_on, and season logs never count
+-- (Without the seed's own rating of this film, so the average is only of these.)
+delete from public.logs where title_id = (select id from public.titles where tmdb_id = 900000003 and media_type = 'movie');
 insert into public.logs (user_id, title_id, kind, rating, watched_on)
 select 'bbbbbbbb-0000-0000-0000-00000000000b', id, 'movie', 1, current_date - 40 from public.titles where tmdb_id = 900000003;
 insert into public.logs (user_id, title_id, kind, rating, watched_on)

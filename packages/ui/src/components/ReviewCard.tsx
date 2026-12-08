@@ -33,6 +33,8 @@ export interface ReviewCardProps {
   onReport?: () => void;
   /** The review's own page. Adds a "Comments" link to it. */
   href?: string;
+  /** What that link does on phones, which have no address bar. */
+  onOpen?: () => void;
   /** Short lowercase tilted label on the top-right corner, e.g. "fan favorite". */
   sticker?: string;
 }
@@ -53,6 +55,7 @@ export function ReviewCard({
   onLike,
   onReport,
   href,
+  onOpen,
   sticker,
 }: ReviewCardProps) {
   return (
@@ -108,6 +111,7 @@ export function ReviewCard({
         {href ? (
           <TextLink
             href={href}
+            onPress={onOpen}
             aria-label={`Comments on ${author}'s review`}
             color="$textMuted"
             fontFamily={fontFamilies.ui}

@@ -1,0 +1,87 @@
+# Someone new follows the seeded @alice, reads her review of Amélie Rêve (supabase/seed.sql), finds
+# it in the feed on Home, and opens the bell, which has nothing yet. Then they unfollow @alice, so
+# she is left as she was found.
+appId: app.screenbuff
+name: feed_and_notifications
+---
+- evalScript: ${output.id = 'm_' + Date.now()} # 15 characters; usernames allow at most 20
+- runFlow:
+    file: common/sign_in.yaml
+    env:
+      EMAIL: ${output.id + '@example.test'}
+- tapOn:
+    id: "username"
+- inputText: ${output.id}
+# (No hideKeyboard: the test phone has no on-screen keyboard, and Maestro "hides" it by
+# pressing Back, which closes the screen instead.)
+- tapOn: "Save username"
+- runFlow: common/skip_setup.yaml
+# Following nobody yet.
+- extendedWaitUntil:
+    visible: "Follow people to see what they're watching."
+    timeout: 15000
+
+# Follow @alice. The button is found by id, because the count beside it also says "Following".
+- openLink: "screenbuff://u/alice"
+- extendedWaitUntil:
+    visible:
+      id: "follow-button"
+      text: "Follow"
+    timeout: 15000
+- tapOn:
+    id: "follow-button"
+- extendedWaitUntil:
+    visible:
+      id: "follow-button"
+      text: "Following"
+    timeout: 15000
+
+# Her review has its own screen, with comments.
+- scrollUntilVisible:
+    element: "Comments on Alice's review"
+    direction: DOWN
+- tapOn: "Comments on Alice's review"
+- extendedWaitUntil:
+    visible: "Review of Am.lie R.ve"
+    timeout: 15000
+- scrollUntilVisible:
+    element: "No comments yet."
+    direction: DOWN
+- tapOn: "Back"
+- tapOn: "Back"
+
+# Home: her review is in the feed.
+- tapOn:
+    id: "tab-home"
+- extendedWaitUntil:
+    visible: "Alice reviewed Am.lie R.ve.*"
+    timeout: 15000
+
+# The bell.
+- extendedWaitUntil:
+    visible: "Notifications, 0 unread"
+    timeout: 15000
+- tapOn: "Notifications, 0 unread"
+- extendedWaitUntil:
+    visible: "No notifications yet."
+    timeout: 15000
+- tapOn: "Back"
+
+# And unfollow.
+- openLink: "screenbuff://u/alice"
+- extendedWaitUntil:
+    visible:
+      id: "follow-button"
+      text: "Following"
+    timeout: 15000
+- tapOn:
+    id: "follow-button"
+- extendedWaitUntil:
+    visible: "Unfollow @alice?"
+    timeout: 10000
+- tapOn: "Unfollow"
+- extendedWaitUntil:
+    visible:
+      id: "follow-button"
+      text: "Follow"
+    timeout: 15000
