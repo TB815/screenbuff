@@ -5,6 +5,7 @@ import {
   getFollowCounts,
   getProfileAccess,
   getRecentReviews,
+  getSharedLists,
   getUserLists,
   getWatchlist,
   PROFILE_TABS,
@@ -15,6 +16,7 @@ import {
   type Loaded,
   type Profile,
   type ProfileTabName,
+  type SharedList,
   type TitleCard,
   type WatchlistCard,
 } from "@screenbuff/db";
@@ -46,20 +48,23 @@ interface ProfileData {
     reviews: DiaryEntry[];
     diary: DiaryEntry[];
     lists: ListSummary[];
+    /** Friends' lists you're on or invited to (your own profile only). */
+    sharedLists: SharedList[];
     watchlist: WatchlistCard[];
   } | null;
 }
 
-async function loadContent(userId: string): Promise<ProfileData["content"]> {
+async function loadContent(userId: string, isSelf: boolean): Promise<ProfileData["content"]> {
   const client = supabase();
-  const [favorites, reviews, diary, lists, watchlist] = await Promise.all([
+  const [favorites, reviews, diary, lists, sharedLists, watchlist] = await Promise.all([
     getFavorites(client, userId),
     getRecentReviews(client, userId),
     getDiary(client, userId, { limit: DIARY_PAGE_SIZE }),
     getUserLists(client, userId),
+    isSelf ? getSharedLists(client) : Promise.resolve<SharedList[]>([]),
     getWatchlist(client, userId, { limit: WATCHLIST_PAGE_SIZE }),
   ]);
-  return { favorites, reviews, diary, lists, watchlist };
+  return { favorites, reviews, diary, lists, sharedLists, watchlist };
 }
 
 /** Someone's profile, as the web's /u/[username] page loads it (private ones stay hidden). */
@@ -75,7 +80,7 @@ async function loadProfile(
     ? await Promise.all([
         // If the counts fail to load, the header leaves them out rather than showing 0.
         getFollowCounts(client, profile.id).catch(() => null),
-        loadContent(profile.id),
+        loadContent(profile.id, followState === "self"),
       ])
     : [null, null];
   return {
@@ -199,7 +204,14 @@ function TabBody({
     case "Diary":
       return <DiaryTab userId={userId} initial={content.diary} />;
     case "Lists":
-      return <ListsTab username={username} isSelf={isSelf} lists={content.lists} />;
+      return (
+        <ListsTab
+          username={username}
+          isSelf={isSelf}
+          lists={content.lists}
+          sharedLists={content.sharedLists}
+        />
+      );
     case "Watchlist":
       return (
         <WatchlistTab

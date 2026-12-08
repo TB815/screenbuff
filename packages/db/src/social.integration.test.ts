@@ -27,6 +27,7 @@ import {
   getList,
   getListInvites,
   getListsContaining,
+  getSharedLists,
   getUserLists,
   inviteCollaborator,
   leaveList,
@@ -34,6 +35,7 @@ import {
   ListError,
   removeCollaborator,
   unlikeList,
+  updateList,
 } from "./lists";
 import { deleteComment, getComments, postComment, CommentError } from "./comments";
 import {
@@ -323,6 +325,40 @@ describe("follows, watchlist, lists, comments, notifications and feed (local sta
     } finally {
       await deleteList(alice, shared).catch(() => undefined);
       await unfollowUser(alice, bobName).catch(() => undefined);
+    }
+  });
+
+  it("gives bob the lists he's on or invited to, and nobody else", async () => {
+    await followUser(bob, "alice");
+    await followUser(alice, bobName);
+    const input = { description: null, ranked: false, collaborative: true };
+    const first = await createList(alice, { ...input, name: "Accepted" });
+    const second = await createList(alice, { ...input, name: "Pending" });
+    const shared = async () => (await getSharedLists(bob)).map((l) => [l.name, l.invited]);
+    try {
+      await addToList(alice, first, titleId, null);
+      await inviteCollaborator(alice, second, bobName);
+      await inviteCollaborator(alice, first, bobName);
+      await answerListInvite(bob, first, true);
+      expect(await shared()).toEqual([
+        ["Pending", true],
+        ["Accepted", false],
+      ]);
+      const accepted = (await getSharedLists(bob))[1]!;
+      expect(accepted).toMatchObject({ id: first, count: 1, owner: { username: "alice" } });
+      expect(accepted.posters).toHaveLength(1);
+      expect(await getSharedLists(alice)).toEqual([]);
+      expect((await getUserLists(alice, bobId)).map((l) => l.id)).not.toContain(first);
+
+      // Closed to friends for now: there's nothing to accept or add to.
+      await updateList(alice, second, { ...input, name: "Pending", collaborative: false });
+      expect(await shared()).toEqual([["Accepted", false]]);
+      await leaveList(bob, first);
+      expect(await shared()).toEqual([]);
+    } finally {
+      await deleteList(alice, first);
+      await deleteList(alice, second);
+      await unfollowUser(alice, bobName);
     }
   });
 

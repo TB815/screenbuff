@@ -20,6 +20,7 @@ const TILTS = [-4, 2, -2, 4] as const;
 /** A user-made list: a fanned stack of up to four posters, the title, and the count. */
 export function ListCard({ title, by, count, posters, onPress }: ListCardProps) {
   const countText = count === 1 ? "1 title" : `${count} titles`;
+  const label = [title, by, countText].filter(Boolean).join(", ");
   const content = (
     <>
       <XStack flexShrink={0} paddingLeft={14} minWidth={44}>
@@ -70,7 +71,7 @@ export function ListCard({ title, by, count, posters, onPress }: ListCardProps) 
   } as const;
   if (!onPress) {
     return (
-      <XStack role="group" aria-label={`${title}, ${countText}`} {...frame}>
+      <XStack role="group" aria-label={label} {...frame}>
         {content}
       </XStack>
     );
@@ -78,7 +79,7 @@ export function ListCard({ title, by, count, posters, onPress }: ListCardProps) 
   return (
     <TamaguiButton
       role="button"
-      aria-label={`${title}, ${countText}`}
+      aria-label={label}
       onPress={onPress}
       flexDirection="row"
       justifyContent="flex-start"

@@ -33,6 +33,17 @@ async function addTitle(page: Page, query: string, name: string) {
   await expect(entries(page).filter({ hasText: name })).toHaveCount(1);
 }
 
+/** Invites a friend from the list's page. */
+async function inviteFriend(page: Page, username: string) {
+  await page.getByRole("button", { name: "Invite a friend" }).click();
+  const invite = page.getByRole("dialog", { name: "Invite a friend" });
+  await expect(invite).toBeVisible();
+  await invite.getByRole("searchbox", { name: "Search your friends" }).fill(username.slice(0, 6));
+  await invite.getByRole("button", { name: `Invite @${username}` }).click();
+  await expect(invite.getByText("Invited")).toBeVisible();
+  await invite.getByRole("button", { name: "Close" }).click();
+}
+
 function entries(page: Page) {
   return page.getByRole("list", { name: "Titles in this list" }).getByRole("listitem");
 }
@@ -135,15 +146,24 @@ test("collaborative-list", async ({ page, browser }) => {
   await expect(page.getByRole("button", { name: "Following", exact: true })).toBeVisible();
 
   const path = await makeList(page, "Road Trip", { collaborative: true });
-  await page.getByRole("button", { name: "Invite a friend" }).click();
-  const invite = page.getByRole("dialog", { name: "Invite a friend" });
-  await expect(invite).toBeVisible();
-  await invite.getByRole("searchbox", { name: "Search your friends" }).fill(b.username.slice(0, 6));
-  await invite.getByRole("button", { name: `Invite @${b.username}` }).click();
-  await expect(invite.getByText("Invited")).toBeVisible();
-  await invite.getByRole("button", { name: "Close" }).click();
+  await inviteFriend(page, b.username);
 
-  await b.page.goto(path);
+  // B finds the invitation on their own Lists tab, where nobody else sees it.
+  const withFriends = (p: Page) => p.getByRole("region", { name: "Lists with friends" });
+  await openProfile(b.page, b.username, "lists");
+  await expect(b.page.getByText("No lists yet.")).toBeVisible();
+  await expect(withFriends(b.page)).toContainText("Invited");
+  await openProfile(page, b.username, "lists");
+  await expect(page.getByText(`@${b.username} hasn't made any lists yet.`)).toBeVisible();
+  await expect(withFriends(page)).toHaveCount(0);
+  await openProfile(page, a.username, "lists");
+  await expect(page.getByRole("link", { name: "Road Trip" })).toBeVisible();
+  await expect(withFriends(page)).toHaveCount(0);
+
+  await withFriends(b.page)
+    .getByRole("link", { name: /^Road Trip, Invited/ })
+    .click();
+  await expect(b.page).toHaveURL(new RegExp(`${path}$`));
   await waitForApp(b.page);
   await expect(b.page.getByText(`@${a.username} invited you to add to this list.`)).toBeVisible();
   await expect(b.page.getByRole("searchbox", { name: "Search titles to add" })).toHaveCount(0);
@@ -151,7 +171,22 @@ test("collaborative-list", async ({ page, browser }) => {
   await expect(b.page.getByRole("button", { name: "Accept invitation" })).toHaveCount(0);
   await addTitle(b.page, "harbor", "Harbor Lights");
 
-  await page.reload();
+  // Accepted, it stays there for B, and still for nobody else.
+  await makeList(page, "Second Trip", { collaborative: true });
+  await inviteFriend(page, b.username);
+  await openProfile(b.page, b.username, "lists");
+  await expect(withFriends(b.page).getByRole("link")).toHaveCount(2);
+  await expect(
+    withFriends(b.page).getByRole("link", { name: `Second Trip, Invited · by @${a.username}` }),
+  ).toBeVisible();
+  await expect(
+    withFriends(b.page).getByRole("link", { name: `Road Trip, by @${a.username}` }),
+  ).toBeVisible();
+  await openProfile(page, b.username, "lists");
+  await expect(page.getByText(`@${b.username} hasn't made any lists yet.`)).toBeVisible();
+  await expect(page.getByText("Road Trip")).toHaveCount(0);
+
+  await page.goto(path);
   await waitForApp(page);
   const entry = entries(page).filter({ hasText: "Harbor Lights" });
   await expect(entry).toContainText(`added by @${b.username}`);
@@ -185,11 +220,68 @@ test("list-like-and-comment", async ({ page, browser }) => {
   // The owner can't like their own list.
   await expect(page.getByRole("button", { name: "Like this list" })).toHaveCount(0);
   const comment = page.getByRole("article").filter({ hasText: `@${b.username}` });
+  await expect(comment.getByRole("link", { name: `@${b.username}` })).toHaveAttribute(
+    "href",
+    `/u/${b.username}`,
+  );
   await expect(comment).toContainText(`@${a.username} great`);
   await expect(comment.getByRole("link", { name: `@${a.username}` })).toHaveAttribute(
     "href",
     `/u/${a.username}`,
   );
+});
+
+test("show-earlier-comments", async ({ page }) => {
+  await userOn(page);
+  const path = await makeList(page, "Chatty");
+  const box = page.getByRole("textbox", { name: "Write a comment" });
+  const sent = page.waitForRequest((r) => r.url().includes("/rpc/post_comment"));
+  await box.fill("comment number 1.");
+  await page.getByRole("button", { name: "Post", exact: true }).click();
+  const request = await sent;
+  await expect(page.getByRole("article")).toHaveCount(1);
+  // 51 more, sent the way the page sent that one.
+  const { apikey, authorization } = await request.allHeaders();
+  for (let n = 2; n <= 52; n++) {
+    const response = await page.request.post(request.url(), {
+      headers: { apikey: apikey!, authorization: authorization! },
+      data: { ...request.postDataJSON(), p_body: `comment number ${n}.` },
+    });
+    expect(response.ok()).toBe(true);
+  }
+
+  await page.goto(path);
+  await waitForApp(page);
+  const articles = page.getByRole("article");
+  await expect(articles).toHaveCount(50);
+  await expect(articles.first()).toContainText("comment number 3.");
+
+  // When it fails it says so, and can be pressed again.
+  const earlier = page.getByRole("button", { name: "Show earlier comments" });
+  await page.route("**/rest/v1/comments?*", (route) =>
+    route.fulfill({ status: 400, json: { message: "nope" } }),
+  );
+  await earlier.click();
+  await expect(page.getByText("We couldn't load earlier comments. Try again.")).toBeVisible();
+  await page.unroute("**/rest/v1/comments?*");
+
+  // A new comment pushes one off the newest page; none may go missing.
+  await earlier.click();
+  await expect(articles).toHaveCount(52);
+  await expect(earlier).toHaveCount(0);
+  await expect(articles.first()).toContainText("comment number 1.");
+  await box.fill("comment number 53.");
+  await page.getByRole("button", { name: "Post", exact: true }).click();
+  await expect(articles).toHaveCount(53);
+  await expect(articles.last()).toContainText("comment number 53.");
+
+  // An early comment that's deleted goes from the page at once.
+  await articles
+    .first()
+    .getByRole("button", { name: /^Delete comment/ })
+    .click();
+  await expect(articles).toHaveCount(52);
+  await expect(articles.first()).toContainText("comment number 2.");
 });
 
 test("edit-list-settings", async ({ page }) => {

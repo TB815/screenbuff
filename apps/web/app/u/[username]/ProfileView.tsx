@@ -9,6 +9,7 @@ import {
   type FollowCounts,
   type ListSummary,
   type ProfileTabName,
+  type SharedList,
   type TitleCard,
   type WatchlistCard,
 } from "@screenbuff/db";
@@ -48,6 +49,8 @@ type Props = {
       reviews: DiaryEntry[];
       diary: DiaryEntry[];
       lists: ListSummary[];
+      /** Friends' lists you're on or invited to (your own profile only). */
+      sharedLists: SharedList[];
       watchlist: WatchlistCard[];
     }
 );
@@ -108,7 +111,12 @@ export function ProfileView(props: Props) {
             {props.tab === "Diary" ? (
               <DiaryTab userId={person.id} initial={props.diary} pageSize={DIARY_PAGE_SIZE} />
             ) : props.tab === "Lists" ? (
-              <ListsTab username={person.username} isSelf={isSelf} lists={props.lists} />
+              <ListsTab
+                username={person.username}
+                isSelf={isSelf}
+                lists={props.lists}
+                sharedLists={props.sharedLists}
+              />
             ) : props.tab === "Watchlist" ? (
               <WatchlistTab
                 userId={person.id}

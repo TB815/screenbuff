@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { ScreenbuffClient } from "./client";
 import {
+  sharedListLabel,
   createListWithTitle,
   listErrorCopy,
   ListError,
@@ -46,6 +47,14 @@ describe("moveEntry", () => {
     expect(moveEntry(ids, 0, 3)).toEqual([1, 2, 3]);
     expect(moveEntry(ids, 0, 2)).not.toBe(ids);
     expect(ids).toEqual([1, 2, 3]);
+  });
+});
+
+describe("sharedListLabel", () => {
+  const owner = { id: "u1", username: "alice", display_name: "Alice", avatar_url: null };
+  it("names the owner, and says when it's an invitation", () => {
+    expect(sharedListLabel({ invited: true, owner })).toBe("Invited · by @alice");
+    expect(sharedListLabel({ invited: false, owner })).toBe("by @alice");
   });
 });
 
@@ -144,7 +153,9 @@ describe("createListWithTitle", () => {
 
   it("adds the title, and still succeeds when only that part fails", async () => {
     const calls: string[] = [];
-    await expect(createListWithTitle(client({ message: "offline" }, calls), input, 3)).resolves.toBe(7);
+    await expect(
+      createListWithTitle(client({ message: "offline" }, calls), input, 3),
+    ).resolves.toBe(7);
     expect(calls).toEqual(["create_list", "add_to_list"]);
   });
 

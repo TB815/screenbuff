@@ -4,6 +4,7 @@ import {
   getFavorites,
   getFollowCounts,
   getRecentReviews,
+  getSharedLists,
   getUserLists,
   getWatchlist,
   tabFrom,
@@ -11,6 +12,7 @@ import {
   type DiaryEntry,
   type FollowCounts,
   type ListSummary,
+  type SharedList,
   type WatchlistCard,
 } from "@screenbuff/db";
 import type { Metadata } from "next";
@@ -59,13 +61,15 @@ export default async function ProfilePage({ params, searchParams }: Params) {
   if (!canSee) return <ProfileView {...shared} hidden />;
 
   const tab = tabFrom(tabParam);
-  const [favorites, reviews, diary, lists, watchlist] = await Promise.all([
+  const [favorites, reviews, diary, lists, sharedLists, watchlist] = await Promise.all([
     tab === "Profile" ? getFavorites(client, profile.id) : Promise.resolve(null),
     tab === "Profile" ? getRecentReviews(client, profile.id) : Promise.resolve<DiaryEntry[]>([]),
     tab === "Diary"
       ? getDiary(client, profile.id, { limit: DIARY_PAGE_SIZE })
       : Promise.resolve<DiaryEntry[]>([]),
     tab === "Lists" ? getUserLists(client, profile.id) : Promise.resolve<ListSummary[]>([]),
+    // Only on your own profile: which lists you're on or invited to is yours to see.
+    tab === "Lists" && isSelf ? getSharedLists(client) : Promise.resolve<SharedList[]>([]),
     tab === "Watchlist"
       ? getWatchlist(client, profile.id, { limit: WATCHLIST_PAGE_SIZE })
       : Promise.resolve<WatchlistCard[]>([]),
@@ -78,6 +82,7 @@ export default async function ProfilePage({ params, searchParams }: Params) {
       reviews={reviews}
       diary={diary}
       lists={lists}
+      sharedLists={sharedLists}
       watchlist={watchlist}
     />
   );

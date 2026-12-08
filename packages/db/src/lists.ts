@@ -368,6 +368,29 @@ export function listSummaryLabel(
   );
 }
 
+const SUMMARY_COLUMNS = `id, name, is_ranked, is_collaborative, updated_at, entry_count,
+  preview:list_entries(position, title:titles(poster_path))`;
+
+type SummaryRow = {
+  id: number;
+  name: string;
+  is_ranked: boolean;
+  is_collaborative: boolean;
+  updated_at: string;
+  entry_count: number;
+  preview: { title: { poster_path: string | null } | null }[];
+};
+
+const toSummary = (l: SummaryRow): ListSummary => ({
+  id: l.id,
+  name: l.name,
+  isRanked: l.is_ranked,
+  isCollaborative: l.is_collaborative,
+  count: l.entry_count,
+  posters: l.preview.map((p) => p.title?.poster_path ?? null),
+  updatedAt: l.updated_at,
+});
+
 /** A person's lists, most recently changed first, each with its size and a poster strip. */
 export async function getUserLists(
   client: ScreenbuffClient,
@@ -375,35 +398,58 @@ export async function getUserLists(
 ): Promise<ListSummary[]> {
   const { data, error } = await client
     .from("lists")
-    .select(
-      `id, name, is_ranked, is_collaborative, updated_at, entry_count,
-       preview:list_entries(position, title:titles(poster_path))`,
-    )
+    .select(SUMMARY_COLUMNS)
     .eq("owner_id", userId)
     .order("updated_at", { ascending: false })
     .order("id", { ascending: false })
     .order("position", { referencedTable: "preview" })
     .limit(4, { referencedTable: "preview" });
   if (error) throw error;
-  return (
-    data as unknown as {
-      id: number;
-      name: string;
-      is_ranked: boolean;
-      is_collaborative: boolean;
-      updated_at: string;
-      entry_count: number;
-      preview: { title: { poster_path: string | null } | null }[];
-    }[]
-  ).map((l) => ({
-    id: l.id,
-    name: l.name,
-    isRanked: l.is_ranked,
-    isCollaborative: l.is_collaborative,
-    count: l.entry_count,
-    posters: l.preview.map((p) => p.title?.poster_path ?? null),
-    updatedAt: l.updated_at,
-  }));
+  return (data as unknown as SummaryRow[]).map(toSummary);
+}
+
+/** Someone else's list you're on. */
+export type SharedList = ListSummary & {
+  owner: UserRow;
+  /** You haven't answered the invitation yet. */
+  invited: boolean;
+};
+
+/** "Invited · by @alice", or "by @alice" once accepted. */
+export function sharedListLabel(list: Pick<SharedList, "invited" | "owner">): string {
+  return [list.invited ? "Invited" : null, `by @${list.owner.username}`]
+    .filter(Boolean)
+    .join(" · ");
+}
+
+/**
+ * The lists of friends that the signed-in person is on or invited to: invitations first, then the
+ * most recently changed. Left out while the owner has the list closed to friends.
+ */
+export async function getSharedLists(client: ScreenbuffClient): Promise<SharedList[]> {
+  const me = await currentUserId(client);
+  const { data, error } = await client
+    .from("list_collaborators")
+    .select(
+      `status, list:lists!inner(${SUMMARY_COLUMNS}, owner:profiles!owner_id(${USER_ROW_COLUMNS}))`,
+    )
+    .eq("user_id", me)
+    .eq("list.is_collaborative", true)
+    .order("position", { referencedTable: "list.preview" })
+    .limit(4, { referencedTable: "list.preview" });
+  if (error) throw error;
+  return (data as unknown as { status: string; list: SummaryRow & { owner: UserRow } }[])
+    .map(({ status, list }) => ({
+      ...toSummary(list),
+      owner: list.owner,
+      invited: status === "invited",
+    }))
+    .sort(
+      (a, b) =>
+        Number(b.invited) - Number(a.invited) ||
+        b.updatedAt.localeCompare(a.updatedAt) ||
+        b.id - a.id,
+    );
 }
 
 export type ListContaining = { listId: number; name: string; contains: boolean };
@@ -524,10 +570,7 @@ export async function unlikeList(client: ScreenbuffClient, listId: number): Prom
  * People invited to a list who haven't answered yet, oldest invite first. The owner sees all of
  * them; an invitee sees only themselves (so "is there an invite for me?" is a check for your id).
  */
-export async function getListInvites(
-  client: ScreenbuffClient,
-  listId: number,
-): Promise<UserRow[]> {
+export async function getListInvites(client: ScreenbuffClient, listId: number): Promise<UserRow[]> {
   const { data, error } = await client
     .from("list_collaborators")
     .select(`user:profiles!user_id!inner(${USER_ROW_COLUMNS})`)
