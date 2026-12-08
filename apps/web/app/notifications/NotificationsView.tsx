@@ -1,9 +1,10 @@
 "use client";
 
 import {
-  appendPage,
+  firstPage,
   getNotifications,
   markNotificationsRead,
+  nextPage,
   NOTIFICATIONS_PAGE_SIZE,
   notificationText,
   type NotificationItem,
@@ -34,8 +35,8 @@ export function NotificationsView({ initial }: { initial: NotificationItem[] }) 
   // that arrives later stays unread.
   const [cutoff] = useState(initial[0]?.createdAt);
   // Rows stay as first loaded, so what was new stays highlighted after it's marked read.
-  const [items, setItems] = useState(initial);
-  const [hasMore, setHasMore] = useState(initial.length === NOTIFICATIONS_PAGE_SIZE);
+  const [list, setList] = useState(() => firstPage(initial, NOTIFICATIONS_PAGE_SIZE));
+  const { items, hasMore } = list;
   const [loading, setLoading] = useState(false);
   const [failed, setFailed] = useState(false);
 
@@ -46,17 +47,20 @@ export function NotificationsView({ initial }: { initial: NotificationItem[] }) 
       .catch(() => undefined); // they stay unread until next time
   }, [router, cutoff]);
 
-  // A refresh brings anything new (ids go up, so the newest has the highest).
+  // A refresh brings anything new (ids go up, so the newest has the highest). When everything on
+  // it is new, there may be more in between, so the list starts over.
   useEffect(() => {
-    setItems((current) => {
-      const known = new Set(current.map((n) => n.id));
+    setList((current) => {
+      const known = new Set(current.items.map((n) => n.id));
       const added = initial.filter((n) => !known.has(n.id));
-      return added.length ? [...current, ...added].sort((a, b) => b.id - a.id) : current;
+      if (added.length === 0) return current;
+      if (added.length === initial.length) return firstPage(initial, NOTIFICATIONS_PAGE_SIZE);
+      return { ...current, items: [...current.items, ...added].sort((a, b) => b.id - a.id) };
     });
   }, [initial]);
 
   async function showMore() {
-    const last = items[items.length - 1];
+    const last = list.last;
     if (!last) return;
     setLoading(true);
     setFailed(false);
@@ -65,8 +69,7 @@ export function NotificationsView({ initial }: { initial: NotificationItem[] }) 
         before: { at: last.createdAt, id: last.id },
         limit: NOTIFICATIONS_PAGE_SIZE,
       });
-      setItems((current) => appendPage(current, next, (n) => n.id));
-      setHasMore(next.length === NOTIFICATIONS_PAGE_SIZE);
+      setList((current) => nextPage(current, last, next, NOTIFICATIONS_PAGE_SIZE, (n) => n.id));
     } catch {
       setFailed(true);
     } finally {

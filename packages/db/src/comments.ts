@@ -12,6 +12,7 @@ type PostCommentArgs = Omit<Database["public"]["Functions"]["post_comment"]["Arg
 
 export const COMMENT_MAX = 1000;
 export const MENTION_MAX = 10;
+export const COMMENTS_PAGE_SIZE = 50;
 
 export type CommentReason = "too_long" | "empty" | "not_a_review" | "forbidden";
 
@@ -127,7 +128,7 @@ export async function getComments(
     .select(`id, body, created_at, author:profiles!author_id(${USER_ROW_COLUMNS})`)
     .order("created_at", { ascending: false })
     .order("id", { ascending: false })
-    .limit(options.limit ?? 50);
+    .limit(options.limit ?? COMMENTS_PAGE_SIZE);
   query =
     "logId" in target ? query.eq("log_id", target.logId) : query.eq("list_id", target.listId);
   if (options.before) {

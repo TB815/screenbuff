@@ -2,10 +2,11 @@
 
 import { imageUrl } from "@screenbuff/catalog";
 import {
-  appendPage,
   FEED_PAGE_SIZE,
   feedHref,
+  firstPage,
   getFeed,
+  nextPage,
   type FeedItem as Item,
 } from "@screenbuff/db";
 import {
@@ -55,19 +56,19 @@ export function FriendsFeed({
   initial: Item[] | null;
 }) {
   const router = useRouter();
-  const [items, setItems] = useState(initial ?? []);
-  const [hasMore, setHasMore] = useState(initial?.length === FEED_PAGE_SIZE);
+  const [list, setList] = useState(() => firstPage(initial ?? [], FEED_PAGE_SIZE));
+  const { items, hasMore } = list;
   const [loading, setLoading] = useState(false);
   const [failed, setFailed] = useState(false);
 
   // A fresh first page from the server starts the feed over.
   useEffect(() => {
-    setItems(initial ?? []);
-    setHasMore(initial?.length === FEED_PAGE_SIZE);
+    setList(firstPage(initial ?? [], FEED_PAGE_SIZE));
+    setFailed(false);
   }, [initial]);
 
   async function showMore() {
-    const last = items[items.length - 1];
+    const last = list.last;
     if (!last) return;
     setLoading(true);
     setFailed(false);
@@ -76,8 +77,7 @@ export function FriendsFeed({
         before: { at: last.at, key: last.key },
         limit: FEED_PAGE_SIZE,
       });
-      setItems((current) => appendPage(current, next, (item) => item.key));
-      setHasMore(next.length === FEED_PAGE_SIZE);
+      setList((current) => nextPage(current, last, next, FEED_PAGE_SIZE, (item) => item.key));
     } catch {
       setFailed(true);
     } finally {
