@@ -134,11 +134,11 @@ Every waiting request is approved automatically, since there is nothing left to 
 
 ## Before piece 3 goes live
 
-Piece 3 (follows, lists, comments, notifications) is built but not live yet. It ships as three pull requests, in this order. Claude does each step; the order matters, so ask Claude to say which step you are on.
+Piece 3 (follows, lists, comments, notifications) is built but not live yet. It ships as two pull requests, in this order. Both use **merge commits** (not squash). The order matters, so ask Claude to say which step you are on.
 
-1. **Backend first.** Merge the database pull request. Then wait for `deploy-db` to go green (GitHub → **Actions** → `deploy-db`). The website and phone need the new tables to exist before they ask for them.
-2. **Then the website.** Merge the web pull request and let Vercel deploy it.
-3. **Then the phone app code and these docs.** Merge the last pull request.
+1. **Backend first.** Merge the database pull request (`claude/piece-3-backend`). Then wait for `deploy-db` to go green (GitHub → **Actions** → `deploy-db`). The website and phone need the new tables to exist before they ask for them.
+2. **Then the website and phone app code.** Merge the second pull request (`claude/piece-3`) and let Vercel deploy it.
+3. **Check analytics.** After visiting a profile, PostHog and Sentry should show `/u/[username]`, never a real username.
 4. **Live check with two accounts** on https://screenbuff.vercel.app (use two test emails, and delete the test data afterwards):
    - Account A follows account B (a public account); B appears in A's friends feed after B logs something.
    - Switch B to private. A new follower now becomes a **request**, B approves it, and the follower can then see B's activity.
