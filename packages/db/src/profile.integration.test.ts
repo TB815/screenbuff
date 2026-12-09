@@ -14,32 +14,46 @@ if (!url || !anonKey) {
   );
 }
 
-async function signedIn(email: string): Promise<ScreenbuffClient> {
-  const client = createScreenbuffClient({
+function newClient(): ScreenbuffClient {
+  return createScreenbuffClient({
     SUPABASE_URL: url!,
     SUPABASE_ANON_KEY: anonKey!,
     AUTH_APPLE_ENABLED: false,
     AUTH_GOOGLE_ENABLED: false,
   });
+}
+
+async function signedIn(email: string): Promise<ScreenbuffClient> {
+  const client = newClient();
   const { error } = await client.auth.signInWithPassword({ email, password: "password123" });
+  if (error) throw error;
+  return client;
+}
+
+// A brand-new person with no username. Usernames can't be cleared again through the app, so
+// claiming one on a seeded user (bob) would change him for every other test file.
+async function newUser(): Promise<ScreenbuffClient> {
+  const client = newClient();
+  const email = `claim_${Math.random().toString(36).slice(2, 10)}@example.test`;
+  const { error } = await client.auth.signUp({ email, password: "password123" });
   if (error) throw error;
   return client;
 }
 
 describe("claimUsername (local stack)", () => {
   let alice: ScreenbuffClient;
-  let bob: ScreenbuffClient;
+  let newcomer: ScreenbuffClient;
   const name = `alice_${Math.random().toString(36).slice(2, 8)}`;
 
   beforeAll(async () => {
     alice = await signedIn("alice@example.test");
-    bob = await signedIn("bob@example.test");
+    newcomer = await newUser();
   });
 
   afterAll(async () => {
-    // Usernames can only be changed via claim_username, so reruns use fresh random names instead.
+    // Each run uses a fresh throwaway user and name, so nothing needs undoing.
     await alice?.auth.signOut({ scope: "local" });
-    await bob?.auth.signOut({ scope: "local" });
+    await newcomer?.auth.signOut({ scope: "local" });
   });
 
   it("returns the caller's profile", async () => {
@@ -48,16 +62,16 @@ describe("claimUsername (local stack)", () => {
   });
 
   it("rejects a name another user already has, ignoring case", async () => {
-    await expect(claimUsername(bob, "ALICE")).rejects.toMatchObject({ reason: "taken" });
-    await expect(claimUsername(bob, "ALICE")).rejects.toBeInstanceOf(UsernameError);
+    await expect(claimUsername(newcomer, "ALICE")).rejects.toMatchObject({ reason: "taken" });
+    await expect(claimUsername(newcomer, "ALICE")).rejects.toBeInstanceOf(UsernameError);
   });
 
   it("rejects reserved names", async () => {
-    await expect(claimUsername(bob, "support")).rejects.toMatchObject({ reason: "reserved" });
+    await expect(claimUsername(newcomer, "support")).rejects.toMatchObject({ reason: "reserved" });
   });
 
-  it("lets a user with no username claim one, then blocks others from it", async () => {
-    const profile = await claimUsername(bob, name.toUpperCase());
+  it("lets a new user with no username claim one, then blocks others from it", async () => {
+    const profile = await claimUsername(newcomer, name.toUpperCase());
     expect(profile.username).toBe(name);
     await expect(claimUsername(alice, name)).rejects.toMatchObject({ reason: "taken" });
   });

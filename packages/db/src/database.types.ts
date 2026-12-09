@@ -43,6 +43,38 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"comments": {
+                  Row: {
+                    "author_id": string,"body": string,"created_at": string,"id": number,"list_id": number | null,"log_id": number | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "author_id": string,"body": string,"created_at"?: string,"id"?: never,"list_id"?: number | null,"log_id"?: number | null
+                  }
+                  Update: {
+                    "author_id"?: string,"body"?: string,"created_at"?: string,"id"?: never,"list_id"?: number | null,"log_id"?: number | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "comments_author_id_fkey"
+      columns: ["author_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "comments_list_id_fkey"
+      columns: ["list_id"]
+isOneToOne: false
+      referencedRelation: "lists"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "comments_log_id_fkey"
+      columns: ["log_id"]
+isOneToOne: false
+      referencedRelation: "logs"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"credits": {
                   Row: {
                     "department": string | null,"kind": string,"person_id": number,"role": string,"sort_order": number | null,"source": string,"title_id": number
@@ -147,6 +179,136 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"follows": {
+                  Row: {
+                    "accepted_at": string | null,"created_at": string,"followee_id": string,"follower_id": string,"status": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "accepted_at"?: string | null,"created_at"?: string,"followee_id": string,"follower_id": string,"status": string
+                  }
+                  Update: {
+                    "accepted_at"?: string | null,"created_at"?: string,"followee_id"?: string,"follower_id"?: string,"status"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "follows_followee_id_fkey"
+      columns: ["followee_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "follows_follower_id_fkey"
+      columns: ["follower_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"list_collaborators": {
+                  Row: {
+                    "invited_at": string,"list_id": number,"status": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "invited_at"?: string,"list_id": number,"status": string,"user_id": string
+                  }
+                  Update: {
+                    "invited_at"?: string,"list_id"?: number,"status"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "list_collaborators_list_id_fkey"
+      columns: ["list_id"]
+isOneToOne: false
+      referencedRelation: "lists"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "list_collaborators_user_id_fkey"
+      columns: ["user_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"list_entries": {
+                  Row: {
+                    "added_at": string,"added_by": string | null,"list_id": number,"note": string | null,"position": number,"title_id": number
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "added_at"?: string,"added_by"?: string | null,"list_id": number,"note"?: string | null,"position": number,"title_id": number
+                  }
+                  Update: {
+                    "added_at"?: string,"added_by"?: string | null,"list_id"?: number,"note"?: string | null,"position"?: number,"title_id"?: number
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "list_entries_added_by_fkey"
+      columns: ["added_by"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "list_entries_list_id_fkey"
+      columns: ["list_id"]
+isOneToOne: false
+      referencedRelation: "lists"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "list_entries_title_id_fkey"
+      columns: ["title_id"]
+isOneToOne: false
+      referencedRelation: "titles"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"list_likes": {
+                  Row: {
+                    "created_at": string,"list_id": number,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"list_id": number,"user_id": string
+                  }
+                  Update: {
+                    "created_at"?: string,"list_id"?: number,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "list_likes_list_id_fkey"
+      columns: ["list_id"]
+isOneToOne: false
+      referencedRelation: "lists"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "list_likes_user_id_fkey"
+      columns: ["user_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"lists": {
+                  Row: {
+                    "created_at": string,"description": string | null,"id": number,"is_collaborative": boolean,"is_ranked": boolean,"name": string,"owner_id": string,"search_text": string | null,"updated_at": string,"entry_count": number | null
+                  }
+                  ComputedFields: "entry_count"
+                  Insert: {
+                    "created_at"?: string,"description"?: string | null,"id"?: never,"is_collaborative"?: boolean,"is_ranked"?: boolean,"name": string,"owner_id": string,"search_text"?: never,"updated_at"?: string
+                  }
+                  Update: {
+                    "created_at"?: string,"description"?: string | null,"id"?: never,"is_collaborative"?: boolean,"is_ranked"?: boolean,"name"?: string,"owner_id"?: string,"search_text"?: never,"updated_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "lists_owner_id_fkey"
+      columns: ["owner_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"log_revisions": {
                   Row: {
                     "contains_spoilers": boolean,"id": number,"log_id": number,"rating": number | null,"review": string | null,"revised_at": string
@@ -194,6 +356,70 @@ isOneToOne: false
     },{
       foreignKeyName: "logs_user_id_fkey"
       columns: ["user_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"notification_settings": {
+                  Row: {
+                    "enabled": boolean,"kind": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "enabled": boolean,"kind": string,"user_id": string
+                  }
+                  Update: {
+                    "enabled"?: boolean,"kind"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "notification_settings_user_id_fkey"
+      columns: ["user_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"notifications": {
+                  Row: {
+                    "actor_id": string,"comment_id": number | null,"created_at": string,"id": number,"kind": string,"list_id": number | null,"log_id": number | null,"read_at": string | null,"recipient_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "actor_id": string,"comment_id"?: number | null,"created_at"?: string,"id"?: never,"kind": string,"list_id"?: number | null,"log_id"?: number | null,"read_at"?: string | null,"recipient_id": string
+                  }
+                  Update: {
+                    "actor_id"?: string,"comment_id"?: number | null,"created_at"?: string,"id"?: never,"kind"?: string,"list_id"?: number | null,"log_id"?: number | null,"read_at"?: string | null,"recipient_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "notifications_actor_id_fkey"
+      columns: ["actor_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "notifications_comment_id_fkey"
+      columns: ["comment_id"]
+isOneToOne: false
+      referencedRelation: "comments"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "notifications_list_id_fkey"
+      columns: ["list_id"]
+isOneToOne: false
+      referencedRelation: "lists"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "notifications_log_id_fkey"
+      columns: ["log_id"]
+isOneToOne: false
+      referencedRelation: "logs"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "notifications_recipient_id_fkey"
+      columns: ["recipient_id"]
 isOneToOne: false
       referencedRelation: "profiles"
       referencedColumns: ["id"]
@@ -317,14 +543,14 @@ isOneToOne: false
                   ]
                 },"top5_picks": {
                   Row: {
-                    "episode_id": number,"log_id": number,"note": string | null,"rank": number
+                    "created_at": string,"episode_id": number,"log_id": number,"note": string | null,"rank": number
                   }
                   ComputedFields: never
                   Insert: {
-                    "episode_id": number,"log_id": number,"note"?: string | null,"rank": number
+                    "created_at"?: string,"episode_id": number,"log_id": number,"note"?: string | null,"rank": number
                   }
                   Update: {
-                    "episode_id"?: number,"log_id"?: number,"note"?: string | null,"rank"?: number
+                    "created_at"?: string,"episode_id"?: number,"log_id"?: number,"note"?: string | null,"rank"?: number
                   }
                   Relationships: [
                     {
@@ -367,16 +593,66 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"watchlist": {
+                  Row: {
+                    "added_at": string,"title_id": number,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "added_at"?: string,"title_id": number,"user_id": string
+                  }
+                  Update: {
+                    "added_at"?: string,"title_id"?: number,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "watchlist_title_id_fkey"
+      columns: ["title_id"]
+isOneToOne: false
+      referencedRelation: "titles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "watchlist_user_id_fkey"
+      columns: ["user_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
                 }
           }
           Views: {
             [_ in never]: never
           }
           Functions: {
-            "best_episodes":
+            "add_to_list":
+{ Args: { "p_list_id": number,"p_note"?: string,"p_title_id": number }; Returns: undefined
+                           },
+"answer_follow_request":
+{ Args: { "p_accept": boolean,"p_username": string }; Returns: undefined
+                           },
+"answer_list_invite":
+{ Args: { "p_accept": boolean,"p_list_id": number }; Returns: undefined
+                           },
+"are_friends":
+{ Args: { "p_a": string,"p_b": string }; Returns: boolean
+                           },
+"best_episodes":
 { Args: { "p_limit"?: number,"p_title_id": number }; Returns: {
               "episode_id": number,"episode_number": number,"lists_total": number,"name": string,"points": number,"season_number": number,"share": number,"still_path": string
             }[]
+                           },
+"can_delete_comment":
+{ Args: { "p_comment_id": number }; Returns: boolean
+                           },
+"can_edit_list":
+{ Args: { "p_list_id": number }; Returns: boolean
+                           },
+"can_see_user":
+{ Args: { "p_owner": string }; Returns: boolean
+                           },
+"can_user_see_user":
+{ Args: { "p_owner": string,"p_viewer": string }; Returns: boolean
                            },
 "catalog_replace_list":
 { Args: { "list_key": string,"title_ids": (number)[] }; Returns: undefined
@@ -416,11 +692,74 @@ isOneToOne: false
 "complete_onboarding":
 { Args: Record<PropertyKey, never>; Returns: undefined
                            },
+"create_list":
+{ Args: { "p_collaborative"?: boolean,"p_description"?: string,"p_name": string,"p_ranked"?: boolean }; Returns: number
+                           },
+"create_notification":
+{ Args: { "p_actor": string,"p_comment_id"?: number,"p_kind": string,"p_list_id"?: number,"p_log_id"?: number,"p_recipient": string }; Returns: boolean
+                           },
+"delete_comment":
+{ Args: { "p_comment_id": number }; Returns: undefined
+                           },
+"delete_list":
+{ Args: { "p_list_id": number }; Returns: undefined
+                           },
 "delete_my_account":
 { Args: Record<PropertyKey, never>; Returns: undefined
                            },
+"entry_count":
+{ Args: { "": Database["public"]['Tables']["lists"]['Row'] }; Returns: { error: true } & "the function public.entry_count with parameter or with a single unnamed json/jsonb parameter, but no matches were found in the schema cache"
+                           },
+"feed":
+{ Args: { "p_before_at"?: string,"p_before_key"?: string,"p_limit"?: number }; Returns: {
+              "actor_id": string,"at": string,"avatar_url": string,"contains_spoilers": boolean,"display_name": string,"key": string,"kind": string,"list_count": number,"list_id": number,"list_name": string,"log_id": number,"media_type": string,"poster_path": string,"rating": number,"review": string,"title_id": number,"title_name": string,"tmdb_id": number,"username": string
+            }[]
+                           },
+"follow_counts":
+{ Args: { "p_user": string }; Returns: {
+              "followers": number,"following": number
+            }[]
+                           },
+"follow_user":
+{ Args: { "p_username": string }; Returns: string
+                           },
 "immutable_unaccent":
 { Args: { "": string }; Returns: string
+                           },
+"invite_collaborator":
+{ Args: { "p_list_id": number,"p_username": string }; Returns: undefined
+                           },
+"leave_list":
+{ Args: { "p_list_id": number }; Returns: undefined
+                           },
+"list_entry_adders":
+{ Args: { "p_list_id": number }; Returns: {
+              "title_id": number,"username": string
+            }[]
+                           },
+"list_like_count":
+{ Args: { "p_list_id": number }; Returns: number
+                           },
+"lock_list_for_edit":
+{ Args: { "p_list_id": number }; Returns: undefined
+                           },
+"mark_notifications_read":
+{ Args: { "p_before"?: string }; Returns: undefined
+                           },
+"post_comment":
+{ Args: { "p_body": string,"p_list_id": number,"p_log_id": number }; Returns: number
+                           },
+"remove_collaborator":
+{ Args: { "p_list_id": number,"p_username": string }; Returns: undefined
+                           },
+"remove_follower":
+{ Args: { "p_username": string }; Returns: undefined
+                           },
+"remove_from_list":
+{ Args: { "p_list_id": number,"p_title_id": number }; Returns: undefined
+                           },
+"reorder_list":
+{ Args: { "p_list_id": number,"p_title_ids": (number)[] }; Returns: undefined
                            },
 "review_like_count":
 { Args: { "p_log_id": number }; Returns: number
@@ -436,6 +775,17 @@ isOneToOne: false
               "id": number,"image_path": string,"kind": string,"media_type": string,"name": string,"score": number,"tmdb_id": number,"year": number
             }[]
                            },
+"search_people_lists":
+{ Args: { "max_results"?: number,"q": string }; Returns: {
+              "avatar_url": string,"display_name": string,"kind": string,"list_count": number,"list_id": number,"list_name": string,"owner_username": string,"score": number,"user_id": string,"username": string
+            }[]
+                           },
+"set_list_note":
+{ Args: { "p_list_id": number,"p_note": string,"p_title_id": number }; Returns: undefined
+                           },
+"set_notification_setting":
+{ Args: { "p_enabled": boolean,"p_kind": string }; Returns: undefined
+                           },
 "set_streaming_services":
 { Args: { "p_provider_ids": (number)[] }; Returns: undefined
                            },
@@ -448,6 +798,15 @@ isOneToOne: false
 { Args: { "p_limit"?: number,"p_offset"?: number,"p_title_id": number }; Returns: {
               "avatar_url": string,"contains_spoilers": boolean,"display_name": string,"is_rewatch": boolean,"like_count": number,"liked_by_me": boolean,"log_id": number,"rating": number,"review": string,"source": string,"user_id": string,"username": string,"watched_on": string
             }[]
+                           },
+"unfollow_user":
+{ Args: { "p_username": string }; Returns: undefined
+                           },
+"unread_notification_count":
+{ Args: Record<PropertyKey, never>; Returns: number
+                           },
+"update_list":
+{ Args: { "p_collaborative": boolean,"p_description": string,"p_list_id": number,"p_name": string,"p_ranked": boolean }; Returns: undefined
                            }
           }
           Enums: {

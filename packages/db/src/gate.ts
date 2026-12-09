@@ -6,7 +6,7 @@ export interface GateState {
 }
 
 // Pages only signed-in people can see.
-const PROTECTED = ["/home", "/welcome", "/settings"];
+const PROTECTED = ["/home", "/welcome", "/settings", "/notifications", "/lists"];
 
 // True when `path` is `prefix` itself or a page under it (so "/homework" is not under "/home").
 function isUnder(path: string, prefix: string): boolean {

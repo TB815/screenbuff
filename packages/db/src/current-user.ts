@@ -1,0 +1,38 @@
+import type { ScreenbuffClient } from "./client";
+
+/** The signed-in person's id. Throws "not_authenticated" when nobody is signed in. */
+export async function currentUserId(client: ScreenbuffClient): Promise<string> {
+  const id = await currentUserIdOrNull(client);
+  if (!id) throw new Error("not_authenticated");
+  return id;
+}
+
+/** The signed-in person's id, or null for a signed-out visitor. */
+export async function currentUserIdOrNull(client: ScreenbuffClient): Promise<string | null> {
+  const { data, error } = await client.auth.getUser();
+  if (error) {
+    if (error.name === "AuthSessionMissingError") return null;
+    throw error;
+  }
+  return data.user?.id ?? null;
+}
+
+/** Shape of a person in lists of people (followers, authors, actors). */
+export type UserRow = {
+  id: string;
+  username: string | null;
+  display_name: string | null;
+  avatar_url: string | null;
+};
+
+export const USER_ROW_COLUMNS = "id, username, display_name, avatar_url";
+
+/** True when a Supabase error is the database's "not allowed" (42501). */
+export function isForbidden(error: { code?: string; message: string }): boolean {
+  return error.code === "42501" || error.message.includes("insufficient_privilege");
+}
+
+/** True for a timestamp the database hands back (ISO 8601), so it is safe in a paging filter. */
+export function isIsoTimestamp(value: string): boolean {
+  return /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}(\.\d{1,6})?(Z|[+-]\d{2}(:?\d{2})?)?$/.test(value);
+}

@@ -15,6 +15,12 @@ describe("appRouteFor", () => {
     expect(appRouteFor(ready, "/top5/900000002-harbor-lights")).toBeNull();
   });
 
+  it("sends signed-out people from notifications and list creation to sign-in", () => {
+    expect(appRouteFor(signedOut, "/notifications")).toBe("/sign-in");
+    expect(appRouteFor(signedOut, "/lists/new")).toBe("/sign-in");
+    expect(appRouteFor(signedOut, "/list/5-x")).toBeNull();
+  });
+
   it("sends people who haven't finished setup there, but lets them through setup", () => {
     const setup = { ...ready, hasOnboarded: false };
     expect(appRouteFor(setup, "/home")).toBe("/welcome/favorites");

@@ -235,3 +235,47 @@ export async function listStreamingProviders(
   if (error) throw error;
   return data;
 }
+
+export type PeopleListResult =
+  | {
+      kind: "person";
+      userId: string;
+      username: string;
+      displayName: string | null;
+      avatarUrl: string | null;
+    }
+  | {
+      kind: "list";
+      listId: number;
+      name: string;
+      count: number;
+      ownerId: string;
+      ownerUsername: string;
+    };
+
+/** People (by username or name) and lists (by name), best match first. Needs 2+ characters. */
+export async function searchPeopleAndLists(
+  client: ScreenbuffClient,
+  q: string,
+): Promise<PeopleListResult[]> {
+  const { data, error } = await client.rpc("search_people_lists", { q });
+  if (error) throw error;
+  return data.map((r): PeopleListResult =>
+    r.kind === "list"
+      ? {
+          kind: "list",
+          listId: r.list_id,
+          name: r.list_name,
+          count: r.list_count,
+          ownerId: r.user_id,
+          ownerUsername: r.owner_username,
+        }
+      : {
+          kind: "person",
+          userId: r.user_id,
+          username: r.username,
+          displayName: r.display_name,
+          avatarUrl: r.avatar_url,
+        },
+  );
+}

@@ -10,9 +10,18 @@ export const newEmail = () => `e2e_${random()}@example.test`;
 export const AMELIE = "/movie/900000003-amelie-reve";
 export const HARBOR = "/tv/900000002-harbor-lights";
 
+/**
+ * Waits until React has taken over the page (Providers sets data-hydrated). Typing or clicking
+ * before that gets lost, which made the sign-up steps flaky.
+ */
+export async function waitForApp(page: Page): Promise<void> {
+  await page.locator("html[data-hydrated=\"true\"]").waitFor({ state: "attached" });
+}
+
 export async function requestCode(page: Page, email: string): Promise<Set<string>> {
   const seen = await seenMessages(email);
   await page.goto("/sign-in");
+  await waitForApp(page);
   await page.getByRole("textbox", { name: "Email" }).fill(email);
   await page.getByRole("button", { name: "Send me a code" }).click();
   await expect(page.getByRole("textbox", { name: "6-digit code" })).toBeVisible();
@@ -30,6 +39,7 @@ export async function signInWithCode(page: Page, email: string) {
 }
 
 export async function claim(page: Page, username: string) {
+  await waitForApp(page);
   await page.getByRole("textbox", { name: "Username" }).fill(username);
   await page.getByRole("button", { name: "Save username" }).click();
 }
@@ -65,6 +75,7 @@ export async function secondUser(browser: Browser) {
 /** Deletes the signed-in account, so test logs don't pile up on the seed titles. */
 export async function deleteAccount(page: Page) {
   await page.goto("/settings/account");
+  await waitForApp(page);
   await page.getByRole("button", { name: "Delete my account", exact: true }).click();
   await page
     .getByRole("alertdialog")
@@ -75,6 +86,7 @@ export async function deleteAccount(page: Page) {
 
 /** Opens the log dialog from a title page. */
 export async function openLogDialog(page: Page, buttonName: string | RegExp = "Log it") {
+  await waitForApp(page);
   await page.getByRole("button", { name: buttonName }).click();
   const dialog = page.getByRole("dialog", { name: "What did you think?" });
   await expect(dialog).toBeVisible();
