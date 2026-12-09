@@ -29,6 +29,7 @@ import {
   UserPlus,
   X,
 } from "lucide-react-native";
+import { Platform } from "react-native";
 import { View } from "tamagui";
 import { useThemeColor } from "./themeColor";
 
@@ -85,6 +86,9 @@ export function Icon({ name, size = 20, label, color = "$text" }: IconProps) {
       role={label ? "img" : undefined}
       aria-label={label}
       aria-hidden={label ? undefined : true}
+      // On phones a labelled icon must be its own element, or Android folds the view away and
+      // its name with it, so screen readers never say "Private account" by the lock.
+      accessible={label && Platform.OS !== "web" ? true : undefined}
       width={size}
       height={size}
       flexShrink={0}
