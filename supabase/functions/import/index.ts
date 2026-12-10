@@ -8,10 +8,11 @@
 //     given job, or the oldest one waiting.
 // Once the caller is checked it answers 202 { state: "accepted" } at once and does the work in the
 // background (EdgeRuntime.waitUntil), for up to 100 seconds, inside Supabase's 150-second limit.
-// Then, if items are left, or if this was a rescue run that finished a job, it calls itself again;
-// that call returns as soon as the next run has accepted. The logic lives in
+// Then, if items are left, or if this is a rescue chain ("drain", started by a secret call with no
+// job id) that finished a job, it calls itself again; that call returns as soon as the next run has
+// accepted. A drain keeps going until a run finds nothing waiting. The logic lives in
 // packages/importers/src/worker.
-import { nextRun, runImport } from "@screenbuff/importers";
+import { isDrain, nextRun, runImport, type NextCall } from "@screenbuff/importers";
 import { secretsMatch } from "@screenbuff/catalog";
 import { catalogDbFromEnv, CORS_HEADERS, env, json, tmdbFromEnv } from "../_shared/catalog-db.ts";
 import { importDb, jobOwner, serviceClientFromEnv, userIdFromToken } from "../_shared/import-db.ts";
@@ -31,7 +32,7 @@ function isId(v: unknown): v is number {
 }
 
 /** Starts the next run. Returns once that run has accepted (it answers before working). */
-async function callSelf(body: { job_id?: number }, secret: string): Promise<void> {
+async function callSelf(body: NextCall, secret: string): Promise<void> {
   const url = env("SUPABASE_URL");
   if (!url) return;
   try {
@@ -49,14 +50,18 @@ async function callSelf(body: { job_id?: number }, secret: string): Promise<void
 }
 
 /** One run, then the next call if one is needed. Never throws: it runs after the answer is sent. */
-async function work(jobId: number | null, secret: string | undefined): Promise<void> {
+async function work(
+  jobId: number | null,
+  drain: boolean,
+  secret: string | undefined,
+): Promise<void> {
   try {
     const result = await runImport(
       { tmdb, db, catalog, clock: () => Date.now() },
       jobId,
       BUDGET_MS,
     );
-    const next = nextRun(jobId, result);
+    const next = nextRun({ jobId, drain }, result);
     if (next && secret) await callSelf(next, secret);
   } catch (err) {
     // The lease was released; the cron (or the person's next kick) retries.
@@ -100,7 +105,9 @@ Deno.serve(async (req) => {
       }
     }
 
-    const run = work(jobId, secret);
+    const fields = typeof body === "object" && body !== null ? (body as { drain?: unknown }) : {};
+    const drain = isDrain({ job_id: jobId, drain: fields.drain }, providedSecret !== null);
+    const run = work(jobId, drain, secret);
     if (typeof EdgeRuntime !== "undefined") EdgeRuntime.waitUntil(run);
     else await run; // only outside Supabase's runtime
     return json({ state: "accepted" }, 202, CORS_HEADERS);

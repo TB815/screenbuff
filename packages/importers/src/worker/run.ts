@@ -49,13 +49,31 @@ export async function runImport(
   }
 }
 
+/** The body the `import` function sends itself: a job to continue, and whether it is draining. */
+export type NextCall = { job_id?: number; drain?: boolean };
+
+/**
+ * Whether a call is part of a drain (a rescue chain that runs every waiting job). Only calls that
+ * carry the cron secret can drain: one without a job id starts a drain, and its continuations
+ * pass `drain: true` on. A person's kick never drains, whatever its body says.
+ */
+export function isDrain(body: { job_id?: unknown; drain?: unknown }, viaSecret: boolean): boolean {
+  if (!viaSecret) return false;
+  return body.job_id === undefined || body.job_id === null || body.drain === true;
+}
+
 /**
  * What the `import` function does after a run: call itself again with this body, or stop (null).
- * A job with items left continues. A rescue run (started without a job id) that finished a job
- * looks for the next waiting one, until a run finds nothing (idle), so one cron call drains them all.
+ * A job with items left continues (keeping the drain flag). A drain run that finished a job looks
+ * for the next waiting one, until a run finds nothing (idle), so one cron call drains them all.
  */
-export function nextRun(requested: number | null, result: RunResult): { job_id?: number } | null {
-  if (result.state === "more" && result.jobId !== null) return { job_id: result.jobId };
-  if (result.state === "done" && requested === null) return {};
+export function nextRun(
+  request: { jobId: number | null; drain: boolean },
+  result: RunResult,
+): NextCall | null {
+  if (result.state === "more" && result.jobId !== null) {
+    return request.drain ? { job_id: result.jobId, drain: true } : { job_id: result.jobId };
+  }
+  if (result.state === "done" && request.drain) return {};
   return null;
 }

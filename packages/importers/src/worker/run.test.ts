@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { TmdbError } from "@screenbuff/catalog";
 import type { ImportItem } from "../types.ts";
 import { bundleFor, fakeImportDb, fakeTmdb, logItem, movie, workerDeps } from "./fakes.ts";
-import { nextRun, runImport } from "./run.ts";
+import { isDrain, nextRun, runImport } from "./run.ts";
 
 /** A clock that only moves when a test says so. */
 function manualClock() {
@@ -151,19 +151,42 @@ describe("runImport", () => {
   });
 });
 
+describe("isDrain", () => {
+  it("a secret call with no job id starts a drain", () => {
+    expect(isDrain({}, true)).toBe(true);
+  });
+
+  it("a secret call keeps the drain flag it was given", () => {
+    expect(isDrain({ job_id: 3, drain: true }, true)).toBe(true);
+    expect(isDrain({ job_id: 3 }, true)).toBe(false);
+  });
+
+  it("a user kick never drains, whatever it sends", () => {
+    expect(isDrain({ job_id: 3, drain: true }, false)).toBe(false);
+    expect(isDrain({}, false)).toBe(false);
+  });
+});
+
 describe("nextRun", () => {
   it("continues the same job while items are left", () => {
-    expect(nextRun(7, { jobId: 7, state: "more" })).toEqual({ job_id: 7 });
-    expect(nextRun(null, { jobId: 3, state: "more" })).toEqual({ job_id: 3 });
+    expect(nextRun({ jobId: 7, drain: false }, { jobId: 7, state: "more" })).toEqual({ job_id: 7 });
   });
 
-  it("a rescue run (no job id) looks for the next waiting job after finishing one", () => {
-    expect(nextRun(null, { jobId: 3, state: "done" })).toEqual({});
+  it("a drain chain survives a job that needs more than one run", () => {
+    // The hourly rescue call: no job id.
+    const first = nextRun({ jobId: null, drain: true }, { jobId: 3, state: "more" });
+    expect(first).toEqual({ job_id: 3, drain: true });
+    // Its continuation finishes job 3, then looks for the next waiting job.
+    const second = nextRun({ jobId: 3, drain: isDrain(first!, true) }, { jobId: 3, state: "done" });
+    expect(second).toEqual({});
+    // That run finds nothing: the chain ends.
+    expect(
+      nextRun({ jobId: null, drain: isDrain(second!, true) }, { jobId: null, state: "idle" }),
+    ).toBeNull();
   });
 
-  it("stops when a kicked job is done or there was nothing to do", () => {
-    expect(nextRun(7, { jobId: 7, state: "done" })).toBeNull();
-    expect(nextRun(null, { jobId: null, state: "idle" })).toBeNull();
-    expect(nextRun(7, { jobId: 7, state: "idle" })).toBeNull();
+  it("a kicked job stops when it is done", () => {
+    expect(nextRun({ jobId: 7, drain: false }, { jobId: 7, state: "done" })).toBeNull();
+    expect(nextRun({ jobId: 7, drain: false }, { jobId: 7, state: "idle" })).toBeNull();
   });
 });
