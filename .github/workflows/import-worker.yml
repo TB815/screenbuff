@@ -1,0 +1,36 @@
+# Every 10 minutes, nudges the live `import` Edge Function so any import whose chain of background
+# runs stopped (a lost call, a crash) picks up again. Most imports never need it: each run starts
+# the next one itself. When nothing is waiting the function just answers { "state": "idle" }.
+# Nothing is checked out or built.
+name: import-worker
+
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  # A "Run workflow" button on GitHub (Actions → import-worker).
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: import-worker
+  cancel-in-progress: false
+
+jobs:
+  import-worker:
+    name: import-worker
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      # --fail-with-body makes any non-2xx answer fail the run (and prints the answer, which never
+      # contains the secret). The secret is passed through the environment, not the command line.
+      # The function works for up to 100 seconds before answering.
+      - name: Nudge the import worker
+        run: |
+          curl --fail-with-body --silent --show-error --max-time 180 \
+            -X POST \
+            -H "x-cron-secret: ${CATALOG_CRON_SECRET}" \
+            https://sxgpbmbfyqaerxruxsej.supabase.co/functions/v1/import
+        env:
+          CATALOG_CRON_SECRET: ${{ secrets.CATALOG_CRON_SECRET }}
