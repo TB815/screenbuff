@@ -1,8 +1,9 @@
 # Once an hour (at 17 minutes past, off the busy top of the hour), nudges the live `import` Edge
 # Function so any import whose chain of background runs stopped (a lost call, a crash) picks up
 # again. This is only a rescue: the app kicks each new import, and each run starts the next one
-# itself. When nothing is waiting the function just answers { "state": "idle" }. Hourly, not more
-# often, because the repo is private and every run counts against GitHub Actions minutes.
+# itself. The function answers 202 { "state": "accepted" } at once and does the work in the
+# background, so this call takes a second or two. Hourly, not more often, because the repo is
+# private and every run counts against GitHub Actions minutes.
 # Nothing is checked out or built.
 name: import-worker
 
@@ -27,10 +28,10 @@ jobs:
     steps:
       # --fail-with-body makes any non-2xx answer fail the run (and prints the answer, which never
       # contains the secret). The secret is passed through the environment, not the command line.
-      # The function works for up to 100 seconds before answering.
+      # The function answers straight away (it works in the background), so a short timeout is plenty.
       - name: Nudge the import worker
         run: |
-          curl --fail-with-body --silent --show-error --max-time 180 \
+          curl --fail-with-body --silent --show-error --max-time 30 \
             -X POST \
             -H "x-cron-secret: ${CATALOG_CRON_SECRET}" \
             https://sxgpbmbfyqaerxruxsej.supabase.co/functions/v1/import
