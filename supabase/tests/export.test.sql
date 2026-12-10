@@ -1,5 +1,5 @@
 begin;
-select plan(32);
+select plan(35);
 
 -- Users: A (public) is the one exporting. B is public, C and D are private.
 -- A follows B (accepted) and B follows A; A has a pending request to C; D only follows C.
@@ -88,7 +88,7 @@ union all select (select id from x5_lists where k = 'b'), 'aaaaaaaa-0000-0000-00
 union all select (select id from x5_lists where k = 'c'), 'aaaaaaaa-0000-0000-0000-0000000000b5'::uuid, 'accepted';
 insert into public.list_entries (list_id, title_id, position, note, added_by)
 select (select id from x5_lists where k = 'a'), m1, 1, 'alice note', 'aaaaaaaa-0000-0000-0000-0000000000b5'::uuid from x5_ids
-union all select (select id from x5_lists where k = 'a'), m3, 2, null, 'bbbbbbbb-0000-0000-0000-0000000000b5'::uuid from x5_ids
+union all select (select id from x5_lists where k = 'a'), m3, 2, 'bob-on-alice-note', 'bbbbbbbb-0000-0000-0000-0000000000b5'::uuid from x5_ids
 union all select (select id from x5_lists where k = 'b'), m1, 1, 'bob-list-note', 'bbbbbbbb-0000-0000-0000-0000000000b5'::uuid from x5_ids
 union all select (select id from x5_lists where k = 'b'), m3, 2, 'my pick', 'aaaaaaaa-0000-0000-0000-0000000000b5'::uuid from x5_ids
 union all select (select id from x5_lists where k = 'c'), m1, 1, 'carol-list-note', 'aaaaaaaa-0000-0000-0000-0000000000b5'::uuid from x5_ids;
@@ -102,6 +102,11 @@ select 'aaaaaaaa-0000-0000-0000-0000000000b5', id, 'alice-list-comment' from x5_
 insert into public.comments (author_id, log_id, body)
 select 'bbbbbbbb-0000-0000-0000-0000000000b5', id, 'bob-comment' from public.logs
   where user_id = 'aaaaaaaa-0000-0000-0000-0000000000b5' and kind = 'movie';
+insert into public.comments (author_id, log_id, body)
+select 'aaaaaaaa-0000-0000-0000-0000000000b5', id, 'alice-on-carol-review' from public.logs
+  where user_id = 'cccccccc-0000-0000-0000-0000000000b5';
+insert into public.comments (author_id, list_id, body)
+select 'aaaaaaaa-0000-0000-0000-0000000000b5', id, 'alice-on-carol-list' from x5_lists where k = 'c';
 insert into public.review_likes (user_id, log_id)
 select 'aaaaaaaa-0000-0000-0000-0000000000b5', id from public.logs where user_id = 'bbbbbbbb-0000-0000-0000-0000000000b5';
 insert into public.review_likes (user_id, log_id)
@@ -199,10 +204,23 @@ select is(
 
 select is(
   (select array_agg(c ->> 'body' order by c ->> 'body') from x5_out, jsonb_array_elements(j -> 'comments') c where who = 'a'),
-  array['alice-comment', 'alice-list-comment'], 'export_comments_likes: only comments I wrote');
+  array['alice-comment', 'alice-list-comment', 'alice-on-carol-list', 'alice-on-carol-review'], 'export_comments_likes: only comments I wrote');
 select is(
   (select jsonb_array_length(j #> '{likes,reviews}') || '/' || jsonb_array_length(j #> '{likes,lists}') from x5_out where who = 'a'),
   '1/1', 'export_comments_likes: likes I gave');
+
+select ok(
+  (select j::text not like '%C Secret List%' and j::text not like '%bob-on-alice-note%' from x5_out where who = 'a'),
+  'export_comments_likes: no list name of an unseen owner, no collaborator note');
+select is(
+  (select count(*) from x5_out, jsonb_array_elements(j -> 'comments') c
+    where who = 'a' and c ->> 'body' like 'alice-on-carol%'
+      and c -> 'title' = 'null'::jsonb and c -> 'list' = 'null'::jsonb and c -> 'owner' = 'null'::jsonb),
+  2::bigint, 'export_comments_likes: a comment on an unseen owner names no title, list or owner');
+select is(
+  (select count(*) from x5_out, jsonb_array_elements(j -> 'lists') l, jsonb_array_elements(l -> 'entries') e
+    where who = 'a' and l ->> 'name' = 'A Shared' and e -> 'note' = 'null'::jsonb and (e ->> 'position') = '2'),
+  1::bigint, 'export_lists: a collaborator''s note on my list is left out');
 
 -- ---------------------------------------------------------------- export_follow_edges
 

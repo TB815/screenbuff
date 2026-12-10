@@ -106,7 +106,7 @@ begin
       where w.user_id = me
     ), '[]'),
 
-    -- Lists I own (every title on them, whoever added it) and the titles I added to other people's
+    -- Lists I own (every title on them, whoever added it; notes only where I wrote them) and the titles I added to other people's
     -- lists. A list of someone I can't see is left out, like it is in the app.
     'lists', coalesce((
       select jsonb_agg(jsonb_build_object(
@@ -124,7 +124,7 @@ begin
             'year', extract(year from t.release_date)::int,
             'media', t.media_type,
             'tmdb_id', t.tmdb_id,
-            'note', e.note,
+            'note', case when e.added_by = me then e.note end,
             'added_at', e.added_at
           ) order by e.position)
           from public.list_entries e
@@ -142,14 +142,14 @@ begin
         )
     ), '[]'),
 
-    -- Comments I wrote. The target's owner is named only when I can see them.
+    -- Comments I wrote. The target (title, list, owner) is named only when I can see its owner.
     'comments', coalesce((
       select jsonb_agg(jsonb_build_object(
         'body', c.body,
         'created_at', c.created_at,
         'on', case when c.log_id is not null then 'review' else 'list' end,
-        'title', t.name,
-        'list', l.name,
+        'title', case when public.can_see_user(coalesce(lg.user_id, l.owner_id)) then t.name end,
+        'list', case when public.can_see_user(coalesce(lg.user_id, l.owner_id)) then l.name end,
         'owner', case when public.can_see_user(coalesce(lg.user_id, l.owner_id))
                       then o.username::text end
       ) order by c.created_at, c.id)

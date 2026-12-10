@@ -211,6 +211,7 @@ data.json          Everything, in one file. The most complete copy: it also hold
 diary.csv          Your movie logs, one line each (Letterboxd's diary format).
 reviews.csv        The movie logs that have a written review.
 ratings.csv        Your latest rating for each movie.
+watched.csv        Every movie you have logged, once each.
 watchlist.csv      Movies on your watchlist.
 shows.csv          Your TV show and season logs.
 watchlist-shows.csv  TV shows on your watchlist.
@@ -220,7 +221,7 @@ lists/             One file per list, in Letterboxd's list format. Lists made by
 
 Using it with Letterboxd
 ------------------------
-diary.csv, reviews.csv, ratings.csv, watchlist.csv and the files in lists/ use Letterboxd's
+diary.csv, reviews.csv, ratings.csv, watched.csv, watchlist.csv and the files in lists/ use Letterboxd's
 column names. Zip them up (or pick them one at a time) in Letterboxd's importer and they will
 load. Titles are matched by name and year, so the "Letterboxd URI" column is left empty.
 
@@ -239,6 +240,10 @@ export function buildExportZip(data: ExportData, today: string): Uint8Array {
     if (l.rating !== null) latestRated.set(`${l.name}|${l.year ?? ""}`, l);
   }
 
+  // One line per distinct movie, dated by the last time it was watched (movies are sorted oldest first).
+  const latestWatched = new Map<string, ExportLog>();
+  for (const l of movies) latestWatched.set(`${l.name}|${l.year ?? ""}`, l);
+
   const watchlistRows = (media: Media) =>
     data.watchlist
       .filter((w) => w.media === media)
@@ -255,6 +260,10 @@ export function buildExportZip(data: ExportData, today: string): Uint8Array {
     "ratings.csv": csv(
       ["Date", "Name", "Year", "Letterboxd URI", "Rating"],
       [...latestRated.values()].map((l) => [l.watched_on, l.name, l.year, "", l.rating]),
+    ),
+    "watched.csv": csv(
+      ["Date", "Name", "Year", "Letterboxd URI"],
+      [...latestWatched.values()].map((l) => [l.watched_on, l.name, l.year, ""]),
     ),
     "watchlist.csv": csv(["Date", "Name", "Year", "Letterboxd URI"], watchlistRows("movie")),
     "watchlist-shows.csv": csv(["Date", "Name", "Year", "Letterboxd URI"], watchlistRows("tv")),

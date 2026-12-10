@@ -1,4 +1,4 @@
-import { strFromU8, unzipSync } from "fflate";
+import { strFromU8, unzipSync, zipSync } from "fflate";
 import { parseExport } from "@screenbuff/importers";
 import { describe, expect, it } from "vitest";
 import { buildExportZip, exportFileName, type ExportData } from "./export";
@@ -145,6 +145,7 @@ describe("buildExportZip", () => {
         "reviews.csv",
         "shows.csv",
         "top5.csv",
+        "watched.csv",
         "watchlist-shows.csv",
         "watchlist.csv",
       ].sort(),
@@ -245,6 +246,34 @@ describe("buildExportZip", () => {
     const entries = bundle.items.flatMap((i) => (i.kind === "list_entry" ? [i] : []));
     expect(entries.map((e) => [e.title.name, e.position, e.note])).toEqual([
       ["Alien", 1, "first, note"],
+    ]);
+  });
+
+  it("ratings come back through ratings.csv itself", () => {
+    const all = unzipSync(buildExportZip(sample(), "2026-12-10"));
+    // Keep only ratings.csv: no diary, reviews or watched file to lean on.
+    const onlyRatings = zipSync({ "ratings.csv": all["ratings.csv"]! });
+    const bundle = parseExport("letterboxd", "ratings.zip", onlyRatings);
+    const logs = bundle.items.flatMap((i) => (i.kind === "log" ? [i] : []));
+    expect(
+      logs
+        .map((l) => [l.title.name, l.title.year, l.rating])
+        .sort((a, b) => String(a[0]).localeCompare(String(b[0]))),
+    ).toEqual([
+      ["Alien", 1979, 4],
+      ["Heat", 1995, 4.5],
+    ]);
+  });
+
+  it("watched.csv lists each movie once, dated by the last watch", () => {
+    const data = sample();
+    data.logs.push({ ...data.logs[0]!, watched_on: "2026-11-20", is_rewatch: true });
+    const out = files(buildExportZip(data, "2026-12-10"));
+    expect(out["watched.csv"]?.trimEnd().split("\n")).toEqual([
+      "Date,Name,Year,Letterboxd URI",
+      "2026-11-20,Heat,1995,",
+      "2026-11-03,Alien,1979,",
+      "2026-11-04,Brazil,1985,",
     ]);
   });
 
