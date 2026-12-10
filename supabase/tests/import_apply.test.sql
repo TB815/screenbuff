@@ -163,9 +163,9 @@ select is(
 
 select is(pg_temp.apply('list:1', (select movie from ids)), 'applied', 'list: first entry creates the list');
 select is(
-  (select char_length(name) || '/' || char_length(description) from public.lists
+  (select char_length(name) || '/' || char_length(description) || '/' || source from public.lists
      where owner_id = 'aaaaaaaa-0000-0000-0000-0000000000a5'),
-  '100/1000', 'list: name and description cut to 100 and 1,000 characters');
+  '100/1000/import', 'list: name and description cut to 100 and 1,000 characters, marked imported');
 select is(
   (select e.position || '/' || e.note || '/' || (e.added_by = 'aaaaaaaa-0000-0000-0000-0000000000a5')::text
      from public.list_entries e join public.lists l on l.id = e.list_id

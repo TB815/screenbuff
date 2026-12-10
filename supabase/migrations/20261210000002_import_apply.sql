@@ -1,7 +1,7 @@
 -- The import worker's database side. The `import` Edge Function (service role) matches each item
 -- to a title, then calls apply_import_item, which writes it for the job's owner in one transaction:
 -- a log, watchlist entry, favorite, list entry or episode check-offs. Imported history is quiet:
--- logs are marked source = 'import', which keeps them out of feeds, and nothing here notifies.
+-- logs and lists are marked source = 'import', which keeps them out of feeds, and nothing here notifies.
 -- Also hardens three Task 2 functions (claim lease, match title check, failed items shown).
 
 -- ---------------------------------------------------------------- job state the worker keeps
@@ -11,6 +11,10 @@
 alter table public.import_jobs
   add column favorites_allowed boolean null,
   add column list_ids jsonb not null default '{}';
+
+-- Lists an import made, so they stay out of friends' feeds like imported logs do.
+alter table public.lists
+  add column source text not null default 'app' check (source in ('app', 'import'));
 
 -- ---------------------------------------------------------------- matching by name
 
@@ -209,8 +213,8 @@ begin
       select l.id into v_list from public.lists l
         where l.owner_id = uid and l.name = v_list_name order by l.id limit 1;
       if v_list is null then
-        insert into public.lists (owner_id, name, description)
-          values (uid, v_list_name, v_list_desc) returning id into v_list;
+        insert into public.lists (owner_id, name, description, source)
+          values (uid, v_list_name, v_list_desc, 'import') returning id into v_list;
       end if;
       update public.import_jobs
         set list_ids = list_ids || jsonb_build_object(v_key, v_list) where id = job.id;
@@ -396,6 +400,119 @@ as $$
                  where i.job_id = j.id and i.status in ('unmatched', 'failed')),
     skipped = (select count(*) from public.import_items i where i.job_id = j.id and i.status = 'skipped')
   where j.id = p_job;
+$$;
+
+-- ---------------------------------------------------------------- feed
+
+-- Same as in 20261205000000_feed_search.sql, except that lists an import made are left out too
+-- ("listed" now means a new list made in the app).
+create or replace function public.feed(
+  p_before_at timestamptz default null,
+  p_before_key text default null,
+  p_limit int default 20
+)
+returns table (
+  kind text,
+  at timestamptz,
+  key text,
+  actor_id uuid,
+  username text,
+  display_name text,
+  avatar_url text,
+  title_id bigint,
+  media_type text,
+  tmdb_id int,
+  title_name text,
+  poster_path text,
+  rating numeric,
+  review text,
+  contains_spoilers boolean,
+  log_id bigint,
+  list_id bigint,
+  list_name text,
+  list_count int
+)
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  with followees as (
+    select f.followee_id as id
+    from public.follows f
+    where f.follower_id = (select auth.uid())
+      and f.status = 'accepted'
+      and f.followee_id <> (select auth.uid())
+  ),
+  items as (
+    -- Each branch takes only its newest page-worth past the cursor; the outer query merges them.
+    (
+      select x.* from (
+        select
+          case when l.review is null then 'logged' else 'reviewed' end as kind,
+          l.created_at as at,
+          case when l.review is null then 'logged:' else 'reviewed:' end || l.id as key,
+          l.user_id as actor_id, l.title_id, l.rating, l.review, l.contains_spoilers,
+          l.id as log_id, null::bigint as list_id, null::text as list_name, null::int as list_count
+        from public.logs l
+        join followees fo on fo.id = l.user_id
+        where l.source = 'app' and l.kind in ('movie', 'show')
+      ) x
+      where p_before_at is null
+         or (x.at, x.key collate "C") < (p_before_at, coalesce(p_before_key, '') collate "C")
+      order by x.at desc, x.key collate "C" desc
+      limit least(greatest(coalesce(p_limit, 20), 1), 50)
+    )
+    union all
+    (
+      select x.* from (
+        select
+          'ranked'::text as kind,
+          max(tp.created_at) as at,
+          'ranked:' || l.id as key,
+          l.user_id as actor_id, l.title_id, l.rating, null::text as review, null::boolean as contains_spoilers,
+          l.id as log_id, null::bigint as list_id, null::text as list_name, null::int as list_count
+        from public.logs l
+        join followees fo on fo.id = l.user_id
+        join public.top5_picks tp on tp.log_id = l.id
+        group by l.id
+      ) x
+      where p_before_at is null
+         or (x.at, x.key collate "C") < (p_before_at, coalesce(p_before_key, '') collate "C")
+      order by x.at desc, x.key collate "C" desc
+      limit least(greatest(coalesce(p_limit, 20), 1), 50)
+    )
+    union all
+    (
+      select x.* from (
+        select
+          'listed'::text as kind,
+          li.created_at as at,
+          'listed:' || li.id as key,
+          li.owner_id as actor_id, null::bigint as title_id, null::numeric as rating, null::text as review,
+          null::boolean as contains_spoilers, null::bigint as log_id, li.id as list_id, li.name as list_name,
+          (select count(*)::int from public.list_entries e where e.list_id = li.id) as list_count
+        from public.lists li
+        join followees fo on fo.id = li.owner_id
+        where li.source = 'app'
+      ) x
+      where p_before_at is null
+         or (x.at, x.key collate "C") < (p_before_at, coalesce(p_before_key, '') collate "C")
+      order by x.at desc, x.key collate "C" desc
+      limit least(greatest(coalesce(p_limit, 20), 1), 50)
+    )
+  )
+  select
+    i.kind, i.at, i.key, i.actor_id,
+    pr.username::text, pr.display_name, pr.avatar_url,
+    i.title_id, t.media_type, t.tmdb_id, t.name, t.poster_path,
+    i.rating, i.review, i.contains_spoilers,
+    i.log_id, i.list_id, i.list_name, i.list_count
+  from items i
+  join public.profiles pr on pr.id = i.actor_id
+  left join public.titles t on t.id = i.title_id
+  order by i.at desc, i.key collate "C" desc
+  limit least(greatest(coalesce(p_limit, 20), 1), 50)
 $$;
 
 -- ---------------------------------------------------------------- privileges
