@@ -1,0 +1,18 @@
+[
+  {
+    "rated_at": "2026-05-04T09:00:00.000Z",
+    "rating": 7,
+    "type": "show",
+    "show": {
+      "title": "Harbor Lights",
+      "year": 2025,
+      "ids": {
+        "trakt": 2001,
+        "slug": "harbor-lights",
+        "tvdb": 1,
+        "imdb": "tt9000002",
+        "tmdb": 900000002
+      }
+    }
+  }
+]
