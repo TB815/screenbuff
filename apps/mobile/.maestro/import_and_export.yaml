@@ -65,15 +65,18 @@ name: import_and_export
     timeout: 15000
 - assertVisible: "Everything you.ve added to Screenbuff.*"
 - tapOn: "Download my data"
-# The system share sheet opens over the app and hides the export screen. Its own title and
-# contents differ between Android versions, so don't look for its text: wait until the screen text
-# is covered, then press Back. Back only closes the sheet if it is open (otherwise it would leave
-# this screen), so landing on the export screen again shows the sheet was there.
-- extendedWaitUntil:
-    notVisible: "Everything you.ve added to Screenbuff.*"
-    timeout: 30000
+# The system share sheet opens over the app (about 1.5 s after the tap in CI). Maestro can't read
+# it: the sheet shows as a black screen while the export screen's text stays in the view tree, so
+# neither the sheet's text nor the export text going away can be waited on. Pause instead: an
+# optional tap on text that never appears waits several seconds, then gives up. Then press Back.
+# Back closes the sheet if it is open; if it never opened, Back leaves this screen and the checks
+# below fail.
+- tapOn:
+    text: "Share sheet pause, never shown"
+    optional: true
 - back
 - extendedWaitUntil:
     visible: "Everything you.ve added to Screenbuff.*"
     timeout: 15000
 - assertVisible: "Download my data"
+- assertNotVisible: "We couldn.t prepare your download.*"
