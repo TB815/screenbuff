@@ -40,13 +40,18 @@ name: import_and_export
 - scrollUntilVisible:
     element: "IMDb"
     direction: DOWN
+- assertVisible: "IMDb"
 - scrollUntilVisible:
     element: "Trakt"
     direction: DOWN
+- assertVisible: "Trakt"
+- scrollUntilVisible:
+    element: "Serializd"
+    direction: DOWN
+- assertVisible: "Serializd"
 - scrollUntilVisible:
     element: "Coming soon"
     direction: DOWN
-- assertVisible: "Serializd"
 - assertVisible: "Coming soon"
 # Back to the account screen, then on to the download.
 - tapOn: "Back"
@@ -58,14 +63,15 @@ name: import_and_export
 - extendedWaitUntil:
     visible: "Everything you.ve added to Screenbuff.*"
     timeout: 15000
-- assertVisible: "Everything you've added to Screenbuff.*"
+- assertVisible: "Everything you.ve added to Screenbuff.*"
 - tapOn: "Download my data"
-# The system share sheet opens over the app. Its title and contents differ between Android
-# versions and emulators, so don't look for its text. Give it time to open, then press Back:
-# Back only closes the sheet if it is open (otherwise it would leave this screen), so landing
-# on the export screen again shows the sheet was there.
-- waitForAnimationToEnd:
-    timeout: 5000
+# The system share sheet opens over the app and hides the export screen. Its own title and
+# contents differ between Android versions, so don't look for its text: wait until the screen text
+# is covered, then press Back. Back only closes the sheet if it is open (otherwise it would leave
+# this screen), so landing on the export screen again shows the sheet was there.
+- extendedWaitUntil:
+    notVisible: "Everything you.ve added to Screenbuff.*"
+    timeout: 30000
 - back
 - extendedWaitUntil:
     visible: "Everything you.ve added to Screenbuff.*"
