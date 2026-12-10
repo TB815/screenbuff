@@ -309,7 +309,10 @@ export function buildExportZip(data: ExportData, today: string): Uint8Array {
 
   const mtime = new Date(`${today}T00:00:00Z`);
   const zippable: Zippable = {};
-  for (const [path, text] of Object.entries(files)) zippable[path] = strToU8(text);
+  // CSVs start with a byte order mark, so Excel reads them as UTF-8 and accents (Amélie) show right.
+  for (const [path, text] of Object.entries(files)) {
+    zippable[path] = strToU8(path.endsWith(".csv") ? `\uFEFF${text}` : text);
+  }
   return zipSync(zippable, { mtime: Number.isNaN(mtime.getTime()) ? new Date() : mtime });
 }
 

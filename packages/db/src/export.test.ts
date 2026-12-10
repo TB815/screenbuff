@@ -119,9 +119,13 @@ function sample(): ExportData {
   };
 }
 
+/** The zip's files as text, without the byte order mark each CSV starts with. */
 function files(zip: Uint8Array): Record<string, string> {
   return Object.fromEntries(
-    Object.entries(unzipSync(zip)).map(([name, bytes]) => [name, strFromU8(bytes)]),
+    Object.entries(unzipSync(zip)).map(([name, bytes]) => [
+      name,
+      strFromU8(bytes).replace(/^\uFEFF/, ""),
+    ]),
   );
 }
 
@@ -152,6 +156,14 @@ describe("buildExportZip", () => {
     );
   });
 
+  it("starts every CSV with a UTF-8 byte order mark, so Excel shows accents", () => {
+    const all = unzipSync(buildExportZip(sample(), "2026-12-10"));
+    const csvs = Object.entries(all).filter(([name]) => name.endsWith(".csv"));
+    expect(csvs.length).toBeGreaterThan(5);
+    for (const [, bytes] of csvs) expect([...bytes.slice(0, 3)]).toEqual([0xef, 0xbb, 0xbf]);
+    expect([...all["data.json"]!.slice(0, 1)]).toEqual([0x7b]); // "{", no mark
+  });
+
   it("writes data.json exactly as given", () => {
     const data = sample();
     const out = files(buildExportZip(data, "2026-12-10"));
@@ -173,6 +185,11 @@ describe("buildExportZip", () => {
   it("keeps shows out of the movie files", () => {
     const out = files(buildExportZip(sample(), "2026-12-10"));
     expect(out["diary.csv"]).not.toContain("Harbor Lights");
+    // Reading the export back in leaves shows.csv alone, even picked on its own.
+    const bundle = parseExport("letterboxd", "export.zip", buildExportZip(sample(), "2026-12-10"));
+    expect(bundle.items.some((i) => i.title.name === "Harbor Lights")).toBe(false);
+    const shows = unzipSync(buildExportZip(sample(), "2026-12-10"))["shows.csv"]!;
+    expect(() => parseExport("letterboxd", "shows.csv", shows)).toThrow();
     expect(out["watchlist.csv"]).not.toContain("Severance");
     expect(out["shows.csv"]).toContain("Harbor Lights");
     expect(out["watchlist-shows.csv"]).toContain("Severance");
