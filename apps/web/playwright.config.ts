@@ -10,6 +10,9 @@ export default defineConfig({
   testDir: "./e2e",
   timeout: 60_000,
   retries: isCI ? 1 : 0,
+  // Two tests at a time. On GitHub this should cut the wait (its default there is one at a
+  // time); on Tyler's PC it keeps the load light enough not to stutter games.
+  workers: 2,
   reporter: isCI ? "github" : "list",
   use: {
     baseURL: `http://127.0.0.1:${PORT}`,
