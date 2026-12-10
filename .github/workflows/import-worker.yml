@@ -1,12 +1,14 @@
-# Every 10 minutes, nudges the live `import` Edge Function so any import whose chain of background
-# runs stopped (a lost call, a crash) picks up again. Most imports never need it: each run starts
-# the next one itself. When nothing is waiting the function just answers { "state": "idle" }.
+# Once an hour (at 17 minutes past, off the busy top of the hour), nudges the live `import` Edge
+# Function so any import whose chain of background runs stopped (a lost call, a crash) picks up
+# again. This is only a rescue: the app kicks each new import, and each run starts the next one
+# itself. When nothing is waiting the function just answers { "state": "idle" }. Hourly, not more
+# often, because the repo is private and every run counts against GitHub Actions minutes.
 # Nothing is checked out or built.
 name: import-worker
 
 on:
   schedule:
-    - cron: "*/10 * * * *"
+    - cron: "17 * * * *"
   # A "Run workflow" button on GitHub (Actions → import-worker).
   workflow_dispatch:
 

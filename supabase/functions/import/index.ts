@@ -3,7 +3,7 @@
 // called two ways and checks each itself:
 //   - by the app right after start_import(), as `{ job_id }` with the person's own token. Only the
 //     job's owner may kick it (anyone else gets 403).
-//   - by itself and by .github/workflows/import-worker.yml (every 10 minutes, to restart any chain
+//   - by itself and by .github/workflows/import-worker.yml (hourly, to restart any chain
 //     that stopped), with the CATALOG_CRON_SECRET secret in the x-cron-secret header. That runs the
 //     given job, or the oldest one waiting.
 // Each call works for up to 100 seconds. If items are left, it calls itself again in the
