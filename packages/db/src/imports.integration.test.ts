@@ -4,7 +4,7 @@
 import type { ImportBundle } from "@screenbuff/importers";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createScreenbuffClient, type ScreenbuffClient } from "./client";
-import { claimUsername } from "./profile";
+import { claimUsername, deleteMyAccount } from "./profile";
 import {
   cancelImport,
   getImportProgress,
@@ -99,8 +99,10 @@ describe("import helpers (local stack)", { timeout: 120_000 }, () => {
   });
 
   afterAll(async () => {
-    await client?.auth.signOut({ scope: "local" });
-    await other?.auth.signOut({ scope: "local" });
+    // Delete the throwaway accounts so their imported ratings don't show on the
+    // seeded titles in later tests (the web end-to-end tests share this database).
+    if (client) await deleteMyAccount(client);
+    if (other) await deleteMyAccount(other);
   });
 
   it("nothing imported yet: no latest import", async () => {

@@ -7,7 +7,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createScreenbuffClient, type ScreenbuffClient } from "./client";
 import { getFeed } from "./feed";
 import { getNotifications } from "./notifications";
-import { claimUsername } from "./profile";
+import { claimUsername, deleteMyAccount } from "./profile";
 import { followUser } from "./social";
 
 const url = process.env.SUPABASE_URL;
@@ -197,9 +197,10 @@ describe("import worker (local stack)", { timeout: 120_000 }, () => {
   });
 
   afterAll(async () => {
-    // Throwaway users; nothing to undo.
-    await importer?.client.auth.signOut({ scope: "local" });
-    await follower?.client.auth.signOut({ scope: "local" });
+    // Delete the throwaway accounts so their imported ratings don't show on the
+    // seeded titles in later tests (the web end-to-end tests share this database).
+    if (importer) await deleteMyAccount(importer.client);
+    if (follower) await deleteMyAccount(follower.client);
   });
 
   it("kick_rejects_other_users_job", async () => {
