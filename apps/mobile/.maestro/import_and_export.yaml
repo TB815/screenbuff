@@ -36,12 +36,17 @@ name: import_and_export
     visible: "Letterboxd"
     timeout: 15000
 # Four cards. Three of them share the "Choose file" button label, so each is found by its name.
-- assertVisible: "Letterboxd"
-- assertVisible: "IMDb"
-- assertVisible: "Trakt"
+# Each one is scrolled to first: on a small phone the later cards are below the fold.
 - scrollUntilVisible:
-    element: "Serializd"
+    element: "IMDb"
     direction: DOWN
+- scrollUntilVisible:
+    element: "Trakt"
+    direction: DOWN
+- scrollUntilVisible:
+    element: "Coming soon"
+    direction: DOWN
+- assertVisible: "Serializd"
 - assertVisible: "Coming soon"
 # Back to the account screen, then on to the download.
 - tapOn: "Back"
@@ -55,11 +60,14 @@ name: import_and_export
     timeout: 15000
 - assertVisible: "Everything you've added to Screenbuff.*"
 - tapOn: "Download my data"
-# The system share sheet opens over the app, titled with the name we gave it.
-- extendedWaitUntil:
-    visible: "Save your Screenbuff data"
-    timeout: 30000
-- assertVisible: "Save your Screenbuff data"
-# Back closes the sheet and leaves us on the export screen.
+# The system share sheet opens over the app. Its title and contents differ between Android
+# versions and emulators, so don't look for its text. Give it time to open, then press Back:
+# Back only closes the sheet if it is open (otherwise it would leave this screen), so landing
+# on the export screen again shows the sheet was there.
+- waitForAnimationToEnd:
+    timeout: 5000
 - back
-- assertVisible: "Everything you've added to Screenbuff.*"
+- extendedWaitUntil:
+    visible: "Everything you.ve added to Screenbuff.*"
+    timeout: 15000
+- assertVisible: "Download my data"
