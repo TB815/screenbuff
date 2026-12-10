@@ -132,19 +132,13 @@ Every waiting request is approved automatically, since there is nothing left to 
 - The web and phone share the follow and profile logic in `packages/db` (`social.ts`, `profile-access.ts`). The `canSee` flag there only decides what to draw; the database still enforces the rule.
 - New table or function that exposes a person's activity? Use `can_see_user(<owner column>)` in its policy. Don't write a fresh `is_private` check.
 
-## Before piece 3 goes live
+## Piece 3 go-live: done, items still open
 
-Piece 3 (follows, lists, comments, notifications) is built but not live yet. It ships as two pull requests, in this order. Both use **merge commits** (not squash). The order matters, so ask Claude to say which step you are on.
+Piece 3 (follows, lists, comments, notifications) went live on 2026-12-09: the database pull request (#9), then `deploy-db`, then the screens (#10). Automated tests covered the two-account flows on a copy of the site. Still open:
 
-1. **Backend first.** Merge the database pull request (`claude/piece-3-backend`). Then wait for `deploy-db` to go green (GitHub → **Actions** → `deploy-db`). The website and phone need the new tables to exist before they ask for them.
-2. **Then the website and phone app code.** Merge the second pull request (`claude/piece-3`) and let Vercel deploy it.
-3. **Check analytics.** After visiting a profile, PostHog and Sentry should show `/u/[username]`, never a real username.
-4. **Live check with two accounts** on https://screenbuff.vercel.app (use two test emails, and delete the test data afterwards):
-   - Account A follows account B (a public account); B appears in A's friends feed after B logs something.
-   - Switch B to private. A new follower now becomes a **request**, B approves it, and the follower can then see B's activity.
-   - Make a list, and add a comment that @mentions the other account.
-   - Check the other account gets a notification in the bell, and that turning that notification type off in settings stops the next one.
-5. **A new phone build.** The phone app only gets piece 3 through a new build (it doesn't update itself with the website). Try it on a real phone, including editing a ranked list (drag to reorder), which can't be fully tested on a computer.
+- **Live check with two accounts** waits for real sign-up emails. It is step 1.6 of the going-live checklist below.
+- **Check analytics.** After visiting a profile, PostHog and Sentry should show `/u/[username]`, never a real username.
+- **A real iPhone build** needs the Apple developer account. Until then, Claude can run the app for Expo Go on your iPhone. Try editing a ranked list (drag to reorder), which can't be fully tested on a computer.
 
 ## Piece 2 go-live: done, two items still open
 
@@ -179,6 +173,11 @@ Supabase's built-in email is only for testing: it sends only to members of the S
 3. Under **Authentication** → **Sign In / Providers** → **Email**: set the OTP (code) length to **6** and the expiry to **600** seconds (10 minutes).
 4. Check the hosted email rate limits (**Authentication** → **Rate Limits**) are high enough for launch day.
 5. Sign up with a real email address on the live site and check the email shows a 6-digit code.
+6. **Live check with two accounts** on https://screenbuff.vercel.app (two real email addresses; delete the test data afterwards):
+   - Account A follows account B (a public account); B appears in A's friends feed after B logs something.
+   - Switch B to private. A new follower now becomes a **request**, B approves it, and the follower can then see B's activity.
+   - Make a list, and add a comment that @mentions the other account.
+   - Check the other account gets a notification in the bell, and that turning that notification type off in settings stops the next one.
 
 ### 2. Website settings (Vercel)
 
