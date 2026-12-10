@@ -3,6 +3,7 @@ import { fontFamilies } from "../fonts";
 import { textLineHeight } from "../textLineHeight";
 import { starCount } from "../ratingText";
 import { fontSize, fontWeight } from "../tokens";
+import { Badge } from "./Badge";
 import { focusRing } from "./focus";
 import { Icon } from "./Icon";
 import { RatingDisplay } from "./RatingDisplay";
@@ -17,6 +18,8 @@ export interface DiaryRowProps {
   rating: number | null;
   rewatch?: boolean;
   review?: boolean;
+  /** Shows the dashed "Imported" badge. */
+  imported?: boolean;
   onPress?: () => void;
 }
 
@@ -38,6 +41,7 @@ export function DiaryRow({
   rating,
   rewatch,
   review,
+  imported = false,
   onPress,
 }: DiaryRowProps) {
   const content = (
@@ -83,6 +87,7 @@ export function DiaryRow({
         </Text>
         {rating != null ? <RatingDisplay value={rating} size={14} /> : null}
       </YStack>
+      {imported ? <Badge kind="imported" /> : null}
       <XStack gap={8} alignItems="center">
         {rewatch ? <Icon name="repeat" size={16} color="$textMuted" label="Rewatch" /> : null}
         {review ? <Icon name="align-left" size={16} color="$textMuted" label="Has review" /> : null}
@@ -102,6 +107,7 @@ export function DiaryRow({
         rating == null ? "not rated" : `rated ${starCount(rating)} out of 5`,
         rewatch ? "rewatch" : null,
         review ? "has review" : null,
+        imported ? "imported" : null,
       ]
         .filter(Boolean)
         .join(", ")}

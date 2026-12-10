@@ -15,7 +15,7 @@ name: search_and_title
 # (No hideKeyboard: the test phone has no on-screen keyboard, and Maestro "hides" it by
 # pressing Back, which closes the screen instead.)
 - tapOn: "Save username"
-# New accounts see the two setup screens first; skip both.
+# New accounts see the three setup screens first; skip them all.
 - runFlow: common/skip_setup.yaml
 - extendedWaitUntil:
     visible: ${'Welcome, @' + output.id}

@@ -27,6 +27,7 @@ const config: ExpoConfig = {
   plugins: [
     "expo-router",
     "expo-secure-store",
+    "expo-sharing",
     "expo-font",
     ["expo-splash-screen", { backgroundColor: themes.dark.bg }],
     // Uploads source maps when the app is built, if SENTRY_AUTH_TOKEN is set in the build

@@ -38,6 +38,10 @@ test("onboarding-flow", async ({ page }) => {
     "true",
   );
   await page.getByRole("button", { name: "Done", exact: true }).click();
+  await expect(page).toHaveURL(/\/welcome\/import/);
+  await expect(page.getByRole("heading", { name: "Coming from Letterboxd?" })).toBeVisible();
+  await waitForApp(page);
+  await page.getByRole("button", { name: "Skip for now" }).click();
   await expect(page).toHaveURL(/\/home$/);
 
   await page.goto(`/u/${username}`);
@@ -55,5 +59,11 @@ test("onboarding-skip", async ({ page }) => {
   await page.goto("/home");
   await expect(page).toHaveURL(/\/home$/);
   await expect(page.getByRole("heading", { name: "What did you watch?" })).toBeVisible();
+  // Coming back later to change services, Done goes home, not on to the import step again.
+  await page.goto("/welcome/services");
+  await expect(page.getByRole("heading", { name: "Which services do you have?" })).toBeVisible();
+  await waitForApp(page);
+  await page.getByRole("button", { name: "Done", exact: true }).click();
+  await expect(page).toHaveURL(/\/home$/);
   await deleteAccount(page);
 });

@@ -62,6 +62,7 @@ export function DiaryTab({ userId, initial }: { userId: string; initial: DiaryEn
                 rating={log.rating}
                 rewatch={log.is_rewatch}
                 review={!!log.review}
+                imported={log.source === "import"}
                 onPress={() => router.push(titleLink(log.title))}
               />
             );

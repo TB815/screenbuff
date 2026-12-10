@@ -44,6 +44,8 @@ export function AccountSettings({ isPrivate }: { isPrivate: boolean }) {
       <YStack gap={8}>
         <TextLink href="/settings/requests">Follow requests</TextLink>
         <TextLink href="/settings/notifications">Notifications</TextLink>
+        <TextLink href="/settings/import">Import your history</TextLink>
+        <TextLink href="/settings/export">Download your data</TextLink>
       </YStack>
       <Body color="$textSoft">
         Deleting your account removes your profile and everything you&apos;ve logged.

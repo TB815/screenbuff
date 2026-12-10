@@ -15,7 +15,7 @@ name: delete_account
 # (No hideKeyboard: the test phone has no on-screen keyboard, and Maestro "hides" it by
 # pressing Back, which closes the screen instead.)
 - tapOn: "Save username"
-# New accounts see the two setup screens first; skip both.
+# New accounts see the three setup screens first; skip them all.
 - runFlow: common/skip_setup.yaml
 - extendedWaitUntil:
     visible: ${'Welcome, @' + output.id}
@@ -29,6 +29,10 @@ name: delete_account
     direction: DOWN
 - tapOn: "Account settings"
 - assertVisible: "Your account"
+# The import and download buttons push it down the screen on a small phone.
+- scrollUntilVisible:
+    element: "Delete my account"
+    direction: DOWN
 - tapOn: "Delete my account"
 - assertVisible: "Delete your account?"
 - tapOn: "Yes, delete my account"

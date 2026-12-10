@@ -48,7 +48,7 @@ Each chart has a one-line description. Charts for features that aren't built yet
 |---|---|---|
 | `favorites_picked` | Finishes "pick a few favorites" | `count` |
 | `services_picked` | Finishes choosing streaming services | `count` |
-| `onboarding_completed` | Reaches Home for the first time | `skipped_import`: true/false (always true for now, since import isn't built yet) |
+| `onboarding_completed` | Finishes or skips the last setup step (the optional import step) | `skipped_import`: true if they skipped it, false if they chose Import |
 
 ### Finding and logging (live now)
 
@@ -73,8 +73,8 @@ Each chart has a one-line description. Charts for features that aren't built yet
 
 | Moment | When it's counted | Details |
 |---|---|---|
-| `import_started` | Starts an import | `source`: `letterboxd`, `serializd`, `trakt`, `imdb` |
-| `import_completed` | An import finishes | `source`, `items`: how many |
+| `import_started` | Starts an import | `source`: `letterboxd`, `trakt`, `imdb` (Serializd shows "Coming soon" in the app, so it is not a source yet) |
+| `import_completed` | An import finishes (sent once, by the screen watching it) | `source`, `items`: how many entries were added |
 | `data_exported` | Downloads their data | — |
 
 ### Safety (piece 5)
