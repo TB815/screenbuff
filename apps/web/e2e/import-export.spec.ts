@@ -1,3 +1,4 @@
+import { truncate, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { expect, test, type Page } from "@playwright/test";
 import { letterboxdZip, readFixture, zipFiles } from "../../../packages/importers/src/test-helpers";
@@ -98,6 +99,22 @@ test("wrong_file_message", async ({ page }) => {
   });
   await expect(
     page.getByText("That doesn't look like a Letterboxd export. Check you picked the right file."),
+  ).toBeVisible();
+});
+
+test("too_big_file_message", async ({ page }) => {
+  await accounts.userOn(page);
+  await page.goto("/settings/import");
+  await waitForApp(page);
+  // Playwright refuses buffers over 50 MB, so pick a real (empty, sparse) file instead.
+  const huge = test.info().outputPath("huge.zip");
+  await writeFile(huge, "");
+  await truncate(huge, 50 * 1024 * 1024 + 1);
+  await page.getByLabel("Letterboxd export file").setInputFiles(huge);
+  await expect(
+    page.getByText(
+      "That file is over 50 MB. Export again, or try the separate files inside the .zip.",
+    ),
   ).toBeVisible();
 });
 

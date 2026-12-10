@@ -14,7 +14,12 @@ import {
   type ImportProgress,
   type UnmatchedItem,
 } from "@screenbuff/db";
-import { ImportFileError, parseExport, type ImportSource } from "@screenbuff/importers";
+import {
+  ImportFileError,
+  MAX_FILE_BYTES,
+  parseExport,
+  type ImportSource,
+} from "@screenbuff/importers";
 import {
   Body,
   Button,
@@ -133,6 +138,11 @@ export function ImportView({
 
   const chosen = useCallback(async (which: ImportSource, sourceName: string, file: File) => {
     setError(undefined);
+    // Check the size first, so a huge file is never read into memory.
+    if (file.size > MAX_FILE_BYTES) {
+      setError(fileErrorCopy("too_big", sourceName));
+      return;
+    }
     setReading(true);
     try {
       let bundle;
