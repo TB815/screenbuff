@@ -1,5 +1,5 @@
 begin;
-select plan(71);
+select plan(94);
 
 -- The import worker's SQL side (20261210000002_import_apply.sql): apply_import_item's rules,
 -- finish_import_job, import_local_title, and the hardened claim/match functions.
@@ -89,6 +89,7 @@ insert into jobs select 1, pg_temp.start(
      "watchedOn":"2026-01-04","dated":true,"rating":3,"review":"Imported words","rewatch":false,"liked":false},
     {"ref":"wl:1","kind":"watchlist","title":{"media":"movie","name":"Amélie Rêve","year":2025},"addedOn":"2026-02-01"},
     {"ref":"wl:2","kind":"watchlist","title":{"media":"movie","name":"Amélie Rêve","year":2025},"addedOn":"2026-02-02"},
+    {"ref":"wl:logged","kind":"watchlist","title":{"media":"movie","name":"The Long Intermission","year":2026},"addedOn":"2026-02-03"},
     {"ref":"fav:1","kind":"favorite","title":{"media":"movie","name":"The Long Intermission","year":2026},"position":1},
     {"ref":"fav:2","kind":"favorite","title":{"media":"movie","name":"Amélie Rêve","year":2025},"position":2},
     {"ref":"list:1","kind":"list_entry","title":{"media":"movie","name":"The Long Intermission","year":2026},
@@ -127,6 +128,9 @@ select is(
 select is(
   (select status || '/' || title_id::text from public.import_items where id = pg_temp.item('log:dated')),
   'applied/' || (select movie from ids), 'log: the item is marked applied with its title');
+select is(
+  (select payload from public.import_items where id = pg_temp.item('log:dated')),
+  '{"kind":"log"}'::jsonb, 'log: once applied, only the kind of the entry is kept (the review copy is gone)');
 select is(pg_temp.apply('log:dated', (select movie from ids)), 'gone', 'log: an item already done is not applied twice');
 select is(pg_temp.apply('log:undated', (select movie from ids)), 'already_logged',
   'log: an undated log of a title already in the diary is skipped');
@@ -170,6 +174,12 @@ select is(
   (select added_at::date from public.watchlist
      where user_id = 'aaaaaaaa-0000-0000-0000-0000000000a5' and title_id = (select movie2 from ids)),
   date '2026-02-01', 'watchlist: keeps the date it was added');
+select is(pg_temp.apply('wl:logged', (select movie from ids)), 'already_logged',
+  'watchlist: a title the person already logged is skipped');
+select ok(
+  not exists (select 1 from public.watchlist
+    where user_id = 'aaaaaaaa-0000-0000-0000-0000000000a5' and title_id = (select movie from ids)),
+  'watchlist: the logged title is not put on the watchlist');
 
 select is(pg_temp.apply('fav:1', (select movie from ids)), 'applied', 'favorite: added when there were none');
 select is(pg_temp.apply('fav:2', (select movie2 from ids)), 'applied',
@@ -217,10 +227,10 @@ select is(
   (select status || '/' || applied || '/' || skipped || '/' || unmatched || '/' || (finished_at is not null)::text
           || '/' || (locked_until is null)::text
      from public.import_jobs where id = (select id from jobs where n = 1)),
-  'done/8/6/2/true/true', 'finish: exact counts (failed items count as unmatched), finished, lease cleared');
+  'done/8/7/2/true/true', 'finish: exact counts (failed items count as unmatched), finished, lease cleared');
 select is(
   (select count(*) from public.import_items where job_id = (select id from jobs where n = 1)),
-  16::bigint, 'finish: counts add up to the items');
+  17::bigint, 'finish: counts add up to the items');
 
 -- The person sees failed items in the "pick the right one" list too.
 set local role authenticated;
@@ -256,7 +266,7 @@ select is(pg_temp.apply('left:2', (select movie2 from ids)), 'applied', 'match: 
 select is(public.finish_import_job((select id from jobs where n = 1)), 'done', 'finish: then done');
 select is(
   (select applied || '/' || skipped || '/' || unmatched from public.import_jobs where id = (select id from jobs where n = 1)),
-  '10/6/0', 'finish: counts updated');
+  '10/7/0', 'finish: counts updated');
 
 -- ---------------------------------------------------------------- re-import
 
@@ -300,6 +310,82 @@ select throws_ok($$select pg_temp.apply('cancel:1', (select movie from ids))$$,
 select is(public.finish_import_job((select id from jobs where n = 2)), 'done', 'finish: a cancelled job is done');
 select is((select status from public.import_jobs where id = (select id from jobs where n = 2)), 'cancelled',
   'finish: a cancelled job stays cancelled');
+
+
+-- ---------------------------------------------------------------- list reuse: only lists an import made
+
+-- A list made in the app with the same name as the file's lists, and a file with two lists of one name.
+insert into public.lists (owner_id, name, source) values ('aaaaaaaa-0000-0000-0000-0000000000a5', 'Twin', 'app');
+insert into jobs select 3, pg_temp.start(
+  '[{"ref":"twin:a","kind":"list_entry","title":{"media":"movie","name":"The Long Intermission","year":2026},
+     "listKey":"a","position":1,"note":null},
+    {"ref":"twin:b","kind":"list_entry","title":{"media":"movie","name":"The Long Intermission","year":2026},
+     "listKey":"b","position":1,"note":null},
+    {"ref":"defer:1","kind":"watchlist","title":{"media":"movie","name":"Nowhere","year":2001},"addedOn":"2026-02-01"}]'::jsonb,
+  '[{"key":"a","name":"Twin","description":null},{"key":"b","name":"Twin","description":null}]'::jsonb);
+select is(public.claim_import_job((select id from jobs where n = 3), 60), (select id from jobs where n = 3),
+  'twin: the worker claims the third import');
+select is(pg_temp.apply('twin:a', (select movie from ids)), 'applied', 'twin: the first list gets its own new list');
+select is(pg_temp.apply('twin:b', (select movie from ids)), 'applied', 'twin: so does the second, same-named one');
+select is(
+  (select count(*) from public.lists
+     where owner_id = 'aaaaaaaa-0000-0000-0000-0000000000a5' and name = 'Twin' and source = 'import'),
+  2::bigint, 'twin: two same-named lists in one file stay two lists');
+select is(
+  (select count(*) from public.list_entries e join public.lists l on l.id = e.list_id
+     where l.owner_id = 'aaaaaaaa-0000-0000-0000-0000000000a5' and l.name = 'Twin' and l.source = 'app'),
+  0::bigint, 'twin: a list made in the app with the same name is left untouched');
+
+-- ---------------------------------------------------------------- passing errors: try again later
+
+select ok(not has_function_privilege('authenticated', 'public.defer_import_item(bigint, text)', 'execute'),
+  'defer_import_item: not for signed-in users');
+select ok(has_function_privilege('service_role', 'public.defer_import_item(bigint, text)', 'execute'),
+  'defer_import_item: service role');
+select is(public.defer_import_item(pg_temp.item('defer:1'), 'tmdb_unavailable'), 'pending',
+  'defer: the first try puts the item back in line');
+select is(public.defer_import_item(pg_temp.item('defer:1'), 'tmdb_unavailable'), 'pending',
+  'defer: so does the second');
+select is(public.defer_import_item(pg_temp.item('defer:1'), 'tmdb_unavailable'), 'failed',
+  'defer: the third try fails it');
+select is(
+  (select status || '/' || attempts || '/' || skip_reason from public.import_items where id = pg_temp.item('defer:1')),
+  'failed/3/tmdb_unavailable', 'defer: three tries counted, with the reason');
+select is(public.defer_import_item(pg_temp.item('defer:1'), 'tmdb_unavailable'), 'gone',
+  'defer: an item that is no longer pending is left alone');
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"aaaaaaaa-0000-0000-0000-0000000000a5","role":"authenticated"}';
+select lives_ok($$select public.match_import_item(pg_temp.item('defer:1'), (select movie2 from ids))$$,
+  'defer: the person can pick a title for the failed item');
+reset role;
+select is(
+  (select status || '/' || attempts from public.import_items where id = pg_temp.item('defer:1')),
+  'pending/0', 'defer: picking a title starts the tries over');
+
+-- ---------------------------------------------------------------- runs that keep breaking
+
+select is((select run_attempts from public.import_jobs where id = (select id from jobs where n = 3)), 1,
+  'runs: each claim counts a run');
+select is(public.finish_import_job((select id from jobs where n = 3)), 'more', 'runs: an item is still pending');
+select is((select run_attempts from public.import_jobs where id = (select id from jobs where n = 3)), 0,
+  'runs: a run that gets through a batch starts the count over');
+do $$
+begin
+  for i in 1..5 loop
+    update public.import_jobs set locked_until = now() - interval '1 second' where id = (select id from jobs where n = 3);
+    perform public.claim_import_job((select id from jobs where n = 3), 60);
+  end loop;
+end;
+$$;
+select is((select run_attempts from public.import_jobs where id = (select id from jobs where n = 3)), 5,
+  'runs: five runs in a row that never got through a batch');
+update public.import_jobs set locked_until = now() - interval '1 second' where id = (select id from jobs where n = 3);
+select is(public.claim_import_job((select id from jobs where n = 3), 60), null::bigint,
+  'runs: a sixth run is not started');
+select is(
+  (select status || '/' || (finished_at is not null)::text || '/' || (locked_until is null)::text
+     from public.import_jobs where id = (select id from jobs where n = 3)),
+  'failed/true/true', 'runs: the stuck job is marked failed');
 
 select * from finish();
 rollback;

@@ -181,11 +181,16 @@ begin
     end if;
 
   when 'watchlist' then
-    insert into public.watchlist (user_id, title_id, added_at)
-      values (uid, p_title, coalesce(least((p ->> 'addedOn')::date, current_date)::timestamptz, now()))
-      on conflict do nothing;
-    get diagnostics v_rows = row_count;
-    v_result := case when v_rows > 0 then 'applied' else 'already_on_watchlist' end;
+    -- Something the person has already logged doesn't go back on their watchlist.
+    if exists (select 1 from public.logs l where l.user_id = uid and l.title_id = p_title) then
+      v_result := 'already_logged';
+    else
+      insert into public.watchlist (user_id, title_id, added_at)
+        values (uid, p_title, coalesce(least((p ->> 'addedOn')::date, current_date)::timestamptz, now()))
+        on conflict do nothing;
+      get diagnostics v_rows = row_count;
+      v_result := case when v_rows > 0 then 'applied' else 'already_on_watchlist' end;
+    end if;
 
   when 'favorite' then
     if job.favorites_allowed is null then
@@ -212,9 +217,15 @@ begin
         from jsonb_array_elements(job.lists) l where l ->> 'key' = v_key limit 1;
       v_list_name := btrim(left(coalesce(nullif(btrim(v_list_name), ''), 'Imported list'), 100));
       v_list_desc := left(nullif(btrim(v_list_desc), ''), 1000);
-      -- Importing the same file again fills the list it made last time instead of a copy.
+      -- Importing the same file again fills the list an earlier import made instead of a copy.
+      -- Only a list an import made (never one made in the app, or someone else's), and never one
+      -- this job already uses for another key, so two same-named lists in one file stay apart.
       select l.id into v_list from public.lists l
-        where l.owner_id = uid and l.name = v_list_name order by l.id limit 1;
+        where l.owner_id = uid and l.source = 'import' and l.name = v_list_name
+          and not exists (
+            select 1 from jsonb_each_text(job.list_ids) m where m.value = l.id::text
+          )
+        order by l.id limit 1;
       if v_list is null then
         insert into public.lists (owner_id, name, description, source)
           values (uid, v_list_name, v_list_desc, 'import') returning id into v_list;
@@ -252,12 +263,36 @@ begin
     v_result := 'unsupported_kind';
   end case;
 
+  -- Once written (or skipped), the item's copy of the entry (a review, say) isn't needed any more:
+  -- only its kind is kept. The unmatched list and the counts never read a finished item's payload.
   update public.import_items
     set status = case when v_result = 'applied' then 'applied' else 'skipped' end,
         skip_reason = case when v_result = 'applied' then null else v_result end,
-        title_id = p_title
+        title_id = p_title,
+        payload = jsonb_build_object('kind', p ->> 'kind')
     where id = p_item;
   return v_result;
+end;
+$$;
+
+-- Something passing went wrong with an item (TMDB down, a database hiccup). It stays pending for a
+-- later run, and is marked failed (waiting for the person) on its third try. Returns its status
+-- ('pending' or 'failed'), or 'gone' when it was no longer pending.
+create function public.defer_import_item(p_item bigint, p_reason text) returns text
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_status text;
+begin
+  update public.import_items
+    set attempts = attempts + 1,
+        status = case when attempts + 1 >= 3 then 'failed' else 'pending' end,
+        skip_reason = left(p_reason, 100)
+    where id = p_item and status = 'pending'
+    returning status into v_status;
+  return coalesce(v_status, 'gone');
 end;
 $$;
 
@@ -277,8 +312,9 @@ begin
     return 'done';
   end if;
 
+  -- Reaching here means this run got through a batch, so the job is not stuck: run_attempts resets.
   update public.import_jobs j set
-    applied = c.applied, skipped = c.skipped, unmatched = c.unmatched
+    applied = c.applied, skipped = c.skipped, unmatched = c.unmatched, run_attempts = 0
   from (
     select
       count(*) filter (where i.status = 'applied')::int as applied,
@@ -304,6 +340,9 @@ $$;
 -- ---------------------------------------------------------------- hardening Task 2's functions
 
 -- A null lease used to leave locked_until null, so a stopped job could never be picked up again.
+-- Also counts runs: each claim adds one to run_attempts and finish_import_job resets it, so a job
+-- whose last five runs all broke off before getting through a batch is marked failed, not retried
+-- forever.
 create or replace function public.claim_import_job(p_job bigint default null, p_lease_seconds int default 120)
 returns bigint
 language plpgsql
@@ -313,6 +352,12 @@ as $$
 declare
   claimed bigint;
 begin
+  update public.import_jobs j
+    set status = 'failed', finished_at = now(), locked_until = null
+    where (p_job is null or j.id = p_job)
+      and j.status = 'running' and j.run_attempts >= 5
+      and (j.locked_until is null or j.locked_until < now());
+
   select j.id into claimed
   from public.import_jobs j
   where (p_job is null or j.id = p_job)
@@ -327,7 +372,8 @@ begin
 
   update public.import_jobs
     set status = 'running',
-        locked_until = now() + make_interval(secs => greatest(coalesce(p_lease_seconds, 120), 1))
+        locked_until = now() + make_interval(secs => greatest(coalesce(p_lease_seconds, 120), 1)),
+        run_attempts = run_attempts + 1
     where id = claimed;
   return claimed;
 end;
@@ -359,11 +405,14 @@ begin
     raise exception 'title_not_found';
   end if;
 
-  update public.import_items set status = 'pending', title_id = p_title, skip_reason = null where id = p_item;
+  -- A fresh start for the item and, if it was finished, for the job.
+  update public.import_items set status = 'pending', title_id = p_title, skip_reason = null, attempts = 0
+    where id = p_item;
 
   if job_status in ('done', 'failed') then
     begin
-      update public.import_jobs set status = 'queued', finished_at = null, locked_until = null
+      update public.import_jobs
+        set status = 'queued', finished_at = null, locked_until = null, run_attempts = 0
         where id = item.job_id;
     exception when unique_violation then
       raise exception 'import_running';
@@ -524,11 +573,13 @@ $$;
 revoke execute on function
   public.import_local_title(text, text, int),
   public.apply_import_item(bigint, bigint),
+  public.defer_import_item(bigint, text),
   public.finish_import_job(bigint)
   from public, anon, authenticated;
 
 grant execute on function
   public.import_local_title(text, text, int),
   public.apply_import_item(bigint, bigint),
+  public.defer_import_item(bigint, text),
   public.finish_import_job(bigint)
   to service_role;

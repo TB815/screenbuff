@@ -1,5 +1,5 @@
 begin;
-select plan(39);
+select plan(40);
 
 -- Users: A owns the imports, B is a stranger.
 -- Fixtures from supabase/seed.sql: movie tmdb 900000001.
@@ -69,6 +69,9 @@ select throws_ok(
 select throws_ok(
   $$select public.start_import('imdb', '[{"ref":1,"kind":"log"}]'::jsonb, '[]'::jsonb)$$,
   'P0001', 'bad_items', 'start_import: non-string ref is bad_items');
+select throws_ok(
+  $$select public.start_import('imdb', '[]'::jsonb, '[]'::jsonb)$$,
+  'P0001', 'bad_items', 'start_import: an empty list is bad_items (no "Done! 0 added" imports)');
 select throws_ok(
   $$select public.start_import('imdb',
       (select jsonb_agg(jsonb_build_object('ref', 'r' || g, 'kind', 'log')) from generate_series(1, 25001) g),

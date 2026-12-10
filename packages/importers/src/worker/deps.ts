@@ -23,8 +23,8 @@ export type ImportDb = {
   claim(jobId: number | null): Promise<number | null>;
   /** null when the job no longer exists (for example the account was deleted). */
   job(jobId: number): Promise<ImportJobRow | null>;
-  /** Pending items in file order. */
-  pendingItems(jobId: number, limit: number): Promise<PendingItem[]>;
+  /** Pending items with an id above `afterId`, in file order. */
+  pendingItems(jobId: number, limit: number, afterId: number): Promise<PendingItem[]>;
   cachedMatch(key: string): Promise<number | null>;
   saveMatch(key: string, titleId: number): Promise<void>;
   /** A title already in the catalog with this name (or original name) and a year within one. */
@@ -39,6 +39,11 @@ export type ImportDb = {
    * was cancelled.
    */
   apply(itemId: number, titleId: number): Promise<ApplyResult>;
+  /**
+   * Something passing went wrong with a pending item (TMDB down, a database hiccup): it stays
+   * pending for a later run, and is marked failed on its third try (public.defer_import_item).
+   */
+  deferItem(itemId: number, reason: string): Promise<"pending" | "failed" | "gone">;
   /** Marks a pending item unmatched or failed. */
   setItem(
     itemId: number,
@@ -47,8 +52,11 @@ export type ImportDb = {
   ): Promise<void>;
   /** Recounts the job; marks it done (with finished_at) when nothing is pending. */
   finishIfDone(jobId: number): Promise<"done" | "more">;
-  /** Ends this run's lease so the next run can pick the job up straight away. */
-  release(jobId: number): Promise<void>;
+  /**
+   * Ends this run's lease so the next run can pick the job up straight away, or, with
+   * `delaySeconds`, not before then.
+   */
+  release(jobId: number, delaySeconds?: number): Promise<void>;
 };
 
 export type MatchDeps = { tmdb: Tmdb | null; db: ImportDb; catalog: CatalogDeps };

@@ -18,7 +18,9 @@ create table public.import_jobs (
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   finished_at timestamptz null,
-  locked_until timestamptz null
+  locked_until timestamptz null,
+  -- Runs started since one last got through a batch of items; the job is failed at 5.
+  run_attempts int not null default 0
 );
 
 -- One active import per person at a time.
@@ -36,6 +38,8 @@ create table public.import_items (
   payload jsonb not null,
   status text not null default 'pending' check (status in ('pending', 'applied', 'skipped', 'unmatched', 'failed')),
   skip_reason text null,
+  -- Tries that hit a passing error (TMDB down); the item is failed on the third.
+  attempts int not null default 0,
   title_id bigint null references public.titles (id) on delete restrict,
   updated_at timestamptz not null default now(),
   unique (job_id, ref)
@@ -108,6 +112,10 @@ begin
     raise exception 'not_authenticated' using errcode = '42501';
   end if;
   if p_items is null or jsonb_typeof(p_items) <> 'array' then
+    raise exception 'bad_items';
+  end if;
+  -- An empty list would start an import that can only say "Done! 0 added".
+  if jsonb_array_length(p_items) = 0 then
     raise exception 'bad_items';
   end if;
   if jsonb_array_length(p_items) > 25000 then

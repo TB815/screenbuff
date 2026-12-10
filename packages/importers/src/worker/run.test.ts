@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { TmdbError } from "@screenbuff/catalog";
 import type { ImportItem } from "../types.ts";
 import { bundleFor, fakeImportDb, fakeTmdb, logItem, movie, workerDeps } from "./fakes.ts";
-import { isDrain, nextRun, runImport } from "./run.ts";
+import { isDrain, nextRun, RETRY_DELAY_SECONDS, runImport } from "./run.ts";
 
 /** A clock that only moves when a test says so. */
 function manualClock() {
@@ -74,7 +74,7 @@ describe("runImport", () => {
     expect(db.apply).toHaveBeenCalledTimes(8);
   });
 
-  it("tmdb_failure_marks_item_failed_not_job", async () => {
+  it("tmdb_failure_retries_the_item_on_later_runs_then_fails_it_not_the_job", async () => {
     const tmdb = fakeTmdb({
       movie: vi.fn(async (id: number) => {
         if (id === 2) throw new TmdbError(500, "TMDB 500 for /movie/2");
@@ -84,14 +84,44 @@ describe("runImport", () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const items = [1, 2, 3].map((n) => logItem(`r${n}`, movie(`Film ${n}`, 2000, { tmdbId: n })));
     const db = fakeImportDb({ items });
+    const deps = workerDeps(db, tmdb, () => 0);
+
+    // First run: the others go in; the TMDB one waits for a later run.
+    expect(await runImport(deps, 1, 1000)).toEqual({ jobId: 1, state: "later" });
+    expect(db.items.map((i) => i.status)).toEqual(["applied", "pending", "applied"]);
+    expect(db.release).toHaveBeenLastCalledWith(1, RETRY_DELAY_SECONDS);
+    // While it waits, nothing can claim the job.
+    expect(await runImport(deps, 1, 1000)).toEqual({ jobId: 1, state: "idle" });
+
+    // Second try on the next run, third on the one after: then it is failed and the job done.
+    db.state.leased = false;
+    expect(await runImport(deps, 1, 1000)).toEqual({ jobId: 1, state: "later" });
+    db.state.leased = false;
+    expect(await runImport(deps, 1, 1000)).toEqual({ jobId: 1, state: "done" });
+    expect(db.items[1]).toMatchObject({
+      status: "failed",
+      reason: "tmdb_unavailable",
+      attempts: 3,
+    });
+    expect(db.state.status).toBe("done");
+    warn.mockRestore();
+  });
+
+  it("never spins on items that keep failing: each is tried once per run", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    // More items than one batch, every one hitting TMDB trouble.
+    const items = Array.from({ length: 120 }, (_, n) =>
+      logItem(`r${n}`, movie(`Film ${n}`, 2000, { tmdbId: n + 1 })),
+    );
+    const db = fakeImportDb({ items });
     const r = await runImport(
-      workerDeps(db, tmdb, () => 0),
+      workerDeps(db, fakeTmdb(), () => 0),
       1,
       1000,
     );
-    expect(r.state).toBe("done");
-    expect(db.items.map((i) => i.status)).toEqual(["applied", "failed", "applied"]);
-    expect(db.state.status).toBe("done");
+    expect(r).toEqual({ jobId: 1, state: "later" });
+    expect(db.deferItem).toHaveBeenCalledTimes(120);
+    expect(db.items.every((i) => i.status === "pending" && i.attempts === 1)).toBe(true);
     warn.mockRestore();
   });
 
@@ -106,6 +136,7 @@ describe("runImport", () => {
         status: "pending",
         reason: null,
         applyCount: 0,
+        attempts: 0,
       });
       return "more";
     });
@@ -188,5 +219,15 @@ describe("nextRun", () => {
   it("a kicked job stops when it is done", () => {
     expect(nextRun({ jobId: 7, drain: false }, { jobId: 7, state: "done" })).toBeNull();
     expect(nextRun({ jobId: 7, drain: false }, { jobId: 7, state: "idle" })).toBeNull();
+  });
+});
+
+describe("nextRun with a job told to wait", () => {
+  it("a kicked job that has to wait stops its chain; the cron picks it up later", () => {
+    expect(nextRun({ jobId: 7, drain: false }, { jobId: 7, state: "later" })).toBeNull();
+  });
+
+  it("a drain moves on to the next waiting job", () => {
+    expect(nextRun({ jobId: 7, drain: true }, { jobId: 7, state: "later" })).toEqual({});
   });
 });

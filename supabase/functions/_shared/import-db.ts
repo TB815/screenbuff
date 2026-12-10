@@ -5,7 +5,7 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import type { ImportDb, ImportItem } from "@screenbuff/importers";
 import { env } from "./catalog-db.ts";
 
-/** How long a run may hold a job before another run may take it over. Runs stop after 100 s. */
+/** How long a run may hold a job before another run may take it over. Runs stop by 140 s. */
 const LEASE_SECONDS = 180;
 
 function check<T>(what: string, r: { data: T; error: { message: string } | null }): T {
@@ -62,7 +62,7 @@ export function importDb(sb: SupabaseClient): ImportDb {
           }
         : null;
     },
-    async pendingItems(jobId, limit) {
+    async pendingItems(jobId, limit, afterId) {
       const rows = check(
         "pending items",
         await sb
@@ -70,6 +70,7 @@ export function importDb(sb: SupabaseClient): ImportDb {
           .select("id, payload, title_id")
           .eq("job_id", jobId)
           .eq("status", "pending")
+          .gt("id", afterId)
           .order("id")
           .limit(limit),
       );
@@ -112,6 +113,12 @@ export function importDb(sb: SupabaseClient): ImportDb {
       if (result === "applied" || result === "gone") return { status: result };
       return { status: "skipped", reason: result };
     },
+    async deferItem(itemId, reason) {
+      return check(
+        "defer_import_item",
+        await sb.rpc("defer_import_item", { p_item: itemId, p_reason: reason }),
+      );
+    },
     async setItem(itemId, status, fields) {
       check(
         "set item",
@@ -125,13 +132,15 @@ export function importDb(sb: SupabaseClient): ImportDb {
     async finishIfDone(jobId) {
       return check("finish_import_job", await sb.rpc("finish_import_job", { p_job: jobId }));
     },
-    async release(jobId) {
+    async release(jobId, delaySeconds = 0) {
+      // Long expired (not "now", which could be a little ahead of the database's clock), or,
+      // for a job told to wait, that many seconds from now.
+      const until = delaySeconds > 0 ? new Date(Date.now() + delaySeconds * 1000) : new Date(0);
       check(
         "release job",
         await sb
           .from("import_jobs")
-          // Long expired (not "now", which could be a little ahead of the database's clock).
-          .update({ locked_until: new Date(0).toISOString() })
+          .update({ locked_until: until.toISOString() })
           .eq("id", jobId)
           .eq("status", "running"),
       );

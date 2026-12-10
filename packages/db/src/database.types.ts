@@ -207,14 +207,14 @@ isOneToOne: false
                   ]
                 },"import_items": {
                   Row: {
-                    "id": number,"job_id": number,"payload": NonNullable<Json>,"ref": string,"skip_reason": string | null,"status": string,"title_id": number | null,"updated_at": string,"user_id": string
+                    "attempts": number,"id": number,"job_id": number,"payload": NonNullable<Json>,"ref": string,"skip_reason": string | null,"status": string,"title_id": number | null,"updated_at": string,"user_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "id"?: never,"job_id": number,"payload": NonNullable<Json>,"ref": string,"skip_reason"?: string | null,"status"?: string,"title_id"?: number | null,"updated_at"?: string,"user_id": string
+                    "attempts"?: number,"id"?: never,"job_id": number,"payload": NonNullable<Json>,"ref": string,"skip_reason"?: string | null,"status"?: string,"title_id"?: number | null,"updated_at"?: string,"user_id": string
                   }
                   Update: {
-                    "id"?: never,"job_id"?: number,"payload"?: NonNullable<Json>,"ref"?: string,"skip_reason"?: string | null,"status"?: string,"title_id"?: number | null,"updated_at"?: string,"user_id"?: string
+                    "attempts"?: number,"id"?: never,"job_id"?: number,"payload"?: NonNullable<Json>,"ref"?: string,"skip_reason"?: string | null,"status"?: string,"title_id"?: number | null,"updated_at"?: string,"user_id"?: string
                   }
                   Relationships: [
                     {
@@ -233,14 +233,14 @@ isOneToOne: false
                   ]
                 },"import_jobs": {
                   Row: {
-                    "applied": number,"created_at": string,"favorites_allowed": boolean | null,"finished_at": string | null,"id": number,"list_ids": NonNullable<Json>,"lists": NonNullable<Json>,"locked_until": string | null,"skipped": number,"source": string,"status": string,"total": number | null,"unmatched": number,"updated_at": string,"user_id": string
+                    "applied": number,"created_at": string,"favorites_allowed": boolean | null,"finished_at": string | null,"id": number,"list_ids": NonNullable<Json>,"lists": NonNullable<Json>,"locked_until": string | null,"run_attempts": number,"skipped": number,"source": string,"status": string,"total": number | null,"unmatched": number,"updated_at": string,"user_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "applied"?: number,"created_at"?: string,"favorites_allowed"?: boolean | null,"finished_at"?: string | null,"id"?: never,"list_ids"?: NonNullable<Json>,"lists"?: NonNullable<Json>,"locked_until"?: string | null,"skipped"?: number,"source": string,"status"?: string,"total"?: number | null,"unmatched"?: number,"updated_at"?: string,"user_id": string
+                    "applied"?: number,"created_at"?: string,"favorites_allowed"?: boolean | null,"finished_at"?: string | null,"id"?: never,"list_ids"?: NonNullable<Json>,"lists"?: NonNullable<Json>,"locked_until"?: string | null,"run_attempts"?: number,"skipped"?: number,"source": string,"status"?: string,"total"?: number | null,"unmatched"?: number,"updated_at"?: string,"user_id": string
                   }
                   Update: {
-                    "applied"?: number,"created_at"?: string,"favorites_allowed"?: boolean | null,"finished_at"?: string | null,"id"?: never,"list_ids"?: NonNullable<Json>,"lists"?: NonNullable<Json>,"locked_until"?: string | null,"skipped"?: number,"source"?: string,"status"?: string,"total"?: number | null,"unmatched"?: number,"updated_at"?: string,"user_id"?: string
+                    "applied"?: number,"created_at"?: string,"favorites_allowed"?: boolean | null,"finished_at"?: string | null,"id"?: never,"list_ids"?: NonNullable<Json>,"lists"?: NonNullable<Json>,"locked_until"?: string | null,"run_attempts"?: number,"skipped"?: number,"source"?: string,"status"?: string,"total"?: number | null,"unmatched"?: number,"updated_at"?: string,"user_id"?: string
                   }
                   Relationships: [
                     {
@@ -798,6 +798,9 @@ isOneToOne: false
                            },
 "create_notification":
 { Args: { "p_actor": string,"p_comment_id"?: number,"p_kind": string,"p_list_id"?: number,"p_log_id"?: number,"p_recipient": string }; Returns: boolean
+                           },
+"defer_import_item":
+{ Args: { "p_item": number,"p_reason": string }; Returns: string
                            },
 "delete_comment":
 { Args: { "p_comment_id": number }; Returns: undefined

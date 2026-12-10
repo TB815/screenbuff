@@ -80,6 +80,7 @@ type FakeItem = PendingItem & {
   status: "pending" | "applied" | "skipped" | "unmatched" | "failed";
   reason: string | null;
   applyCount: number;
+  attempts: number;
 };
 
 export function fakeImportDb(
@@ -91,7 +92,7 @@ export function fakeImportDb(
     applyAs?: (item: ImportItem, titleId: number) => ApplyResult;
   } = {},
 ) {
-  const state = { id: 1, status: "queued" as string, leased: false };
+  const state = { id: 1, status: "queued" as string, leased: false, delay: 0 };
   const items: FakeItem[] = (opts.items ?? []).map((payload, i) => ({
     id: i + 1,
     payload,
@@ -99,6 +100,7 @@ export function fakeImportDb(
     status: "pending",
     reason: null,
     applyCount: 0,
+    attempts: 0,
   }));
   const cache = new Map(Object.entries(opts.cache ?? {}));
   const norm = (s: string) => s.toLowerCase();
@@ -121,9 +123,9 @@ export function fakeImportDb(
         ? { id: state.id, userId: "u1", source: "letterboxd", status: state.status, lists: [] }
         : null,
     ),
-    pendingItems: vi.fn<ImportDb["pendingItems"]>(async (_jobId, limit) =>
+    pendingItems: vi.fn<ImportDb["pendingItems"]>(async (_jobId, limit, afterId) =>
       items
-        .filter((i) => i.status === "pending")
+        .filter((i) => i.status === "pending" && i.id > afterId)
         .slice(0, limit)
         .map(({ id, payload, titleId }) => ({ id, payload, titleId })),
     ),
@@ -153,6 +155,14 @@ export function fakeImportDb(
       }
       return r;
     }),
+    deferItem: vi.fn<ImportDb["deferItem"]>(async (itemId, reason) => {
+      const item = items.find((i) => i.id === itemId);
+      if (!item || item.status !== "pending") return "gone";
+      item.attempts++;
+      item.reason = reason;
+      if (item.attempts >= 3) item.status = "failed";
+      return item.status === "failed" ? "failed" : "pending";
+    }),
     setItem: vi.fn<ImportDb["setItem"]>(async (itemId, status, fields) => {
       const item = items.find((i) => i.id === itemId);
       if (item && item.status === "pending") {
@@ -167,8 +177,10 @@ export function fakeImportDb(
       state.leased = false;
       return "done";
     }),
-    release: vi.fn<ImportDb["release"]>(async () => {
-      state.leased = false;
+    release: vi.fn<ImportDb["release"]>(async (_jobId, delaySeconds = 0) => {
+      // A delayed release keeps the job leased until a test lets the wait run out.
+      state.leased = delaySeconds > 0;
+      state.delay = delaySeconds;
     }),
     counts() {
       const count = (s: FakeItem["status"]) => items.filter((i) => i.status === s).length;

@@ -12,7 +12,7 @@ export {
   type TitleRef,
 } from "./types.ts";
 // The background worker (run by the `import` Edge Function).
-export { applyItem, type ItemOutcome } from "./worker/apply.ts";
+export { applyItem, describeError, type ItemOutcome } from "./worker/apply.ts";
 export { matchKey, matchTitle, normalizeName } from "./worker/match.ts";
 export { isDrain, nextRun, runImport, type NextCall, type RunResult } from "./worker/run.ts";
 export type {

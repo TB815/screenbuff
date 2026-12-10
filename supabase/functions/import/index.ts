@@ -7,19 +7,27 @@
 //     that stopped), with the CATALOG_CRON_SECRET secret in the x-cron-secret header. That runs the
 //     given job, or the oldest one waiting.
 // Once the caller is checked it answers 202 { state: "accepted" } at once and does the work in the
-// background (EdgeRuntime.waitUntil), for up to 100 seconds, inside Supabase's 150-second limit.
+// background (EdgeRuntime.waitUntil), for up to IMPORT_BUDGET_MS (100 seconds unless that secret
+// says otherwise, at most 140), inside Supabase's 150-second limit. If the hosted logs show
+// WORKER_LIMIT or CPU-time errors, lower IMPORT_BUDGET_MS (see docs/runbook.md).
 // Then, if items are left, or if this is a rescue chain ("drain", started by a secret call with no
 // job id) that finished a job, it calls itself again; that call returns as soon as the next run has
 // accepted. A drain keeps going until a run finds nothing waiting. The logic lives in
 // packages/importers/src/worker.
-import { isDrain, nextRun, runImport, type NextCall } from "@screenbuff/importers";
+import { describeError, isDrain, nextRun, runImport, type NextCall } from "@screenbuff/importers";
 import { secretsMatch } from "@screenbuff/catalog";
 import { catalogDbFromEnv, CORS_HEADERS, env, json, tmdbFromEnv } from "../_shared/catalog-db.ts";
 import { importDb, jobOwner, serviceClientFromEnv, userIdFromToken } from "../_shared/import-db.ts";
 
 declare const EdgeRuntime: { waitUntil(promise: Promise<unknown>): void } | undefined;
 
-const BUDGET_MS = 100_000;
+/** How long one run works, from the IMPORT_BUDGET_MS secret: 100 s by default, 5-140 s. */
+function budgetMs(): number {
+  const n = Number(env("IMPORT_BUDGET_MS"));
+  if (!Number.isFinite(n) || n <= 0) return 100_000;
+  return Math.min(Math.max(Math.round(n), 5_000), 140_000);
+}
+const BUDGET_MS = budgetMs();
 const MAX_INT = 2 ** 31 - 1;
 
 const tmdb = tmdbFromEnv();
@@ -45,7 +53,7 @@ async function callSelf(body: NextCall, secret: string): Promise<void> {
     if (res.status !== 202) console.warn(`import: next run answered ${res.status}`);
   } catch (err) {
     // The hourly cron picks the job up again.
-    console.warn("import: could not start the next run", err);
+    console.warn(`import: could not start the next run (${describeError(err)})`);
   }
 }
 
@@ -65,7 +73,7 @@ async function work(
     if (next && secret) await callSelf(next, secret);
   } catch (err) {
     // The lease was released; the cron (or the person's next kick) retries.
-    console.error("import: run failed", err);
+    console.error(`import: run failed (${describeError(err)})`);
   }
 }
 
@@ -112,7 +120,7 @@ Deno.serve(async (req) => {
     else await run; // only outside Supabase's runtime
     return json({ state: "accepted" }, 202, CORS_HEADERS);
   } catch (err) {
-    console.error("import: unexpected error", err);
+    console.error(`import: unexpected error (${describeError(err)})`);
     return json({ error: "internal" }, 500, CORS_HEADERS);
   }
 });
