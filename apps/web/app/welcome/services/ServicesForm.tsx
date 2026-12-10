@@ -10,7 +10,8 @@ import { WelcomeStep } from "../WelcomeStep";
 
 /**
  * Setup step 2: tap the streaming services you have. "Done" saves them; both buttons then mark
- * setup finished and go on to the optional import step, which sends onboarding_completed.
+ * setup finished and go on to the optional import step, which sends onboarding_completed. Someone
+ * coming back after setup goes home instead.
  */
 export function ServicesForm({
   providers,
@@ -57,11 +58,12 @@ export function ServicesForm({
       return;
     }
     if (save && picked.length > 0) track("services_picked", { count: picked.length });
-    // Once per person: not when someone already set up comes back and presses Done.
-    // A full load, so the layout's nav bar sees that setup is finished. The import step sends
-    // onboarding_completed (it knows whether the person skipped importing); `new` tells it this
-    // is their first time through, not a return visit.
-    window.location.assign(completedNow ? "/welcome/import?new=1" : "/welcome/import");
+    // Someone already set up who came back to change their services goes home, not on to the
+    // import step. Otherwise: a full load, so the layout's nav bar sees that setup is finished.
+    // The import step sends onboarding_completed (it knows whether the person skipped importing);
+    // `new` tells it this is their first time through.
+    if (alreadyOnboarded) window.location.assign("/home");
+    else window.location.assign(completedNow ? "/welcome/import?new=1" : "/welcome/import");
   }
 
   return (

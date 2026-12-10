@@ -81,11 +81,12 @@ export default function Services() {
       return;
     }
     if (save && picked.length > 0) track("services_picked", { count: picked.length });
-    // Load the finished setup first, so the gate lets us on. The import step sends
-    // onboarding_completed (it knows whether the person skipped importing); "new" tells it this
-    // is their first time through, not a return visit.
+    // Someone already set up who came back to change their services goes home. Otherwise load the
+    // finished setup first, so the gate lets us on. The import step sends onboarding_completed (it
+    // knows whether the person skipped importing); "new" tells it this is their first time through.
     await refreshProfile();
-    router.replace(completedNow ? "/welcome/import?new=1" : "/welcome/import");
+    if (onboarded) router.replace("/home");
+    else router.replace(completedNow ? "/welcome/import?new=1" : "/welcome/import");
   }
 
   return (
