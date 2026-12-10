@@ -298,6 +298,9 @@ export function ImportView({
             </YStack>
           ))}
           <ImportSourceCard source="serializd" />
+          <Body color="$textMuted">
+            Lists you import show on your profile like your other lists.
+          </Body>
         </YStack>
       </YStack>
 

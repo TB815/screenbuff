@@ -47,7 +47,7 @@ test("letterboxd_import_end_to_end", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "Import your history" })).toBeVisible();
 
   await chooseFile(page, "Letterboxd", zipOf(letterboxdZip()));
-  await expect(page.getByText(/^Done! \d+ added to your diary\./)).toBeVisible({ timeout: 45_000 });
+  await expect(page.getByText(/^Done! \d+ added to Screenbuff\./)).toBeVisible({ timeout: 45_000 });
 
   await page.goto(`/u/${me.username}?tab=diary`);
   await expect(
@@ -56,7 +56,7 @@ test("letterboxd_import_end_to_end", async ({ page }) => {
 
   // Coming back to the page shows the finished job again.
   await page.goto("/settings/import");
-  await expect(page.getByText(/^Done! \d+ added to your diary\./)).toBeVisible();
+  await expect(page.getByText(/^Done! \d+ added to Screenbuff\./)).toBeVisible();
 });
 
 test("unmatched_find_and_skip", async ({ page }) => {
@@ -71,7 +71,7 @@ test("unmatched_find_and_skip", async ({ page }) => {
   await waitForApp(page);
   await chooseFile(page, "Letterboxd", zipOf(zipFiles({ "diary.csv": diary })));
 
-  await expect(page.getByText(/need a hand/)).toBeVisible({ timeout: 45_000 });
+  await expect(page.getByText(/needs? a hand/)).toBeVisible({ timeout: 45_000 });
   await expect(page.getByText(unknownA, { exact: true })).toBeVisible();
   await expect(page.getByText(unknownB, { exact: true })).toBeVisible();
 
