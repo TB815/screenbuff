@@ -12,6 +12,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@screenbuff/catalog": "workspace:*",
     "fflate": "0.8.4",
     "papaparse": "5.7.1"
   },
