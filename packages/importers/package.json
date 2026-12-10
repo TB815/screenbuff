@@ -1,0 +1,23 @@
+{
+  "name": "@screenbuff/importers",
+  "version": "0.0.0",
+  "private": true,
+  "sideEffects": false,
+  "type": "module",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "scripts": {
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@screenbuff/catalog": "workspace:*",
+    "fflate": "0.8.4",
+    "papaparse": "5.7.1"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.2",
+    "@types/papaparse": "5.5.2"
+  }
+}

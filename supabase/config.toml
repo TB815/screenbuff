@@ -432,6 +432,13 @@ verify_jwt = false
 [functions.catalog-refresh]
 verify_jwt = false
 
+# import: the background import worker. Called by the app (with the person's token), by itself and
+# by a GitHub Actions cron job (with the x-cron-secret header). verify_jwt is off, as for catalog;
+# the function checks the user's token itself (only a job's owner may start it) and checks cron
+# calls against the CATALOG_CRON_SECRET secret.
+[functions.import]
+verify_jwt = false
+
 [analytics]
 enabled = true
 port = 54327

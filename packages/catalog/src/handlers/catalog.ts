@@ -74,7 +74,7 @@ export async function handleCatalog(
     case "search":
       return { status: 200, body: { results: await search(req.q, deps) } };
     case "ensure_title":
-      return { status: 200, body: await ensureTitle(req.media_type, req.tmdb_id, deps) };
+      return { status: 200, body: await ensureTitle(deps, req.media_type, req.tmdb_id) };
     case "ensure_person":
       return { status: 200, body: await ensurePerson(req.tmdb_id, deps) };
   }
@@ -180,10 +180,11 @@ async function ensure<T>(
   return id === null ? { status: "not_found" } : { status: "ok", id };
 }
 
-async function ensureTitle(
+/** Makes sure the title is stored (fetching it from TMDB when missing or stale) and returns its id. */
+export async function ensureTitle(
+  deps: CatalogDeps,
   mediaType: MediaType,
   tmdbId: number,
-  deps: CatalogDeps,
 ): Promise<EnsureTitleResponse> {
   const row = await deps.db.findTitle(mediaType, tmdbId);
   const r = await ensure(

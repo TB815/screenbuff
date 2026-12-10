@@ -205,6 +205,72 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"import_items": {
+                  Row: {
+                    "attempts": number,"id": number,"job_id": number,"payload": NonNullable<Json>,"ref": string,"skip_reason": string | null,"status": string,"title_id": number | null,"updated_at": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "attempts"?: number,"id"?: never,"job_id": number,"payload": NonNullable<Json>,"ref": string,"skip_reason"?: string | null,"status"?: string,"title_id"?: number | null,"updated_at"?: string,"user_id": string
+                  }
+                  Update: {
+                    "attempts"?: number,"id"?: never,"job_id"?: number,"payload"?: NonNullable<Json>,"ref"?: string,"skip_reason"?: string | null,"status"?: string,"title_id"?: number | null,"updated_at"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "import_items_job_id_fkey"
+      columns: ["job_id"]
+isOneToOne: false
+      referencedRelation: "import_jobs"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "import_items_title_id_fkey"
+      columns: ["title_id"]
+isOneToOne: false
+      referencedRelation: "titles"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"import_jobs": {
+                  Row: {
+                    "applied": number,"created_at": string,"favorites_allowed": boolean | null,"finished_at": string | null,"id": number,"list_ids": NonNullable<Json>,"lists": NonNullable<Json>,"locked_until": string | null,"run_attempts": number,"skipped": number,"source": string,"status": string,"total": number | null,"unmatched": number,"updated_at": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "applied"?: number,"created_at"?: string,"favorites_allowed"?: boolean | null,"finished_at"?: string | null,"id"?: never,"list_ids"?: NonNullable<Json>,"lists"?: NonNullable<Json>,"locked_until"?: string | null,"run_attempts"?: number,"skipped"?: number,"source": string,"status"?: string,"total"?: number | null,"unmatched"?: number,"updated_at"?: string,"user_id": string
+                  }
+                  Update: {
+                    "applied"?: number,"created_at"?: string,"favorites_allowed"?: boolean | null,"finished_at"?: string | null,"id"?: never,"list_ids"?: NonNullable<Json>,"lists"?: NonNullable<Json>,"locked_until"?: string | null,"run_attempts"?: number,"skipped"?: number,"source"?: string,"status"?: string,"total"?: number | null,"unmatched"?: number,"updated_at"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "import_jobs_user_id_fkey"
+      columns: ["user_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"import_title_matches": {
+                  Row: {
+                    "created_at": string,"key": string,"title_id": number
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"key": string,"title_id": number
+                  }
+                  Update: {
+                    "created_at"?: string,"key"?: string,"title_id"?: number
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "import_title_matches_title_id_fkey"
+      columns: ["title_id"]
+isOneToOne: false
+      referencedRelation: "titles"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"list_collaborators": {
                   Row: {
                     "invited_at": string,"list_id": number,"status": string,"user_id": string
@@ -291,19 +357,45 @@ isOneToOne: false
                   ]
                 },"lists": {
                   Row: {
-                    "created_at": string,"description": string | null,"id": number,"is_collaborative": boolean,"is_ranked": boolean,"name": string,"owner_id": string,"search_text": string | null,"updated_at": string,"entry_count": number | null
+                    "created_at": string,"description": string | null,"id": number,"is_collaborative": boolean,"is_ranked": boolean,"name": string,"owner_id": string,"search_text": string | null,"source": string,"updated_at": string,"entry_count": number | null
                   }
                   ComputedFields: "entry_count"
                   Insert: {
-                    "created_at"?: string,"description"?: string | null,"id"?: never,"is_collaborative"?: boolean,"is_ranked"?: boolean,"name": string,"owner_id": string,"search_text"?: never,"updated_at"?: string
+                    "created_at"?: string,"description"?: string | null,"id"?: never,"is_collaborative"?: boolean,"is_ranked"?: boolean,"name": string,"owner_id": string,"search_text"?: never,"source"?: string,"updated_at"?: string
                   }
                   Update: {
-                    "created_at"?: string,"description"?: string | null,"id"?: never,"is_collaborative"?: boolean,"is_ranked"?: boolean,"name"?: string,"owner_id"?: string,"search_text"?: never,"updated_at"?: string
+                    "created_at"?: string,"description"?: string | null,"id"?: never,"is_collaborative"?: boolean,"is_ranked"?: boolean,"name"?: string,"owner_id"?: string,"search_text"?: never,"source"?: string,"updated_at"?: string
                   }
                   Relationships: [
                     {
       foreignKeyName: "lists_owner_id_fkey"
       columns: ["owner_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"log_import_refs": {
+                  Row: {
+                    "log_id": number,"ref": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "log_id": number,"ref": string,"user_id": string
+                  }
+                  Update: {
+                    "log_id"?: number,"ref"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "log_import_refs_log_id_fkey"
+      columns: ["log_id"]
+isOneToOne: true
+      referencedRelation: "logs"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "log_import_refs_user_id_fkey"
+      columns: ["user_id"]
 isOneToOne: false
       referencedRelation: "profiles"
       referencedColumns: ["id"]
@@ -634,6 +726,9 @@ isOneToOne: false
 "answer_list_invite":
 { Args: { "p_accept": boolean,"p_list_id": number }; Returns: undefined
                            },
+"apply_import_item":
+{ Args: { "p_item": number,"p_title": number }; Returns: string
+                           },
 "are_friends":
 { Args: { "p_a": string,"p_b": string }; Returns: boolean
                            },
@@ -654,6 +749,9 @@ isOneToOne: false
 "can_user_see_user":
 { Args: { "p_owner": string,"p_viewer": string }; Returns: boolean
                            },
+"cancel_import":
+{ Args: { "p_job": number }; Returns: undefined
+                           },
 "catalog_replace_list":
 { Args: { "list_key": string,"title_ids": (number)[] }; Returns: undefined
                            },
@@ -668,6 +766,9 @@ isOneToOne: false
                            },
 "catalog_upsert_stubs":
 { Args: { "stubs": Json }; Returns: number[]
+                           },
+"claim_import_job":
+{ Args: { "p_job"?: number,"p_lease_seconds"?: number }; Returns: number
                            },
 "claim_username":
 { Args: { "desired": string }; Returns: {
@@ -698,6 +799,9 @@ isOneToOne: false
 "create_notification":
 { Args: { "p_actor": string,"p_comment_id"?: number,"p_kind": string,"p_list_id"?: number,"p_log_id"?: number,"p_recipient": string }; Returns: boolean
                            },
+"defer_import_item":
+{ Args: { "p_item": number,"p_reason": string }; Returns: string
+                           },
 "delete_comment":
 { Args: { "p_comment_id": number }; Returns: undefined
                            },
@@ -710,10 +814,16 @@ isOneToOne: false
 "entry_count":
 { Args: { "": Database["public"]['Tables']["lists"]['Row'] }; Returns: { error: true } & "the function public.entry_count with parameter or with a single unnamed json/jsonb parameter, but no matches were found in the schema cache"
                            },
+"export_my_data":
+{ Args: Record<PropertyKey, never>; Returns: Json
+                           },
 "feed":
 { Args: { "p_before_at"?: string,"p_before_key"?: string,"p_limit"?: number }; Returns: {
               "actor_id": string,"at": string,"avatar_url": string,"contains_spoilers": boolean,"display_name": string,"key": string,"kind": string,"list_count": number,"list_id": number,"list_name": string,"log_id": number,"media_type": string,"poster_path": string,"rating": number,"review": string,"title_id": number,"title_name": string,"tmdb_id": number,"username": string
             }[]
+                           },
+"finish_import_job":
+{ Args: { "p_job": number }; Returns: string
                            },
 "follow_counts":
 { Args: { "p_user": string }; Returns: {
@@ -726,8 +836,27 @@ isOneToOne: false
 "immutable_unaccent":
 { Args: { "": string }; Returns: string
                            },
+"import_local_title":
+{ Args: { "p_media": string,"p_name": string,"p_year": number }; Returns: {
+              "id": number,"tmdb_id": number
+            }[]
+                           },
+"import_normalize":
+{ Args: { "p_name": string }; Returns: string
+                           },
+"import_recount":
+{ Args: { "p_job": number }; Returns: undefined
+                           },
+"import_status":
+{ Args: { "p_job": number }; Returns: {
+              "applied": number,"finished_at": string,"skipped": number,"status": string,"total": number,"unmatched": number
+            }[]
+                           },
 "invite_collaborator":
 { Args: { "p_list_id": number,"p_username": string }; Returns: undefined
+                           },
+"latest_import":
+{ Args: Record<PropertyKey, never>; Returns: number
                            },
 "leave_list":
 { Args: { "p_list_id": number }; Returns: undefined
@@ -745,6 +874,9 @@ isOneToOne: false
                            },
 "mark_notifications_read":
 { Args: { "p_before"?: string }; Returns: undefined
+                           },
+"match_import_item":
+{ Args: { "p_item": number,"p_title": number }; Returns: undefined
                            },
 "post_comment":
 { Args: { "p_body": string,"p_list_id": number,"p_log_id": number }; Returns: number
@@ -789,6 +921,12 @@ isOneToOne: false
 "set_streaming_services":
 { Args: { "p_provider_ids": (number)[] }; Returns: undefined
                            },
+"skip_import_item":
+{ Args: { "p_item": number }; Returns: undefined
+                           },
+"start_import":
+{ Args: { "p_items": Json,"p_lists": Json,"p_source": string }; Returns: number
+                           },
 "title_rating_summary":
 { Args: { "p_title_id": number }; Returns: {
               "average": number,"histogram": (number)[],"total": number
@@ -801,6 +939,11 @@ isOneToOne: false
                            },
 "unfollow_user":
 { Args: { "p_username": string }; Returns: undefined
+                           },
+"unmatched_import_items":
+{ Args: { "p_job": number }; Returns: {
+              "id": number,"kind": string,"media": string,"name": string,"year": number
+            }[]
                            },
 "unread_notification_count":
 { Args: Record<PropertyKey, never>; Returns: number

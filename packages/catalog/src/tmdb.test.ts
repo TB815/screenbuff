@@ -119,6 +119,77 @@ describe("createTmdb", () => {
     expect(urls.every((u) => u.searchParams.get("language") === "en-US")).toBe(true);
   });
 
+  describe("matching lookups", () => {
+    const withBody = (body: unknown) => {
+      const fetchFn = vi.fn(async () => json(body));
+      const tmdb = createTmdb({ token: "t", fetch: fetchFn as unknown as typeof fetch, sleep: async () => {} });
+      const lastUrl = () => new URL((fetchFn.mock.calls as unknown as [string][]).at(-1)![0]);
+      return { fetchFn, tmdb, lastUrl };
+    };
+
+    it("findByImdb prefers a movie hit and builds the find URL", async () => {
+      const { tmdb, lastUrl } = withBody({ movie_results: [{ id: 278 }], tv_results: [{ id: 1 }] });
+      expect(await tmdb.findByImdb("tt0111161")).toEqual({ media: "movie", tmdbId: 278 });
+      expect(lastUrl().pathname).toBe("/3/find/tt0111161");
+      expect(lastUrl().searchParams.get("external_source")).toBe("imdb_id");
+    });
+
+    it("findByImdb falls back to a show, and returns null when nothing matches", async () => {
+      expect(await withBody({ movie_results: [], tv_results: [{ id: 1396 }] }).tmdb.findByImdb("tt0903747")).toEqual({
+        media: "tv",
+        tmdbId: 1396,
+      });
+      expect(await withBody({ movie_results: [], tv_results: [] }).tmdb.findByImdb("tt0")).toBeNull();
+      expect(await withBody({}).tmdb.findByImdb("tt0")).toBeNull();
+    });
+
+    it("searchMovie sends year only when it is not null and maps stubs as movies", async () => {
+      const body = { results: [{ id: 5, title: "Heat", release_date: "1995-12-15", poster_path: "/h.jpg", popularity: 3 }] };
+      const a = withBody(body);
+      const stubs = await a.tmdb.searchMovie("Heat", 1995);
+      expect(stubs).toEqual([
+        { kind: "title", media_type: "movie", tmdb_id: 5, name: "Heat", poster_path: "/h.jpg", release_date: "1995-12-15", popularity: 3 },
+      ]);
+      expect(a.lastUrl().pathname).toBe("/3/search/movie");
+      expect(a.lastUrl().searchParams.get("query")).toBe("Heat");
+      expect(a.lastUrl().searchParams.get("year")).toBe("1995");
+      const b = withBody(body);
+      await b.tmdb.searchMovie("Heat", null);
+      expect(b.lastUrl().searchParams.has("year")).toBe(false);
+    });
+
+    it("searchShow uses first_air_date_year only when not null and maps stubs as tv", async () => {
+      const body = { results: [{ id: 9, name: "Lost", first_air_date: "2004-09-22", poster_path: null }] };
+      const a = withBody(body);
+      const stubs = await a.tmdb.searchShow("Lost", 2004);
+      expect(stubs[0]).toMatchObject({ kind: "title", media_type: "tv", tmdb_id: 9, name: "Lost", release_date: "2004-09-22" });
+      expect(a.lastUrl().pathname).toBe("/3/search/tv");
+      expect(a.lastUrl().searchParams.get("first_air_date_year")).toBe("2004");
+      const b = withBody(body);
+      await b.tmdb.searchShow("Lost", null);
+      expect(b.lastUrl().searchParams.has("first_air_date_year")).toBe(false);
+    });
+
+    it("all three retry once after a 429", async () => {
+      const calls: Array<(t: ReturnType<typeof createTmdb>) => Promise<unknown>> = [
+        (t) => t.findByImdb("tt1"),
+        (t) => t.searchMovie("x", 2000),
+        (t) => t.searchShow("x", null),
+      ];
+      for (const call of calls) {
+        const fetchFn = vi
+          .fn()
+          .mockResolvedValueOnce(json({}, 429, { "retry-after": "1" }))
+          .mockResolvedValueOnce(json({ results: [], movie_results: [], tv_results: [] }));
+        const sleep = vi.fn(async () => {});
+        const tmdb = createTmdb({ token: "t", fetch: fetchFn as unknown as typeof fetch, sleep });
+        await call(tmdb);
+        expect(fetchFn).toHaveBeenCalledTimes(2);
+        expect(sleep).toHaveBeenCalledWith(1000);
+      }
+    });
+  });
+
   it("times out a request that never settles with TmdbError 504", async () => {
     let signal: AbortSignal | undefined;
     const fetchFn = vi.fn((_url: string, init?: RequestInit) => {

@@ -1,0 +1,17 @@
+[
+  {
+    "rated_at": "2026-03-02T09:00:00.000Z",
+    "rating": 9,
+    "type": "movie",
+    "movie": {
+      "title": "The Long Intermission",
+      "year": 2026,
+      "ids": {
+        "trakt": 1001,
+        "slug": "the-long-intermission-2026",
+        "imdb": "tt9000001",
+        "tmdb": 900000001
+      }
+    }
+  }
+]

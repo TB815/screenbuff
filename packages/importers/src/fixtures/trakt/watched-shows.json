@@ -1,0 +1,31 @@
+[
+  {
+    "plays": 3,
+    "last_watched_at": "2026-05-03T20:00:00.000Z",
+    "last_updated_at": "2026-05-03T20:00:00.000Z",
+    "show": {
+      "title": "Harbor Lights",
+      "year": 2025,
+      "ids": {
+        "trakt": 2001,
+        "slug": "harbor-lights",
+        "tvdb": 1,
+        "imdb": "tt9000002",
+        "tmdb": 900000002
+      }
+    },
+    "seasons": [
+      {
+        "number": 1,
+        "episodes": [
+          { "number": 1, "plays": 1, "last_watched_at": "2026-05-01T20:00:00.000Z" },
+          { "number": 2, "plays": 2, "last_watched_at": "2026-05-02T20:00:00.000Z" }
+        ]
+      },
+      {
+        "number": 2,
+        "episodes": [{ "number": 1, "plays": 1, "last_watched_at": "2026-05-03T20:00:00.000Z" }]
+      }
+    ]
+  }
+]

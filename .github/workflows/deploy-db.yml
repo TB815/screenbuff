@@ -80,9 +80,10 @@ jobs:
           CATALOG_CRON_SECRET: ${{ secrets.CATALOG_CRON_SECRET }}
 
       # Ships the Edge Functions (supabase/functions) after the database they rely on. Each
-      # function's deno.json points at packages/catalog, and the Supabase CLI bundles those files in.
+      # function's deno.json points at packages/catalog (import's also at packages/importers), and the
+      # Supabase CLI bundles those files in.
       # Only the access token is needed here, not the database password.
       - name: Deploy Edge Functions to screenbuff-prod
-        run: pnpm exec supabase functions deploy catalog catalog-refresh --remote=sxgpbmbfyqaerxruxsej --yes
+        run: pnpm exec supabase functions deploy catalog catalog-refresh import --remote=sxgpbmbfyqaerxruxsej --yes
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
