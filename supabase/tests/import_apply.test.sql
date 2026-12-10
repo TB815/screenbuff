@@ -1,5 +1,5 @@
 begin;
-select plan(68);
+select plan(71);
 
 -- The import worker's SQL side (20261210000002_import_apply.sql): apply_import_item's rules,
 -- finish_import_job, import_local_title, and the hardened claim/match functions.
@@ -85,6 +85,8 @@ insert into jobs select 1, pg_temp.start(
      "watchedOn":"2026-01-03","dated":true,"rating":4,"review":"Other","rewatch":false,"liked":false},
     {"ref":"log:show3","kind":"log","title":{"media":"tv","name":"Harbor Lights","year":2025},
      "watchedOn":"2026-01-04","dated":true,"rating":2,"review":"Third","rewatch":false,"liked":false},
+    {"ref":"log:appshow","kind":"log","title":{"media":"tv","name":"App Show","year":2024},
+     "watchedOn":"2026-01-04","dated":true,"rating":3,"review":"Imported words","rewatch":false,"liked":false},
     {"ref":"wl:1","kind":"watchlist","title":{"media":"movie","name":"Amélie Rêve","year":2025},"addedOn":"2026-02-01"},
     {"ref":"wl:2","kind":"watchlist","title":{"media":"movie","name":"Amélie Rêve","year":2025},"addedOn":"2026-02-02"},
     {"ref":"fav:1","kind":"favorite","title":{"media":"movie","name":"The Long Intermission","year":2026},"position":1},
@@ -142,7 +144,23 @@ select is(pg_temp.apply('log:show3', (select show from ids)), 'already_logged',
   'show: nothing empty left to fill is a skip');
 select is(
   (select count(*) from public.logs where user_id = 'aaaaaaaa-0000-0000-0000-0000000000a5' and kind = 'show'),
-  1::bigint, 'show: still one show log');
+  1::bigint, 'show: still one show log for the imported show');
+
+-- A show log made in the app is never filled in, even where it is empty (R9).
+insert into public.titles (media_type, tmdb_id, name, slug) values ('tv', 990100000, 'App Show', 'app-show');
+insert into public.logs (user_id, title_id, kind, source)
+select 'aaaaaaaa-0000-0000-0000-0000000000a5', id, 'show', 'app' from public.titles where tmdb_id = 990100000 and media_type = 'tv';
+select is(pg_temp.apply('log:appshow', (select id from public.titles where tmdb_id = 990100000 and media_type = 'tv')),
+  'already_logged', 'show: an app-made show log is skipped');
+select is(
+  (select coalesce(rating::text, 'null') || '/' || coalesce(review, 'null') || '/' || source from public.logs l
+     join public.titles t on t.id = l.title_id
+     where l.user_id = 'aaaaaaaa-0000-0000-0000-0000000000a5' and t.tmdb_id = 990100000),
+  'null/null/app', 'show: the app-made log keeps its empty rating and review');
+select is(
+  (select count(*) from public.log_import_refs r join public.logs l on l.id = r.log_id
+     join public.titles t on t.id = l.title_id where t.tmdb_id = 990100000),
+  0::bigint, 'show: the app-made log is not marked as imported');
 
 -- ---------------------------------------------------------------- watchlist, favorites, lists, episodes
 
@@ -199,10 +217,10 @@ select is(
   (select status || '/' || applied || '/' || skipped || '/' || unmatched || '/' || (finished_at is not null)::text
           || '/' || (locked_until is null)::text
      from public.import_jobs where id = (select id from jobs where n = 1)),
-  'done/8/5/2/true/true', 'finish: exact counts (failed items count as unmatched), finished, lease cleared');
+  'done/8/6/2/true/true', 'finish: exact counts (failed items count as unmatched), finished, lease cleared');
 select is(
   (select count(*) from public.import_items where job_id = (select id from jobs where n = 1)),
-  15::bigint, 'finish: counts add up to the items');
+  16::bigint, 'finish: counts add up to the items');
 
 -- The person sees failed items in the "pick the right one" list too.
 set local role authenticated;
@@ -238,7 +256,7 @@ select is(pg_temp.apply('left:2', (select movie2 from ids)), 'applied', 'match: 
 select is(public.finish_import_job((select id from jobs where n = 1)), 'done', 'finish: then done');
 select is(
   (select applied || '/' || skipped || '/' || unmatched from public.import_jobs where id = (select id from jobs where n = 1)),
-  '10/5/0', 'finish: counts updated');
+  '10/6/0', 'finish: counts updated');
 
 -- ---------------------------------------------------------------- re-import
 

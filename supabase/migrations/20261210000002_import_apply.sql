@@ -140,10 +140,13 @@ begin
     if exists (select 1 from public.log_import_refs r where r.user_id = uid and r.ref = item.ref) then
       v_result := 'already_imported';
     elsif v_media = 'tv' then
-      -- One show log per person: an existing one only gets a rating or review it doesn't have.
+      -- One show log per person. An imported one only gets a rating or review it doesn't have; one
+      -- made in the app is never touched (filling its review would put imported text in feeds).
       select l.* into v_existing from public.logs l
         where l.user_id = uid and l.title_id = p_title and l.kind = 'show' for update;
-      if found then
+      if found and v_existing.source <> 'import' then
+        v_result := 'already_logged';
+      elsif found then
         if (v_existing.rating is null and v_rating is not null)
            or (v_existing.review is null and v_review is not null) then
           update public.logs l
