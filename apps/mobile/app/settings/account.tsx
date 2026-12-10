@@ -55,6 +55,16 @@ export default function AccountSettings() {
           variant="secondary"
           onPress={() => router.push("/settings/notifications")}
         />
+        <Button
+          label="Import your history"
+          variant="secondary"
+          onPress={() => router.push("/settings/import")}
+        />
+        <Button
+          label="Download my data"
+          variant="secondary"
+          onPress={() => router.push("/settings/export")}
+        />
       </YStack>
       <Body color="$textSoft">
         Deleting your account removes your profile and everything you&apos;ve logged.

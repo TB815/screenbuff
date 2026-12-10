@@ -1,0 +1,65 @@
+# Someone signed in opens Settings -> Account -> "Import your history": the four source cards
+# show, with "Coming soon" on Serializd. Back, then "Download my data" opens the share sheet.
+# (The test phone can't pick a file, so choosing one isn't covered here; the web tests cover it.)
+appId: app.screenbuff
+name: import_and_export
+---
+- evalScript: ${output.id = 'm_' + Date.now()}  # 15 characters; usernames allow at most 20
+- runFlow:
+    file: common/sign_in.yaml
+    env:
+      EMAIL: ${output.id + '@example.test'}
+- tapOn:
+    id: "username"
+- inputText: ${output.id}
+# (No hideKeyboard: the test phone has no on-screen keyboard, and Maestro "hides" it by
+# pressing Back, which closes the screen instead.)
+- tapOn: "Save username"
+# New accounts see the three setup screens first; skip them all.
+- runFlow: common/skip_setup.yaml
+- extendedWaitUntil:
+    visible: ${'Welcome, @' + output.id}
+    timeout: 15000
+# Settings live on the Profile tab.
+- tapOn:
+    id: "tab-profile"
+- scrollUntilVisible:
+    element: "Account settings"
+    direction: DOWN
+- tapOn: "Account settings"
+- assertVisible: "Your account"
+- scrollUntilVisible:
+    element: "Import your history"
+    direction: DOWN
+- tapOn: "Import your history"
+- extendedWaitUntil:
+    visible: "Letterboxd"
+    timeout: 15000
+# Four cards. Three of them share the "Choose file" button label, so each is found by its name.
+- assertVisible: "Letterboxd"
+- assertVisible: "IMDb"
+- assertVisible: "Trakt"
+- scrollUntilVisible:
+    element: "Serializd"
+    direction: DOWN
+- assertVisible: "Coming soon"
+# Back to the account screen, then on to the download.
+- tapOn: "Back"
+- assertVisible: "Your account"
+- scrollUntilVisible:
+    element: "Download my data"
+    direction: DOWN
+- tapOn: "Download my data"
+- extendedWaitUntil:
+    visible: "Everything you.ve added to Screenbuff.*"
+    timeout: 15000
+- assertVisible: "Everything you've added to Screenbuff.*"
+- tapOn: "Download my data"
+# The system share sheet opens over the app, titled with the name we gave it.
+- extendedWaitUntil:
+    visible: "Save your Screenbuff data"
+    timeout: 30000
+- assertVisible: "Save your Screenbuff data"
+# Back closes the sheet and leaves us on the export screen.
+- back
+- assertVisible: "Everything you've added to Screenbuff.*"

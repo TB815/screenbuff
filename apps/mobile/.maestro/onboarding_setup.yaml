@@ -1,5 +1,6 @@
 # A new person goes through setup: a username, then a favorite film, then a streaming service,
-# then Home. Their profile shows the favorite. Uses the seed fixtures in supabase/seed.sql
+# then the optional import step (skipped), then Home. Their profile shows the favorite. Uses the
+# seed fixtures in supabase/seed.sql
 # (The Long Intermission is movie 900000001; Lantern+ is a streaming provider).
 appId: app.screenbuff
 name: onboarding_setup
@@ -35,6 +36,10 @@ name: onboarding_setup
     timeout: 15000
 - tapOn: "Lantern+"
 - tapOn: "Done"
+- extendedWaitUntil:
+    visible: "Coming from Letterboxd?"
+    timeout: 15000
+- tapOn: "Skip for now"
 - extendedWaitUntil:
     visible: ${'Welcome, @' + output.id}
     timeout: 15000

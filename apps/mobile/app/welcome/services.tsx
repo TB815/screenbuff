@@ -20,8 +20,8 @@ type Provider = { id: number; name: string; display_priority: number | null };
 
 /**
  * Setup step 2, "Which services do you have?": tap the streaming services you have. "Done"
- * saves them; both buttons then mark setup finished and go Home. (Importing history comes
- * later, so it's always skipped for now.) Same words and analytics as the web's ServicesForm.
+ * saves them; both buttons then mark setup finished and go on to the optional import step.
+ * Same words and analytics as the web's ServicesForm.
  */
 export default function Services() {
   const router = useRouter();
@@ -81,11 +81,11 @@ export default function Services() {
       return;
     }
     if (save && picked.length > 0) track("services_picked", { count: picked.length });
-    // Once per person: not when someone already set up comes back and presses Done.
-    if (completedNow) track("onboarding_completed", { skipped_import: true });
-    // Load the finished setup first, so the gate lets us into Home.
+    // Load the finished setup first, so the gate lets us on. The import step sends
+    // onboarding_completed (it knows whether the person skipped importing); "new" tells it this
+    // is their first time through, not a return visit.
     await refreshProfile();
-    router.replace("/home");
+    router.replace(completedNow ? "/welcome/import?new=1" : "/welcome/import");
   }
 
   return (
