@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { TmdbError } from "@screenbuff/catalog";
 import type { ImportItem } from "../types.ts";
 import { bundleFor, fakeImportDb, fakeTmdb, logItem, movie, workerDeps } from "./fakes.ts";
-import { runImport } from "./run.ts";
+import { nextRun, runImport } from "./run.ts";
 
 /** A clock that only moves when a test says so. */
 function manualClock() {
@@ -148,5 +148,22 @@ describe("runImport", () => {
       ),
     ).rejects.toThrow("database down");
     expect(db.release).toHaveBeenCalledWith(1);
+  });
+});
+
+describe("nextRun", () => {
+  it("continues the same job while items are left", () => {
+    expect(nextRun(7, { jobId: 7, state: "more" })).toEqual({ job_id: 7 });
+    expect(nextRun(null, { jobId: 3, state: "more" })).toEqual({ job_id: 3 });
+  });
+
+  it("a rescue run (no job id) looks for the next waiting job after finishing one", () => {
+    expect(nextRun(null, { jobId: 3, state: "done" })).toEqual({});
+  });
+
+  it("stops when a kicked job is done or there was nothing to do", () => {
+    expect(nextRun(7, { jobId: 7, state: "done" })).toBeNull();
+    expect(nextRun(null, { jobId: null, state: "idle" })).toBeNull();
+    expect(nextRun(7, { jobId: 7, state: "idle" })).toBeNull();
   });
 });

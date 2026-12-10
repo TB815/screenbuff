@@ -40,7 +40,7 @@ async function newUser(): Promise<{ client: ScreenbuffClient; id: string; userna
 const LI = { media: "movie", name: "The Long Intermission", year: 2026 };
 const AMELIE = { media: "movie", name: "Amélie Rêve", year: 2025 };
 const HARBOR = { media: "tv", name: "Harbor Lights", year: 2025 };
-type Title = { media: string; name: string; year: number };
+type Title = { media: string; name: string; year: number | null };
 const log = (
   ref: string,
   title: Title,
@@ -115,13 +115,29 @@ async function kick(client: ScreenbuffClient, jobId: number): Promise<Response> 
   });
 }
 
-async function runToDone(client: ScreenbuffClient, jobId: number) {
-  const res = await kick(client, jobId);
-  expect(res.status).toBe(202);
-  expect(await res.json()).toEqual({ state: "done" });
+async function status(client: ScreenbuffClient, jobId: number) {
   const { data, error } = await client.rpc("import_status", { p_job: jobId });
   if (error) throw error;
   return data[0]!;
+}
+
+/** Waits for the background work to finish the job. */
+async function waitForDone(client: ScreenbuffClient, jobId: number) {
+  const deadline = Date.now() + 60_000;
+  for (;;) {
+    const s = await status(client, jobId);
+    if (s.status === "done") return s;
+    if (Date.now() > deadline) throw new Error(`import ${jobId} still ${s.status} after 60 s`);
+    await new Promise((r) => setTimeout(r, 250));
+  }
+}
+
+/** Kicks the job (it answers at once and works in the background), then waits for it. */
+async function runToDone(client: ScreenbuffClient, jobId: number) {
+  const res = await kick(client, jobId);
+  expect(res.status).toBe(202);
+  expect(await res.json()).toEqual({ state: "accepted" });
+  return waitForDone(client, jobId);
 }
 
 async function itemStatuses(client: ScreenbuffClient, jobId: number) {
@@ -197,6 +213,33 @@ describe("import worker (local stack)", { timeout: 120_000 }, () => {
     );
     const { error } = await importer.client.rpc("cancel_import", { p_job: jobId });
     if (error) throw error;
+  });
+
+  it("a kick answers 202 at once, before the work is done", async () => {
+    // Enough items that the work outlasts the answer: 300 films that match nothing. No year, so
+    // the worker never searches TMDB for them (a local run with a TMDB token stays quick too).
+    const items = Array.from({ length: 300 }, (_, i) =>
+      log(`letterboxd:diary:slow-${i}`, { media: "movie", name: `No Such Film ${i}`, year: null }),
+    );
+    const { data: jobId, error } = await importer.client.rpc("start_import", {
+      p_source: "letterboxd",
+      p_items: items,
+      p_lists: [],
+    });
+    if (error) throw error;
+    const started = Date.now();
+    const res = await kick(importer.client, jobId);
+    const answeredIn = Date.now() - started;
+    expect(res.status).toBe(202);
+    expect(await res.json()).toEqual({ state: "accepted" });
+    expect(answeredIn).toBeLessThan(5_000);
+    expect((await status(importer.client, jobId)).status).not.toBe("done");
+    // The work still finishes in the background.
+    expect(await waitForDone(importer.client, jobId)).toMatchObject({
+      status: "done",
+      total: 300,
+      unmatched: 300,
+    });
   });
 
   it("refuses a kick without a signed-in token", async () => {

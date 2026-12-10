@@ -6,9 +6,12 @@
 //   - by itself and by .github/workflows/import-worker.yml (hourly, to restart any chain
 //     that stopped), with the CATALOG_CRON_SECRET secret in the x-cron-secret header. That runs the
 //     given job, or the oldest one waiting.
-// Each call works for up to 100 seconds. If items are left, it calls itself again in the
-// background before answering. The logic lives in packages/importers/src/worker.
-import { runImport } from "@screenbuff/importers";
+// Once the caller is checked it answers 202 { state: "accepted" } at once and does the work in the
+// background (EdgeRuntime.waitUntil), for up to 100 seconds, inside Supabase's 150-second limit.
+// Then, if items are left, or if this was a rescue run that finished a job, it calls itself again;
+// that call returns as soon as the next run has accepted. The logic lives in
+// packages/importers/src/worker.
+import { nextRun, runImport } from "@screenbuff/importers";
 import { secretsMatch } from "@screenbuff/catalog";
 import { catalogDbFromEnv, CORS_HEADERS, env, json, tmdbFromEnv } from "../_shared/catalog-db.ts";
 import { importDb, jobOwner, serviceClientFromEnv, userIdFromToken } from "../_shared/import-db.ts";
@@ -27,19 +30,38 @@ function isId(v: unknown): v is number {
   return typeof v === "number" && Number.isInteger(v) && v > 0 && v <= MAX_INT;
 }
 
-/** Starts the next run without waiting for it; the cron job catches it if this call is lost. */
-function continueInBackground(jobId: number | null, secret: string) {
+/** Starts the next run. Returns once that run has accepted (it answers before working). */
+async function callSelf(body: { job_id?: number }, secret: string): Promise<void> {
   const url = env("SUPABASE_URL");
-  if (!url || typeof EdgeRuntime === "undefined") return;
-  EdgeRuntime.waitUntil(
-    fetch(`${url}/functions/v1/import`, {
+  if (!url) return;
+  try {
+    const res = await fetch(`${url}/functions/v1/import`, {
       method: "POST",
       headers: { "content-type": "application/json", "x-cron-secret": secret },
-      body: JSON.stringify(jobId === null ? {} : { job_id: jobId }),
-    })
-      .then((res) => res.body?.cancel())
-      .catch((err) => console.warn("import: could not start the next run", err)),
-  );
+      body: JSON.stringify(body),
+    });
+    await res.body?.cancel();
+    if (res.status !== 202) console.warn(`import: next run answered ${res.status}`);
+  } catch (err) {
+    // The hourly cron picks the job up again.
+    console.warn("import: could not start the next run", err);
+  }
+}
+
+/** One run, then the next call if one is needed. Never throws: it runs after the answer is sent. */
+async function work(jobId: number | null, secret: string | undefined): Promise<void> {
+  try {
+    const result = await runImport(
+      { tmdb, db, catalog, clock: () => Date.now() },
+      jobId,
+      BUDGET_MS,
+    );
+    const next = nextRun(jobId, result);
+    if (next && secret) await callSelf(next, secret);
+  } catch (err) {
+    // The lease was released; the cron (or the person's next kick) retries.
+    console.error("import: run failed", err);
+  }
 }
 
 Deno.serve(async (req) => {
@@ -78,13 +100,10 @@ Deno.serve(async (req) => {
       }
     }
 
-    const result = await runImport(
-      { tmdb, db, catalog, clock: () => Date.now() },
-      jobId,
-      BUDGET_MS,
-    );
-    if (result.state === "more" && secret) continueInBackground(result.jobId, secret);
-    return json({ state: result.state }, 202, CORS_HEADERS);
+    const run = work(jobId, secret);
+    if (typeof EdgeRuntime !== "undefined") EdgeRuntime.waitUntil(run);
+    else await run; // only outside Supabase's runtime
+    return json({ state: "accepted" }, 202, CORS_HEADERS);
   } catch (err) {
     console.error("import: unexpected error", err);
     return json({ error: "internal" }, 500, CORS_HEADERS);

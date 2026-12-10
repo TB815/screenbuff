@@ -48,3 +48,14 @@ export async function runImport(
     throw err;
   }
 }
+
+/**
+ * What the `import` function does after a run: call itself again with this body, or stop (null).
+ * A job with items left continues. A rescue run (started without a job id) that finished a job
+ * looks for the next waiting one, until a run finds nothing (idle), so one cron call drains them all.
+ */
+export function nextRun(requested: number | null, result: RunResult): { job_id?: number } | null {
+  if (result.state === "more" && result.jobId !== null) return { job_id: result.jobId };
+  if (result.state === "done" && requested === null) return {};
+  return null;
+}
