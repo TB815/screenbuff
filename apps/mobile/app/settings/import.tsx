@@ -162,6 +162,16 @@ export default function ImportScreen() {
     };
   }, [jobId, refresh, source]);
 
+  /** Deletes a file if it can; a leftover in the cache folder is harmless, so failures are ignored. */
+  function removeQuietly(uri: string) {
+    try {
+      const file = new File(uri);
+      if (file.exists) file.delete();
+    } catch {
+      // best effort
+    }
+  }
+
   async function choose(which: ImportSource, sourceName: string) {
     setError(undefined);
     setReading(true);
@@ -190,6 +200,7 @@ export default function ImportScreen() {
         }
       }
       if (size !== undefined && size > MAX_FILE_BYTES) {
+        removeQuietly(asset.uri);
         setError(fileErrorCopy("too_big", sourceName));
         return;
       }
@@ -201,6 +212,9 @@ export default function ImportScreen() {
       } catch (e) {
         setError(fileErrorCopy(e instanceof ImportFileError ? e.code : "unreadable", sourceName));
         return;
+      } finally {
+        // The picker copied the file into this app's cache; once read it isn't needed.
+        removeQuietly(asset.uri);
       }
       try {
         const id = await startImport(supabase(), bundle);
@@ -327,6 +341,9 @@ export default function ImportScreen() {
           <YStack testID="import-source-serializd">
             <ImportSourceCard source="serializd" />
           </YStack>
+          <Body color="$textMuted">
+            Lists you import show on your profile like your other lists.
+          </Body>
         </YStack>
       </Scroller>
 
