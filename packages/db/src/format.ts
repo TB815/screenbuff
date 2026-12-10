@@ -88,3 +88,25 @@ export function groupByMonth<E extends { watched_on: string }>(
   }
   return groups;
 }
+
+/**
+ * How long ago something happened, short: "now", "5m", "3h", "2d", then the date ("Mar 2", with
+ * the year when it isn't this year). For comments.
+ */
+export function timeAgo(iso: string, now: Date = new Date()): string {
+  const then = new Date(iso);
+  const minutes = Math.floor((now.getTime() - then.getTime()) / 60_000);
+  if (minutes < 1) return "now";
+  if (minutes < 60) return `${minutes}m`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours}h`;
+  const days = Math.floor(hours / 24);
+  if (days < 7) return `${days}d`;
+  const date = `${MONTHS[then.getMonth()]} ${then.getDate()}`;
+  return then.getFullYear() === now.getFullYear() ? date : `${date}, ${then.getFullYear()}`;
+}
+
+/** "0 likes", "1 like", "1,204 likes". */
+export function likeCountLabel(count: number): string {
+  return count === 1 ? "1 like" : `${count.toLocaleString("en-US")} likes`;
+}

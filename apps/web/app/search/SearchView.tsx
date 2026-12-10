@@ -2,7 +2,14 @@
 
 import { track } from "@screenbuff/analytics";
 import { imageUrl, personPath, titlePath } from "@screenbuff/catalog";
-import { searchCatalog, type SearchResult } from "@screenbuff/db";
+import {
+  searchCatalog,
+  searchPeopleAndLists,
+  searchStatus,
+  type PeopleListResult,
+  type SearchHalf,
+  type SearchResult,
+} from "@screenbuff/db";
 import { Body, EmptyState, Heading, Poster, SearchField, Skeleton } from "@screenbuff/ui";
 import Image from "next/image";
 import { useEffect, useState } from "react";
@@ -10,14 +17,9 @@ import { XStack, YStack } from "tamagui";
 import { createClient } from "../../lib/supabase/browser";
 import { Content, Grid } from "../components/Content";
 import { BlockLink } from "../components/TextLink";
+import { PeopleAndLists } from "./PeopleAndLists";
 
 const DEBOUNCE_MS = 250;
-
-type State =
-  | { phase: "idle" }
-  | { phase: "loading" }
-  | { phase: "done"; results: SearchResult[] }
-  | { phase: "failed" };
 
 function resultPath(r: SearchResult): string {
   if (r.kind === "person") return personPath(r);
@@ -90,7 +92,9 @@ function Group({ title, results }: { title: string; results: SearchResult[] }) {
 export function SearchView({ initialQuery }: { initialQuery: string }) {
   const [text, setText] = useState(initialQuery);
   const [query, setQuery] = useState(initialQuery.trim());
-  const [state, setState] = useState<State>({ phase: "idle" });
+  // The catalog, and Screenbuff's own people and lists. Each shows as soon as it's in.
+  const [titles, setTitles] = useState<SearchHalf<SearchResult>>();
+  const [social, setSocial] = useState<SearchHalf<PeopleListResult>>();
 
   useEffect(() => {
     const timer = setTimeout(() => setQuery(text.trim()), DEBOUNCE_MS);
@@ -103,25 +107,35 @@ export function SearchView({ initialQuery }: { initialQuery: string }) {
     if (`${window.location.pathname}${window.location.search}` !== url) {
       window.history.replaceState(null, "", url);
     }
-    if (!query) {
-      setState({ phase: "idle" });
-      return;
-    }
+    setTitles(undefined);
+    setSocial(undefined);
+    if (!query) return;
     let stale = false;
-    setState({ phase: "loading" });
-    searchCatalog(createClient(), query)
-      .then((results) => {
+    const client = createClient();
+    searchCatalog(client, query).then(
+      (results) => {
         if (stale) return;
-        setState({ phase: "done", results });
+        setTitles(results);
         track("title_searched", { results: results.length });
-      })
-      .catch(() => {
-        if (!stale) setState({ phase: "failed" });
-      });
+      },
+      () => {
+        if (!stale) setTitles(null);
+      },
+    );
+    searchPeopleAndLists(client, query).then(
+      (results) => {
+        if (!stale) setSocial(results);
+      },
+      () => {
+        if (!stale) setSocial(null);
+      },
+    );
     return () => {
       stale = true;
     };
   }, [query]);
+
+  const status = query ? searchStatus(titles, social) : null;
 
   return (
     <Content>
@@ -137,31 +151,21 @@ export function SearchView({ initialQuery }: { initialQuery: string }) {
           />
         </YStack>
 
-        {state.phase === "idle" ? (
-          <Body color="$textMuted">Search for a movie, a show or a person.</Body>
-        ) : null}
-        {state.phase === "loading" ? (
+        {!query ? <Body color="$textMuted">Search for a movie, a show or a person.</Body> : null}
+        {status === "searching" ? (
           <YStack gap={12} aria-busy role="status" aria-label="Searching">
             {[0, 1, 2].map((i) => (
               <Skeleton key={i} width="100%" height={64} />
             ))}
           </YStack>
         ) : null}
-        {state.phase === "failed" ? (
+        {status === "failed" ? (
           <EmptyState glyph="!" title="We couldn't search right now. Try again in a minute." />
         ) : null}
-        {state.phase === "done" && state.results.length === 0 ? (
-          <EmptyState title="Nothing yet. Try a different spelling?" />
-        ) : null}
-        {state.phase === "done" ? (
-          <>
-            <Group
-              title="Movies & shows"
-              results={state.results.filter((r) => r.kind === "title")}
-            />
-            <Group title="People" results={state.results.filter((r) => r.kind === "person")} />
-          </>
-        ) : null}
+        {status === "empty" ? <EmptyState title="Nothing yet. Try a different spelling?" /> : null}
+        <Group title="Movies & shows" results={titles?.filter((r) => r.kind === "title") ?? []} />
+        <Group title="Cast & crew" results={titles?.filter((r) => r.kind === "person") ?? []} />
+        <PeopleAndLists results={social ?? []} />
       </YStack>
     </Content>
   );

@@ -15,6 +15,7 @@ import {
   withLike,
   getRatingSummary,
   getTitleReviews,
+  isOnWatchlist,
   loadTitle,
   ratingCountLabel,
   REVIEWS_PAGE_SIZE,
@@ -56,6 +57,7 @@ import { useAuth } from "../lib/auth";
 import { coachSeen, markCoachSeen } from "../lib/coach";
 import { supabase } from "../lib/supabase";
 import { EpisodesTab } from "./EpisodesTab";
+import { ListActions } from "./ListActions";
 import { Loading, NotFound, Unavailable } from "./LoadStates";
 import { LogSheet } from "./LogSheet";
 import { PressRow } from "./PressRow";
@@ -75,6 +77,8 @@ interface TitleData {
   myTop5: Top5Row[];
   /** Episodes of this show they've checked off. */
   watchedEpisodeIds: number[];
+  /** Whether it is on their watchlist. */
+  onWatchlist: boolean;
 }
 
 /** Everything the screen shows, loaded the same way as the web's title page (titleRoute.tsx). */
@@ -95,11 +99,12 @@ async function loadTitleScreen(
       signedIn ? getMyLogsForTitle(client, title.id) : Promise.resolve<Log[]>([]),
     ]);
     const { showLog } = myTitleLogs(myLogs, mediaType === "tv");
-    const [myTop5, watched] = await Promise.all([
+    const [myTop5, watched, onWatchlist] = await Promise.all([
       showLog ? getTop5(client, showLog.id) : Promise.resolve<Top5Row[]>([]),
       signedIn && mediaType === "tv"
         ? getMyEpisodeWatches(client, title.id)
         : Promise.resolve(new Set<number>()),
+      signedIn ? isOnWatchlist(client, title.id) : Promise.resolve(false),
     ]);
     return {
       status: "ok",
@@ -111,6 +116,7 @@ async function loadTitleScreen(
         myLogs,
         myTop5,
         watchedEpisodeIds: [...watched],
+        onWatchlist,
       },
     };
   } catch {
@@ -132,28 +138,33 @@ export function TitleScreen({
   const [loaded, setLoaded] = useState<Loaded<TitleData> | null>(null);
   // Bumped by "Try again" to load once more.
   const [attempt, setAttempt] = useState(0);
+  // Counts loads: only the newest may fill the screen.
+  const run = useRef(0);
 
   // Wait until we know whether someone is signed in, so the screen loads once, not twice.
   const authKnown = state.status !== "loading";
 
   useEffect(() => {
     if (!authKnown) return;
-    // Only the newest load may fill the screen (signing in reloads it, for "You rated it").
-    let stale = false;
+    // Signing in loads it again, for "You rated it".
+    const mine = ++run.current;
     setLoaded(null);
     void loadTitleScreen(mediaType, param, signedIn).then((next) => {
-      if (!stale) setLoaded(next);
+      if (mine === run.current) setLoaded(next);
     });
     return () => {
-      stale = true;
+      run.current++;
     };
   }, [authKnown, mediaType, param, signedIn, attempt]);
 
   // After logging, or coming back from the Top 5 editor: load again without the skeleton, so
   // the screen (and the tab you were on) stays put while it refreshes.
   const reload = useCallback(() => {
+    const mine = ++run.current;
     void loadTitleScreen(mediaType, param, signedIn).then((next) => {
-      if (next.status === "ok") setLoaded(next);
+      if (mine !== run.current) return;
+      // Keep what's showing if this fails.
+      setLoaded((current) => (next.status === "ok" || !current ? next : current));
     });
   }, [mediaType, param, signedIn]);
   const focused = useRef(false);
@@ -283,6 +294,7 @@ function TitleBody({
           variant={myRating !== null ? "secondary" : "primary"}
           onPress={openLog}
         />
+        <ListActions data={data} signedIn={signedIn} onChanged={onChanged} />
         {trailer ? (
           <Button
             label="Watch the trailer"
@@ -457,6 +469,8 @@ function ReviewsTab({
           text={r.review}
           spoiler={r.contains_spoilers}
           imported={r.source === "import"}
+          href={`/review/${r.log_id}`}
+          onOpen={() => router.push(`/review/${r.log_id}`)}
           likes={r.like_count}
           liked={r.liked_by_me}
           canLike={r.user_id !== viewerId}

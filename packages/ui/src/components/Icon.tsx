@@ -1,6 +1,7 @@
 import {
   AlignLeft,
   BadgeCheck,
+  Bell,
   BookmarkPlus,
   Calendar,
   Check,
@@ -14,6 +15,7 @@ import {
   Heart,
   House,
   List,
+  Lock,
   type LucideIcon,
   MessageCircle,
   Plus,
@@ -27,6 +29,7 @@ import {
   UserPlus,
   X,
 } from "lucide-react-native";
+import { Platform } from "react-native";
 import { View } from "tamagui";
 import { useThemeColor } from "./themeColor";
 
@@ -36,6 +39,7 @@ const icons = {
   star: Star, // rate
   heart: Heart, // like
   list: List,
+  lock: Lock, // private account
   "bookmark-plus": BookmarkPlus, // watchlist
   share: Share,
   "message-circle": MessageCircle, // comment
@@ -57,6 +61,7 @@ const icons = {
   "align-left": AlignLeft, // has a review
   house: House, // Home tab
   user: User, // Profile tab
+  bell: Bell, // notifications
   "grip-vertical": GripVertical, // drag handle (Top 5 reorder)
 } satisfies Record<string, LucideIcon>;
 
@@ -81,6 +86,9 @@ export function Icon({ name, size = 20, label, color = "$text" }: IconProps) {
       role={label ? "img" : undefined}
       aria-label={label}
       aria-hidden={label ? undefined : true}
+      // On phones a labelled icon must be its own element, or Android folds the view away and
+      // its name with it, so screen readers never say "Private account" by the lock.
+      accessible={label && Platform.OS !== "web" ? true : undefined}
       width={size}
       height={size}
       flexShrink={0}

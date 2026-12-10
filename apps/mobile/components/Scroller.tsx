@@ -31,6 +31,8 @@ export function Scroller({
         <ScrollView
           contentContainerStyle={{ flexGrow: 1, paddingHorizontal: 16, paddingBottom: 32 }}
           keyboardShouldPersistTaps="handled"
+          // iPhones: keep the field being typed in above the keyboard (Android does this itself).
+          automaticallyAdjustKeyboardInsets
           refreshControl={
             onRefresh ? (
               <RefreshControl refreshing={refreshing ?? false} onRefresh={onRefresh} />

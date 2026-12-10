@@ -8,6 +8,7 @@ import {
   getRatingSummary,
   getTitleReviews,
   getTop5,
+  isOnWatchlist,
   type BestEpisode,
   type Log,
   type Top5Row,
@@ -52,11 +53,12 @@ export async function TitleRoute({ mediaType, param }: { mediaType: MediaType; p
     viewer ? getMyLogsForTitle(client, title.id) : Promise.resolve<Log[]>([]),
   ]);
   const showLog = myLogs.find((log) => log.kind === "show");
-  const [myTop5, watched] = await Promise.all([
+  const [myTop5, watched, onWatchlist] = await Promise.all([
     showLog ? getTop5(client, showLog.id) : Promise.resolve<Top5Row[]>([]),
     viewer && mediaType === "tv"
       ? getMyEpisodeWatches(client, title.id)
       : Promise.resolve(new Set<number>()),
+    viewer ? isOnWatchlist(client, title.id) : Promise.resolve(false),
   ]);
 
   return (
@@ -69,6 +71,7 @@ export async function TitleRoute({ mediaType, param }: { mediaType: MediaType; p
       myLogs={myLogs}
       myTop5={myTop5}
       watchedEpisodeIds={[...watched]}
+      onWatchlist={onWatchlist}
     />
   );
 }

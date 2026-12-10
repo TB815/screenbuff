@@ -14,6 +14,18 @@ export const NOTIFICATION_KINDS = [
 
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
 
+/** The name of each kind's switch in notification settings. */
+export const NOTIFICATION_LABELS: Record<NotificationKind, string> = {
+  follow: "New followers",
+  follow_request: "Follow requests",
+  follow_accepted: "Accepted requests",
+  review_like: "Likes on your reviews",
+  list_like: "Likes on your lists",
+  comment: "Comments",
+  mention: "Mentions",
+  list_invite: "List invitations",
+};
+
 export type NotificationItem = {
   id: number;
   kind: NotificationKind;
@@ -33,7 +45,9 @@ export type NotificationItem = {
 
 /** Where tapping a notification goes. The list page redirects to the list's own address. */
 export function notificationHref(
-  item: Pick<NotificationItem, "kind" | "logId" | "listId"> & { actor: { username: string | null } },
+  item: Pick<NotificationItem, "kind" | "logId" | "listId"> & {
+    actor: { username: string | null };
+  },
 ): string {
   switch (item.kind) {
     case "follow":
@@ -81,6 +95,19 @@ export function notificationText(
   }
 }
 
+export const NOTIFICATIONS_PAGE_SIZE = 30;
+
+/** The bell's spoken name. `unread` is null when we can't tell. */
+export function bellLabel(unread: number | null): string {
+  return unread === null ? "Notifications" : `Notifications, ${unread} unread`;
+}
+
+/** The number on the bell, or null for no badge. */
+export function bellBadge(unread: number | null): string | null {
+  if (!unread) return null;
+  return unread > 99 ? "99+" : String(unread);
+}
+
 /** Where the next page starts: the last notification of the page before. */
 export type NotificationCursor = { at: string; id: number };
 
@@ -99,7 +126,7 @@ export async function getNotifications(
     )
     .order("created_at", { ascending: false })
     .order("id", { ascending: false })
-    .limit(options.limit ?? 30);
+    .limit(options.limit ?? NOTIFICATIONS_PAGE_SIZE);
   if (options.before) {
     const { at, id } = options.before;
     if (!isIsoTimestamp(at) || !Number.isInteger(id)) {

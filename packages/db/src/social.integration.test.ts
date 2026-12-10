@@ -25,7 +25,9 @@ import {
   createList,
   deleteList,
   getList,
+  getListInvites,
   getListsContaining,
+  getSharedLists,
   getUserLists,
   inviteCollaborator,
   leaveList,
@@ -33,6 +35,7 @@ import {
   ListError,
   removeCollaborator,
   unlikeList,
+  updateList,
 } from "./lists";
 import { deleteComment, getComments, postComment, CommentError } from "./comments";
 import {
@@ -43,6 +46,8 @@ import {
   unreadNotificationCount,
 } from "./notifications";
 import { getFeed } from "./feed";
+import { deleteLog, getMyLogsForTitle, likeReview, saveLog, unlikeReview } from "./logs";
+import { getReview } from "./reviews";
 
 const url = process.env.SUPABASE_URL;
 const anonKey = process.env.SUPABASE_ANON_KEY;
@@ -219,6 +224,50 @@ describe("follows, watchlist, lists, comments, notifications and feed (local sta
     expect(await getFeed(alice)).not.toContainEqual(expect.objectContaining({ listId }));
   });
 
+  it("loads one review by its log id, and nothing for a hidden or review-less log", async () => {
+    for (const l of await getMyLogsForTitle(alice, titleId)) await deleteLog(alice, l.id);
+    const input = {
+      titleId,
+      kind: "show" as const,
+      watchedOn: "2026-11-02",
+      rating: 4.5,
+      review: "Moody and lovely.",
+      containsSpoilers: true,
+      isRewatch: false,
+      liked: false,
+    };
+    const { id } = await saveLog(alice, input);
+    try {
+      await unfollowUser(bob, "alice");
+      await likeReview(bob, id);
+      expect(await getReview(bob, id)).toMatchObject({
+        logId: id,
+        author: { id: aliceId, username: "alice" },
+        title: { tmdb_id: 900000002, name: "Harbor Lights" },
+        season: null,
+        rating: 4.5,
+        review: "Moody and lovely.",
+        containsSpoilers: true,
+        watchedOn: "2026-11-02",
+        likeCount: 1,
+        likedByMe: true,
+      });
+      expect(await getReview(alice, id)).toMatchObject({ likeCount: 1, likedByMe: false });
+      await unlikeReview(bob, id);
+
+      await setAccountPrivate(alice, true);
+      expect(await getReview(bob, id)).toBeNull();
+      await setAccountPrivate(alice, false);
+
+      await saveLog(alice, { ...input, review: null }, id);
+      expect(await getReview(alice, id)).toBeNull();
+    } finally {
+      await setAccountPrivate(alice, false);
+      await deleteLog(alice, id);
+    }
+    expect(await getReview(alice, id)).toBeNull();
+  });
+
   it("finds people and lists by search", async () => {
     const results = await searchPeopleAndLists(bob, "alice");
     expect(results).toContainEqual(expect.objectContaining({ kind: "person", username: "alice" }));
@@ -254,6 +303,63 @@ describe("follows, watchlist, lists, comments, notifications and feed (local sta
       reason: "request_not_found",
     });
     await setAccountPrivate(alice, false);
+  });
+
+  it("lists pending invites to the owner and to the invitee only", async () => {
+    await followUser(bob, "alice");
+    await followUser(alice, bobName);
+    const shared = await createList(alice, {
+      name: "Shared picks",
+      description: null,
+      ranked: false,
+      collaborative: true,
+    });
+    try {
+      expect(await getListInvites(alice, shared)).toEqual([]);
+      await inviteCollaborator(alice, shared, bobName);
+      expect((await getListInvites(alice, shared)).map((u) => u.id)).toEqual([bobId]);
+      expect((await getListInvites(bob, shared)).map((u) => u.id)).toEqual([bobId]);
+      await answerListInvite(bob, shared, true);
+      expect(await getListInvites(alice, shared)).toEqual([]);
+      expect((await getList(alice, shared))?.collaborators.map((u) => u.id)).toEqual([bobId]);
+    } finally {
+      await deleteList(alice, shared).catch(() => undefined);
+      await unfollowUser(alice, bobName).catch(() => undefined);
+    }
+  });
+
+  it("gives bob the lists he's on or invited to, and nobody else", async () => {
+    await followUser(bob, "alice");
+    await followUser(alice, bobName);
+    const input = { description: null, ranked: false, collaborative: true };
+    const first = await createList(alice, { ...input, name: "Accepted" });
+    const second = await createList(alice, { ...input, name: "Pending" });
+    const shared = async () => (await getSharedLists(bob)).map((l) => [l.name, l.invited]);
+    try {
+      await addToList(alice, first, titleId, null);
+      await inviteCollaborator(alice, second, bobName);
+      await inviteCollaborator(alice, first, bobName);
+      await answerListInvite(bob, first, true);
+      expect(await shared()).toEqual([
+        ["Pending", true],
+        ["Accepted", false],
+      ]);
+      const accepted = (await getSharedLists(bob))[1]!;
+      expect(accepted).toMatchObject({ id: first, count: 1, owner: { username: "alice" } });
+      expect(accepted.posters).toHaveLength(1);
+      expect(await getSharedLists(alice)).toEqual([]);
+      expect((await getUserLists(alice, bobId)).map((l) => l.id)).not.toContain(first);
+
+      // Closed to friends for now: there's nothing to accept or add to.
+      await updateList(alice, second, { ...input, name: "Pending", collaborative: false });
+      expect(await shared()).toEqual([["Accepted", false]]);
+      await leaveList(bob, first);
+      expect(await shared()).toEqual([]);
+    } finally {
+      await deleteList(alice, first);
+      await deleteList(alice, second);
+      await unfollowUser(alice, bobName);
+    }
   });
 
   it("hides a private collaborator and what they added from strangers", async () => {

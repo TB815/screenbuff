@@ -164,6 +164,35 @@ describe("ReviewCard", () => {
     fireEvent.click(screen.getByRole("button", { name: "Contains spoilers. Tap to show." }));
     expect(screen.getByText(base.text)).toBeTruthy();
   });
+  it("says when a spoiler is uncovered, so its text can be fetched then", () => {
+    const onReveal = vi.fn();
+    wrap(<ReviewCard {...base} text="" spoiler onReveal={onReveal} />);
+    expect(onReveal).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Contains spoilers. Tap to show." }));
+    expect(onReveal).toHaveBeenCalledTimes(1);
+  });
+  it("puts the cover back when the spoiler's text can't be fetched", async () => {
+    wrap(<ReviewCard {...base} text="" spoiler onReveal={() => Promise.reject(new Error("x"))} />);
+    const cover = { name: "Contains spoilers. Tap to show." };
+    fireEvent.click(screen.getByRole("button", cover));
+    expect(screen.queryByRole("button", cover)).toBeNull();
+    expect(await screen.findByRole("button", cover)).toBeTruthy();
+  });
+  it("links to the review's own page only when it has one", () => {
+    const { unmount } = wrap(<ReviewCard {...base} />);
+    expect(screen.queryByRole("link")).toBeNull();
+    unmount();
+    wrap(<ReviewCard {...base} href="/review/7" />);
+    expect(
+      screen.getByRole("link", { name: "Comments on Dana Okafor's review" }).getAttribute("href"),
+    ).toBe("/review/7");
+  });
+  it("lets the app open the review itself, where links do nothing", () => {
+    const onOpen = vi.fn();
+    wrap(<ReviewCard {...base} href="/review/7" onOpen={onOpen} />);
+    fireEvent.click(screen.getByRole("link"));
+    expect(onOpen).toHaveBeenCalledTimes(1);
+  });
   it("likes and reports", () => {
     const onLike = vi.fn();
     const onReport = vi.fn();
@@ -229,6 +258,14 @@ describe("small components", () => {
     expect(s.getAttribute("aria-checked")).toBe("false");
     fireEvent.click(s);
     expect(onChange).toHaveBeenCalledWith(true);
+  });
+  it("Switch does nothing while disabled", () => {
+    const onChange = vi.fn();
+    wrap(<Switch label="Private account" checked disabled onChange={onChange} />);
+    const s = screen.getByRole("switch", { name: "Private account" });
+    expect(s.getAttribute("aria-disabled")).toBe("true");
+    fireEvent.click(s);
+    expect(onChange).not.toHaveBeenCalled();
   });
   it("Chip is a pressed-state button", () => {
     const onPress = vi.fn();

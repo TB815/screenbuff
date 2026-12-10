@@ -9,6 +9,7 @@ Screenbuff uses **PostHog** to count how people use the app: how many sign up, h
 - **No names, emails or IP addresses** are ever sent. People are counted by a random ID only.
 - **No screen recordings, no click tracking.** Only the moments listed below are counted.
 - **Never the words people type**: no search text, review text or usernames.
+- **Page visits are counted by kind of page**: a visit to someone's profile is sent as `/u/[username]` and a list as `/list/[id]`, without the name, and page titles aren't sent at all.
 - Deleting an account also forgets that person on their device.
 
 ## The dashboards
@@ -59,13 +60,13 @@ Each chart has a one-line description. Charts for features that aren't built yet
 | `top5_saved` | Saves their Top 5 episodes for a show | `count` (1–5) |
 | `review_liked` | Likes someone's review | — |
 
-### Lists and friends (piece 3)
+### Lists and friends (live now)
 
 | Moment | When it's counted | Details |
 |---|---|---|
 | `list_created` | Makes a list | `ranked`, `collaborative` (true/false) |
-| `watchlist_added` | Adds to their watchlist | `media_type` |
-| `user_followed` | Follows someone | — |
+| `watchlist_added` | Adds a title to their watchlist (taking one off sends nothing) | `media_type`: `movie` or `tv` |
+| `user_followed` | Taps Follow on someone, or sends a follow request to a private account (counted when the request is sent, not when it is approved) | — |
 | `comment_posted` | Comments on a review or list | — |
 
 ### Bringing history over (piece 4)

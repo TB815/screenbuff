@@ -12,6 +12,7 @@ type PostCommentArgs = Omit<Database["public"]["Functions"]["post_comment"]["Arg
 
 export const COMMENT_MAX = 1000;
 export const MENTION_MAX = 10;
+export const COMMENTS_PAGE_SIZE = 50;
 
 export type CommentReason = "too_long" | "empty" | "not_a_review" | "forbidden";
 
@@ -27,7 +28,8 @@ export class CommentError extends Error {
 /** A comment goes on a review (a log) or a list: exactly one. */
 export type CommentTarget = { logId: number } | { listId: number };
 
-export type CommentCheck = { ok: true; value: string } | { ok: false; reason: "empty" | "too_long" };
+export type CommentCheck =
+  { ok: true; value: string } | { ok: false; reason: "empty" | "too_long" };
 
 // Same rule as the comments table: 1 to 1,000 characters once trimmed (counted by code point).
 export function validateComment(body: string): CommentCheck {
@@ -58,6 +60,19 @@ function targetArgs(target: CommentTarget): PostCommentArgs {
   return ("logId" in target
     ? { p_log_id: target.logId, p_list_id: null }
     : { p_log_id: null, p_list_id: target.listId }) as unknown as PostCommentArgs;
+}
+
+/** What to say when posting a comment fails. */
+export function commentErrorCopy(error: unknown, target: CommentTarget): string {
+  if (error instanceof CommentError) {
+    if (error.reason === "too_long") return "Keep comments to 1,000 characters.";
+    if (error.reason === "empty") return "Write something first.";
+    if (error.reason === "forbidden") {
+      return `You can't comment on this ${"logId" in target ? "review" : "list"}.`;
+    }
+    if (error.reason === "not_a_review") return "This review isn't here anymore.";
+  }
+  return "We couldn't post your comment. Try again.";
 }
 
 /** Posts a comment and returns its id. Mentioned people are notified by the database. */
@@ -114,9 +129,8 @@ export async function getComments(
     .select(`id, body, created_at, author:profiles!author_id(${USER_ROW_COLUMNS})`)
     .order("created_at", { ascending: false })
     .order("id", { ascending: false })
-    .limit(options.limit ?? 50);
-  query =
-    "logId" in target ? query.eq("log_id", target.logId) : query.eq("list_id", target.listId);
+    .limit(options.limit ?? COMMENTS_PAGE_SIZE);
+  query = "logId" in target ? query.eq("log_id", target.logId) : query.eq("list_id", target.listId);
   if (options.before) {
     const { at, id } = options.before;
     if (!isIsoTimestamp(at) || !Number.isInteger(id)) throw new Error("invalid_comment_cursor");

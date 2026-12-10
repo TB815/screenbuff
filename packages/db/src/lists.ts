@@ -1,3 +1,4 @@
+import { ensureTitle, type SearchResult } from "./catalog";
 import type { ScreenbuffClient } from "./client";
 import {
   currentUserId,
@@ -9,6 +10,8 @@ import {
 import { TITLE_CARD_COLUMNS, type TitleCard } from "./logs";
 
 export const LIST_NAME_MAX = 100;
+export const LIST_DESCRIPTION_MAX = 1000;
+export const LIST_NOTE_MAX = 280;
 export const LIST_MAX_ENTRIES = 500;
 
 export type ListReason =
@@ -22,7 +25,9 @@ export type ListReason =
   | "invite_not_found"
   | "cannot_invite_self"
   | "user_not_found"
-  | "own_list";
+  | "own_list"
+  | "note_too_long"
+  | "description_too_long";
 
 export class ListError extends Error {
   readonly reason: ListReason;
@@ -45,6 +50,9 @@ const MESSAGE_REASONS: readonly [string, ListReason][] = [
   ["cannot_invite_self", "cannot_invite_self"],
   ["user_not_found", "user_not_found"],
   ["cannot_like_own_list", "own_list"],
+  // Length checks on the tables, by constraint name.
+  ["list_entries_note_length", "note_too_long"],
+  ["lists_description_length", "description_too_long"],
 ];
 
 function fail(error: { code?: string; message: string }): never {
@@ -74,6 +82,21 @@ export function validateListName(name: string): ListNameCheck {
   return { ok: true, value };
 }
 
+/** What to say about a list name that isn't allowed. */
+export function listNameErrorCopy(reason: "empty" | "too_long"): string {
+  return reason === "empty"
+    ? "Give your list a name."
+    : `Keep the name to ${LIST_NAME_MAX} characters.`;
+}
+
+/** The New list form before anything is filled in. */
+export const BLANK_LIST: ListInput = {
+  name: "",
+  description: null,
+  ranked: false,
+  collaborative: false,
+};
+
 /** Moves one entry of a list to a new place and returns the new order (the input is untouched). */
 export function moveEntry(ids: readonly number[], from: number, to: number): number[] {
   const next = [...ids];
@@ -93,6 +116,23 @@ export async function createList(client: ScreenbuffClient, input: ListInput): Pr
   });
   if (error) fail(error);
   return data;
+}
+
+/** The title id in "/lists/new?add={titleId}" (from "Add to list"), or null. */
+export function titleIdFromParam(param: string | string[] | undefined): number | null {
+  return typeof param === "string" && /^\d+$/.test(param) ? Number(param) : null;
+}
+
+/** Makes a list, with a title already on it when given. Returns the list's id. */
+export async function createListWithTitle(
+  client: ScreenbuffClient,
+  input: ListInput,
+  titleId: number | null,
+): Promise<number> {
+  const id = await createList(client, input);
+  // The list exists now; if adding the title fails, it can be added from the list's page.
+  if (titleId !== null) await addToList(client, id, titleId, null).catch(() => {});
+  return id;
 }
 
 /** Owner only. */
@@ -130,6 +170,22 @@ export async function addToList(
     p_note: note ?? undefined,
   });
   if (error) fail(error);
+}
+
+/** A title's "movie:123" key (media type and TMDB id), which search results have too. */
+export const titleKey = (t: { media_type?: string | null; tmdb_id: number }): string =>
+  `${t.media_type}:${t.tmdb_id}`;
+
+/** Adds a search result to a list. It may not be stored yet, so this stores it first. */
+export async function addSearchResultToList(
+  client: ScreenbuffClient,
+  listId: number,
+  result: Pick<SearchResult, "media_type" | "tmdb_id">,
+): Promise<void> {
+  if (!result.media_type) throw new Error("not_a_title");
+  const stored = await ensureTitle(client, result.media_type, result.tmdb_id);
+  if (stored.status !== "ok") throw new Error(stored.status);
+  await addToList(client, listId, stored.title_id, null);
 }
 
 export async function removeFromList(
@@ -301,6 +357,40 @@ export type ListSummary = {
   updatedAt: string;
 };
 
+/** "Ranked · With friends", or undefined for a plain list. */
+export function listSummaryLabel(
+  list: Pick<ListSummary, "isRanked" | "isCollaborative">,
+): string | undefined {
+  return (
+    [list.isRanked ? "Ranked" : null, list.isCollaborative ? "With friends" : null]
+      .filter(Boolean)
+      .join(" · ") || undefined
+  );
+}
+
+const SUMMARY_COLUMNS = `id, name, is_ranked, is_collaborative, updated_at, entry_count,
+  preview:list_entries(position, title:titles(poster_path))`;
+
+type SummaryRow = {
+  id: number;
+  name: string;
+  is_ranked: boolean;
+  is_collaborative: boolean;
+  updated_at: string;
+  entry_count: number;
+  preview: { title: { poster_path: string | null } | null }[];
+};
+
+const toSummary = (l: SummaryRow): ListSummary => ({
+  id: l.id,
+  name: l.name,
+  isRanked: l.is_ranked,
+  isCollaborative: l.is_collaborative,
+  count: l.entry_count,
+  posters: l.preview.map((p) => p.title?.poster_path ?? null),
+  updatedAt: l.updated_at,
+});
+
 /** A person's lists, most recently changed first, each with its size and a poster strip. */
 export async function getUserLists(
   client: ScreenbuffClient,
@@ -308,35 +398,58 @@ export async function getUserLists(
 ): Promise<ListSummary[]> {
   const { data, error } = await client
     .from("lists")
-    .select(
-      `id, name, is_ranked, is_collaborative, updated_at, entry_count,
-       preview:list_entries(position, title:titles(poster_path))`,
-    )
+    .select(SUMMARY_COLUMNS)
     .eq("owner_id", userId)
     .order("updated_at", { ascending: false })
     .order("id", { ascending: false })
     .order("position", { referencedTable: "preview" })
     .limit(4, { referencedTable: "preview" });
   if (error) throw error;
-  return (
-    data as unknown as {
-      id: number;
-      name: string;
-      is_ranked: boolean;
-      is_collaborative: boolean;
-      updated_at: string;
-      entry_count: number;
-      preview: { title: { poster_path: string | null } | null }[];
-    }[]
-  ).map((l) => ({
-    id: l.id,
-    name: l.name,
-    isRanked: l.is_ranked,
-    isCollaborative: l.is_collaborative,
-    count: l.entry_count,
-    posters: l.preview.map((p) => p.title?.poster_path ?? null),
-    updatedAt: l.updated_at,
-  }));
+  return (data as unknown as SummaryRow[]).map(toSummary);
+}
+
+/** Someone else's list you're on. */
+export type SharedList = ListSummary & {
+  owner: UserRow;
+  /** You haven't answered the invitation yet. */
+  invited: boolean;
+};
+
+/** "Invited · by @alice", or "by @alice" once accepted. */
+export function sharedListLabel(list: Pick<SharedList, "invited" | "owner">): string {
+  return [list.invited ? "Invited" : null, `by @${list.owner.username}`]
+    .filter(Boolean)
+    .join(" · ");
+}
+
+/**
+ * The lists of friends that the signed-in person is on or invited to: invitations first, then the
+ * most recently changed. Left out while the owner has the list closed to friends.
+ */
+export async function getSharedLists(client: ScreenbuffClient): Promise<SharedList[]> {
+  const me = await currentUserId(client);
+  const { data, error } = await client
+    .from("list_collaborators")
+    .select(
+      `status, list:lists!inner(${SUMMARY_COLUMNS}, owner:profiles!owner_id(${USER_ROW_COLUMNS}))`,
+    )
+    .eq("user_id", me)
+    .eq("list.is_collaborative", true)
+    .order("position", { referencedTable: "list.preview" })
+    .limit(4, { referencedTable: "list.preview" });
+  if (error) throw error;
+  return (data as unknown as { status: string; list: SummaryRow & { owner: UserRow } }[])
+    .map(({ status, list }) => ({
+      ...toSummary(list),
+      owner: list.owner,
+      invited: status === "invited",
+    }))
+    .sort(
+      (a, b) =>
+        Number(b.invited) - Number(a.invited) ||
+        b.updatedAt.localeCompare(a.updatedAt) ||
+        b.id - a.id,
+    );
 }
 
 export type ListContaining = { listId: number; name: string; contains: boolean };
@@ -451,4 +564,44 @@ export async function unlikeList(client: ScreenbuffClient, listId: number): Prom
     .eq("list_id", listId)
     .eq("user_id", me);
   if (error) throw error;
+}
+
+/**
+ * People invited to a list who haven't answered yet, oldest invite first. The owner sees all of
+ * them; an invitee sees only themselves (so "is there an invite for me?" is a check for your id).
+ */
+export async function getListInvites(client: ScreenbuffClient, listId: number): Promise<UserRow[]> {
+  const { data, error } = await client
+    .from("list_collaborators")
+    .select(`user:profiles!user_id!inner(${USER_ROW_COLUMNS})`)
+    .eq("list_id", listId)
+    .eq("status", "invited")
+    .order("invited_at");
+  if (error) throw error;
+  return (data as unknown as { user: UserRow }[]).map((c) => c.user);
+}
+
+/** Friendly words for a list change that fails. */
+export const LIST_ERROR_COPY = {
+  duplicate: "That's already on this list.",
+  full: `A list can hold up to ${LIST_MAX_ENTRIES} titles.`,
+  reorder_mismatch: "This list changed while you were editing. Reload to see the latest.",
+  not_a_friend: "You can only invite people who follow you back.",
+  not_collaborative: "Turn on 'Friends can add to this list' in Edit list.",
+  forbidden: "You can't change this list.",
+  invite_not_found: "That invitation is no longer open.",
+  user_not_found: "This account no longer exists.",
+  own_list: "You can't like your own list.",
+  note_too_long: `Notes can be up to ${LIST_NOTE_MAX} characters.`,
+  description_too_long: `Descriptions can be up to ${LIST_DESCRIPTION_MAX.toLocaleString("en-US")} characters.`,
+} satisfies Partial<Record<ListReason, string>>;
+
+/** What to tell people when a list change fails. `fallback` is for a reason we don't know. */
+export function listErrorCopy(
+  error: unknown,
+  fallback = "Something went wrong. Try again.",
+): string {
+  const known: Partial<Record<ListReason, string>> = LIST_ERROR_COPY;
+  const copy = error instanceof ListError ? known[error.reason] : undefined;
+  return copy ?? fallback;
 }

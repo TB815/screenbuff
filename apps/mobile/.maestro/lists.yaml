@@ -1,0 +1,73 @@
+# Someone makes a ranked list called "Train Movies" and adds Harbor Lights to it, then puts a film
+# on their watchlist and finds it on their profile's Watchlist tab. Uses the seed fixtures in
+# supabase/seed.sql (Harbor Lights is tv 900000002, The Long Intermission is movie 900000001).
+appId: app.screenbuff
+name: lists
+---
+- evalScript: ${output.id = 'm_' + Date.now()} # 15 characters; usernames allow at most 20
+- runFlow:
+    file: common/sign_in.yaml
+    env:
+      EMAIL: ${output.id + '@example.test'}
+- tapOn:
+    id: "username"
+- inputText: ${output.id}
+# (No hideKeyboard: the test phone has no on-screen keyboard, and Maestro "hides" it by
+# pressing Back, which closes the screen instead.)
+- tapOn: "Save username"
+- runFlow: common/skip_setup.yaml
+- tapOn:
+    id: "tab-profile"
+- extendedWaitUntil:
+    visible: "Five favorite movies"
+    timeout: 15000
+- tapOn: "Lists"
+- tapOn: "New list"
+- extendedWaitUntil:
+    visible: "Friends can add to this list.*"
+    timeout: 15000
+- tapOn:
+    id: "list-name"
+- inputText: "Train Movies"
+- tapOn: "Ranked.*"
+- scrollUntilVisible:
+    element: "Create"
+    direction: DOWN
+- tapOn: "Create"
+# The new list's screen, empty so far.
+- extendedWaitUntil:
+    visible: "Nothing on this list yet"
+    timeout: 15000
+- assertVisible: "Train Movies"
+- tapOn:
+    id: "list-add-search"
+- inputText: "harbor"
+- extendedWaitUntil:
+    visible: "Add Harbor Lights"
+    timeout: 15000
+- tapOn: "Add Harbor Lights"
+- extendedWaitUntil:
+    visible: "Harbor Lights is on the list"
+    timeout: 15000
+# Its row, with the button that takes it off again.
+- scrollUntilVisible:
+    element: "Remove Harbor Lights"
+    direction: DOWN
+
+# The watchlist.
+- openLink: "screenbuff://movie/900000001-the-long-intermission"
+- extendedWaitUntil:
+    visible: "Watchlist"
+    timeout: 15000
+- tapOn: "Watchlist"
+- extendedWaitUntil:
+    visible: "On your watchlist"
+    timeout: 15000
+- openLink: ${'screenbuff://u/' + output.id}
+- extendedWaitUntil:
+    visible: "Five favorite movies"
+    timeout: 15000
+- tapOn: "Watchlist"
+- extendedWaitUntil:
+    visible: "The Long Intermission, Film poster"
+    timeout: 15000

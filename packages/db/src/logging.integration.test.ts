@@ -130,16 +130,24 @@ describe("diary paging (local stack)", () => {
   let alice: ScreenbuffClient;
   let movieId: number;
 
+  // Only this test's own logs: alice has a seeded review of the same film.
+  const DAY = "2026-10-10";
+  async function deleteOwnLogs() {
+    for (const l of await getMyLogsForTitle(alice, movieId)) {
+      if (l.watched_on === DAY) await deleteLog(alice, l.id);
+    }
+  }
+
   beforeAll(async () => {
     alice = await signedIn("alice@example.test");
     const ensured = await ensureTitle(alice, "movie", 900000003);
     if (ensured.status !== "ok") throw new Error("seed movie missing");
     movieId = ensured.title_id;
-    for (const l of await getMyLogsForTitle(alice, movieId)) await deleteLog(alice, l.id);
+    await deleteOwnLogs();
   });
 
   afterAll(async () => {
-    for (const l of await getMyLogsForTitle(alice, movieId)) await deleteLog(alice, l.id);
+    await deleteOwnLogs();
     await alice?.auth.signOut({ scope: "local" });
   });
 
@@ -148,7 +156,7 @@ describe("diary paging (local stack)", () => {
       await saveLog(alice, {
         titleId: movieId,
         kind: "movie",
-        watchedOn: "2026-10-10",
+        watchedOn: DAY,
         rating: 3,
         review: null,
         containsSpoilers: false,

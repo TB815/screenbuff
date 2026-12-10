@@ -1,68 +1,133 @@
 "use client";
 
-import type { DiaryEntry, TitleCard } from "@screenbuff/db";
-import { Body, EmptyState, Heading, Tabs, textLineHeight } from "@screenbuff/ui";
+import {
+  DIARY_PAGE_SIZE,
+  PROFILE_TABS,
+  tabQuery,
+  WATCHLIST_PAGE_SIZE,
+  type DiaryEntry,
+  type FollowCounts,
+  type ListSummary,
+  type ProfileTabName,
+  type SharedList,
+  type TitleCard,
+  type WatchlistCard,
+} from "@screenbuff/db";
+import { Body, EmptyState, ProfileHeader, Tabs } from "@screenbuff/ui";
 import { useRouter } from "next/navigation";
 import { YStack } from "tamagui";
 import { Content } from "../../components/Content";
 import { DiaryTab } from "./DiaryTab";
+import { ListsTab } from "./ListsTab";
 import { ProfileTab } from "./ProfileTab";
-
-export const DIARY_PAGE_SIZE = 50;
+import { UnfollowDialog } from "./UnfollowDialog";
+import { WatchlistTab } from "./WatchlistTab";
+import { type FollowButtonState, useFollow } from "./useFollow";
 
 export type ProfilePerson = {
   id: string;
   username: string;
   displayName: string | null;
   bio: string | null;
+  avatarUrl: string | null;
+  isPrivate: boolean;
 };
 
 type Props = {
   person: ProfilePerson;
   isSelf: boolean;
+  signedIn: boolean;
+  followState: FollowButtonState;
+  /** Null when you can't see them (private) or they couldn't be loaded. */
+  counts: FollowCounts | null;
 } & (
   | { hidden: true }
   | {
       hidden?: false;
-      tab: "Profile" | "Diary";
+      tab: ProfileTabName;
       favorites: { movie: TitleCard[]; tv: TitleCard[] };
       reviews: DiaryEntry[];
       diary: DiaryEntry[];
+      lists: ListSummary[];
+      /** Friends' lists you're on or invited to (your own profile only). */
+      sharedLists: SharedList[];
+      watchlist: WatchlistCard[];
     }
 );
 
-/** /u/[username]: a person's name, then the Profile tab (favorites, reviews) or their Diary. */
+/**
+ * /u/[username]: the header (avatar, name, counts, Follow), then the Profile, Diary, Lists or
+ * Watchlist tab. A private profile you can't see stops after the header.
+ */
 export function ProfileView(props: Props) {
   const router = useRouter();
-  const { person } = props;
+  const { person, isSelf, counts } = props;
   const name = person.displayName || `@${person.username}`;
   const base = `/u/${encodeURIComponent(person.username)}`;
+  const follow = useFollow(person.username, props.followState, props.signedIn);
 
   return (
     <Content>
       <YStack gap={32}>
-        <YStack gap={6}>
-          <Heading render="h1" fontSize={40} lineHeight={textLineHeight(44)}>
-            {name}
-          </Heading>
-          {person.displayName ? <Body color="$textMuted">@{person.username}</Body> : null}
-          {person.bio && !props.hidden ? <Body color="$textSoft">{person.bio}</Body> : null}
+        <YStack gap={12}>
+          <ProfileHeader
+            name={name}
+            handle={person.displayName ? person.username : undefined}
+            avatarUrl={person.avatarUrl}
+            bio={props.hidden ? null : person.bio}
+            isSelf={isSelf}
+            isPrivate={person.isPrivate}
+            followState={follow.state}
+            onFollow={follow.press}
+            followLoading={follow.busy}
+            followers={counts?.followers ?? 0}
+            following={counts?.following ?? 0}
+            hideCounts={!counts}
+            onOpenFollowers={() => router.push(`${base}/followers`)}
+            onOpenFollowing={() => router.push(`${base}/following`)}
+          />
+          {follow.error ? (
+            <Body role="alert" color="$danger">
+              {follow.error}
+            </Body>
+          ) : null}
         </YStack>
+        <UnfollowDialog
+          username={person.username}
+          open={follow.confirming}
+          onUnfollow={follow.confirmUnfollow}
+          onCancel={follow.cancelUnfollow}
+        />
 
         {props.hidden ? (
           <EmptyState title="This account is private." />
         ) : (
           <YStack gap={24}>
             <Tabs
-              items={["Profile", "Diary"]}
+              items={[...PROFILE_TABS]}
               value={props.tab}
-              onChange={(next) => router.push(next === "Diary" ? `${base}?tab=diary` : base)}
+              onChange={(next) => router.push(`${base}${tabQuery(next as ProfileTabName)}`)}
             />
             {props.tab === "Diary" ? (
               <DiaryTab userId={person.id} initial={props.diary} pageSize={DIARY_PAGE_SIZE} />
+            ) : props.tab === "Lists" ? (
+              <ListsTab
+                username={person.username}
+                isSelf={isSelf}
+                lists={props.lists}
+                sharedLists={props.sharedLists}
+              />
+            ) : props.tab === "Watchlist" ? (
+              <WatchlistTab
+                userId={person.id}
+                username={person.username}
+                isSelf={isSelf}
+                initial={props.watchlist}
+                pageSize={WATCHLIST_PAGE_SIZE}
+              />
             ) : (
               <ProfileTab
-                isSelf={props.isSelf}
+                isSelf={isSelf}
                 author={name}
                 favorites={props.favorites}
                 reviews={props.reviews}

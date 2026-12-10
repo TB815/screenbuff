@@ -19,8 +19,12 @@ export function startPostHog(): void {
     disable_session_recording: true,
     // People without an id (not signed in) are counted but don't get a profile.
     person_profiles: "identified_only",
+    // No feature-flag or settings requests: we use neither, and they send the first page's address
+    // without going through before_send.
+    advanced_disable_flags: true,
     // Every event, whatever sent it (including automatic page views), has email addresses
-    // redacted and ?query / #hash removed from links. Keys are kept here (PostHog needs its own
+    // redacted, ?query / #hash removed from links, and page addresses turned into patterns such as
+    // /u/[username]; page titles are dropped. Keys are kept here (PostHog needs its own
     // `token`); our track() calls already drop keys like token or code before they get this far.
     before_send: (event) => (event ? scrubAnalyticsEvent(event) : event),
   });

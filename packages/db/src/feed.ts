@@ -1,5 +1,7 @@
+import { titlePath } from "@screenbuff/catalog";
 import type { ScreenbuffClient } from "./client";
 import { isIsoTimestamp, type UserRow } from "./current-user";
+import { listPath } from "./list-path";
 import type { TitleCard } from "./logs";
 
 export type FeedKind = "logged" | "reviewed" | "ranked" | "listed";
@@ -23,6 +25,17 @@ export type FeedItem = {
   listCount: number | null;
 };
 
+export const FEED_PAGE_SIZE = 20;
+
+/** Where tapping an item's title goes: the review, the list, or the title itself. */
+export function feedHref(item: FeedItem): string {
+  if (item.kind === "listed") return listPath(item.listId ?? 0, item.listName ?? "");
+  if (item.kind === "reviewed") return `/review/${item.logId}`;
+  if (!item.title) return "/home"; // never: logged and ranked items always have a title
+  const { media_type, tmdb_id, name } = item.title;
+  return titlePath({ media_type: media_type as "movie" | "tv", tmdb_id, name });
+}
+
 export type FeedCursor = { at: string; key: string };
 
 /**
@@ -37,7 +50,7 @@ export async function getFeed(
   const { data, error } = await client.rpc("feed", {
     p_before_at: options.before?.at,
     p_before_key: options.before?.key,
-    p_limit: options.limit ?? 20,
+    p_limit: options.limit ?? FEED_PAGE_SIZE,
   });
   if (error) throw error;
   return data.map((r) => ({

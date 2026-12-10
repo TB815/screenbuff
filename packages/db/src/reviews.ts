@@ -1,0 +1,100 @@
+// One review on its own page (/review/{log id}).
+import type { ScreenbuffClient } from "./client";
+import { currentUserIdOrNull, USER_ROW_COLUMNS, type UserRow } from "./current-user";
+import { TITLE_CARD_COLUMNS, type TitleCard } from "./logs";
+
+export type ReviewDetail = {
+  logId: number;
+  author: UserRow;
+  title: TitleCard;
+  /** Set when the review is of one season. */
+  season: { season_number: number; name: string | null } | null;
+  rating: number | null;
+  review: string;
+  containsSpoilers: boolean;
+  watchedOn: string;
+  source: string;
+  likeCount: number;
+  likedByMe: boolean;
+};
+
+/** The log id from a review link's last part, or null if it isn't one. */
+export function parseReviewParam(param: string): number | null {
+  return /^[1-9]\d{0,14}$/.test(param) ? Number(param) : null;
+}
+
+/**
+ * A copy without the review's text when it has spoilers, for handing to a page: anything a page
+ * is given ends up in its HTML, even behind the cover. The text is fetched when it's uncovered.
+ */
+export function withoutSpoilers<T extends { containsSpoilers: boolean; review: string | null }>(
+  item: T,
+): T {
+  return item.containsSpoilers && item.review ? { ...item, review: "" } : item;
+}
+
+/** The words of a review whose cover was just pressed (see withoutSpoilers). */
+export async function getReviewText(client: ScreenbuffClient, logId: number): Promise<string> {
+  const review = await getReview(client, logId);
+  return review?.review ?? "This review isn't here anymore.";
+}
+
+/** One review, or null when the log doesn't exist, has no review, or isn't yours to see. */
+export async function getReview(
+  client: ScreenbuffClient,
+  logId: number,
+): Promise<ReviewDetail | null> {
+  const { data, error } = await client
+    .from("logs")
+    .select(
+      `id, rating, review, contains_spoilers, watched_on, source,
+       author:profiles!logs_user_id_fkey!inner(${USER_ROW_COLUMNS}),
+       title:titles!inner(${TITLE_CARD_COLUMNS}),
+       season:seasons(season_number, name)`,
+    )
+    .eq("id", logId)
+    .not("review", "is", null)
+    .maybeSingle();
+  if (error) throw error;
+  if (!data) return null;
+  const row = data as unknown as {
+    id: number;
+    rating: number | null;
+    review: string;
+    contains_spoilers: boolean;
+    watched_on: string;
+    source: string;
+    author: UserRow;
+    title: TitleCard;
+    season: ReviewDetail["season"];
+  };
+
+  const me = await currentUserIdOrNull(client);
+  const [likes, mine] = await Promise.all([
+    client.rpc("review_like_count", { p_log_id: logId }),
+    me
+      ? client
+          .from("review_likes")
+          .select("log_id")
+          .eq("log_id", logId)
+          .eq("user_id", me)
+          .maybeSingle()
+      : Promise.resolve({ data: null, error: null }),
+  ]);
+  if (likes.error) throw likes.error;
+  if (mine.error) throw mine.error;
+
+  return {
+    logId: row.id,
+    author: row.author,
+    title: row.title,
+    season: row.season,
+    rating: row.rating,
+    review: row.review,
+    containsSpoilers: row.contains_spoilers,
+    watchedOn: row.watched_on,
+    source: row.source,
+    likeCount: likes.data,
+    likedByMe: mine.data !== null,
+  };
+}

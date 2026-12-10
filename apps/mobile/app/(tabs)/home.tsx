@@ -2,6 +2,7 @@ import { imageUrl, titlePath } from "@screenbuff/catalog";
 import {
   getCatalogList,
   getDiary,
+  homeEmpty,
   type DiaryEntry,
   type TitleCard,
   diaryDay,
@@ -9,11 +10,15 @@ import {
 import { Body, DiaryRow, EmptyState, Heading, PosterRow, textLineHeight } from "@screenbuff/ui";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useRef, useState } from "react";
-import { YStack } from "tamagui";
+import { XStack, YStack } from "tamagui";
+import { Bell } from "../../components/Bell";
+import { FriendsFeed, loadFeed } from "../../components/home/FriendsFeed";
 import { Loading, Unavailable } from "../../components/LoadStates";
 import { Scroller } from "../../components/Scroller";
 import { useAuth } from "../../lib/auth";
 import { supabase } from "../../lib/supabase";
+import { useLoaded } from "../../lib/useLoaded";
+import { useUnread } from "../../lib/useUnread";
 
 // The curated lists the nightly refresh keeps, in the order Home shows them (as on the web).
 const ROWS: { key: string; title: string }[] = [
@@ -46,10 +51,14 @@ async function loadHome(): Promise<HomeData> {
   return { rows, recent };
 }
 
-/** Home: your latest logs, then the trending and new-release rows (the same as the web). */
+/** Home: your latest logs, the friends feed, then the trending and new-release rows (the same as the web). */
 export default function Home() {
   const router = useRouter();
   const { state } = useAuth();
+  // Loaded per person, so one account's feed never shows for the next.
+  const userId = state.status === "ready" ? state.userId : null;
+  const feed = useLoaded(useCallback(() => loadFeed(userId), [userId]));
+  const bell = useUnread(userId);
   const [data, setData] = useState<HomeData | null>(null);
   const [failed, setFailed] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
@@ -83,20 +92,31 @@ export default function Home() {
   const filled = data ? data.rows.filter((row) => row.titles.length > 0) : [];
   const recent = data?.recent ?? [];
 
+  const feedCount = feed.loaded?.status === "ok" ? feed.loaded.data.length : 0;
+  const empty =
+    data && feed.loaded
+      ? homeEmpty({ rows: filled.length, recent: recent.length, feed: feedCount, failed: false })
+      : null;
+
   return (
     <Scroller
       refreshing={refreshing}
       onRefresh={() => {
         setRefreshing(true);
-        void load().finally(() => setRefreshing(false));
+        void Promise.all([load(), feed.reload(), bell.reload()]).finally(() =>
+          setRefreshing(false),
+        );
       }}
     >
-      <YStack gap={6}>
-        <Heading fontSize={34} lineHeight={textLineHeight(36)} letterSpacing={-0.7}>
-          What did you watch?
-        </Heading>
-        <Body color="$textMuted">Welcome, @{state.username}</Body>
-      </YStack>
+      <XStack gap={8} alignItems="flex-start">
+        <YStack flex={1} minWidth={0} gap={6}>
+          <Heading fontSize={34} lineHeight={textLineHeight(36)} letterSpacing={-0.7}>
+            What did you watch?
+          </Heading>
+          <Body color="$textMuted">Welcome, @{state.username}</Body>
+        </YStack>
+        <Bell unread={bell.unread} />
+      </XStack>
 
       {!data && failed ? (
         <Unavailable
@@ -134,6 +154,8 @@ export default function Home() {
         </YStack>
       ) : null}
 
+      <FriendsFeed loaded={feed.loaded} onRetry={feed.retry} />
+
       {filled.map((row) => (
         <PosterRow
           key={row.key}
@@ -148,7 +170,7 @@ export default function Home() {
         />
       ))}
 
-      {data && filled.length === 0 && recent.length === 0 ? (
+      {empty === "empty" ? (
         <EmptyState title="Nothing here yet">
           Search for something you watched recently and log it.
         </EmptyState>

@@ -1,14 +1,14 @@
-import { useState } from "react";
-import { Image } from "react-native";
-import { Button as TamaguiButton, Text, View, XStack, YStack } from "tamagui";
+import { Text, View, XStack, YStack } from "tamagui";
 import { fontFamilies } from "../fonts";
 import { textLineHeight } from "../textLineHeight";
 import { fontSize, fontWeight, radius } from "../tokens";
+import { Avatar } from "./Avatar";
 import { Badge } from "./Badge";
-import { focusRing } from "./focus";
 import { Icon } from "./Icon";
 import { IconButton } from "./IconButton";
 import { RatingDisplay } from "./RatingDisplay";
+import { ReviewText } from "./ReviewText";
+import { TextLink } from "./TextLink";
 
 export interface ReviewCardProps {
   /** The reviewer's display name. */
@@ -20,6 +20,8 @@ export interface ReviewCardProps {
   text: string;
   /** Hides the text behind a labelled cover until it is pressed. */
   spoiler?: boolean;
+  /** Called when the spoiler cover is pressed (see ReviewText). */
+  onReveal?: () => void | Promise<void>;
   /** Shows the dashed "Imported" badge. */
   imported?: boolean;
   likes: number;
@@ -29,52 +31,12 @@ export interface ReviewCardProps {
   onLike?: () => void;
   /** Shows a flag button that opens the report flow. */
   onReport?: () => void;
+  /** The review's own page. Adds a "Comments" link to it. */
+  href?: string;
+  /** What that link does on phones, which have no address bar. */
+  onOpen?: () => void;
   /** Short lowercase tilted label on the top-right corner, e.g. "fan favorite". */
   sticker?: string;
-}
-
-const AVATAR = 36;
-
-function Avatar({ name, url }: { name: string; url?: string | null }) {
-  const initials = name
-    .split(" ")
-    .filter(Boolean)
-    .map((w) => w[0])
-    .slice(0, 2)
-    .join("")
-    .toUpperCase();
-  return (
-    <View
-      aria-hidden
-      width={AVATAR}
-      height={AVATAR}
-      flexShrink={0}
-      borderRadius={radius.pill}
-      overflow="hidden"
-      backgroundColor="$surface3"
-      alignItems="center"
-      justifyContent="center"
-    >
-      {url ? (
-        <Image
-          source={{ uri: url }}
-          accessible={false}
-          style={{ width: AVATAR, height: AVATAR }}
-          resizeMode="cover"
-        />
-      ) : (
-        <Text
-          color="$text"
-          fontFamily={fontFamilies.display}
-          fontWeight={fontWeight.bold}
-          fontSize={Math.round(AVATAR * 0.38)}
-          lineHeight={textLineHeight(16)}
-        >
-          {initials}
-        </Text>
-      )}
-    </View>
-  );
 }
 
 /** A review in a feed or on a title page: author, rating, serif review text, like and report. */
@@ -85,16 +47,17 @@ export function ReviewCard({
   rating,
   text,
   spoiler = false,
+  onReveal,
   imported = false,
   likes,
   liked = false,
   canLike = true,
   onLike,
   onReport,
+  href,
+  onOpen,
   sticker,
 }: ReviewCardProps) {
-  const [shown, setShown] = useState(false);
-  const covered = spoiler && !shown;
   return (
     <YStack
       role="article"
@@ -104,7 +67,7 @@ export function ReviewCard({
       backgroundColor="$surface1"
     >
       <XStack alignItems="center" gap={10}>
-        <Avatar name={author} url={avatarUrl} />
+        <Avatar name={author} url={avatarUrl} size={36} />
         <YStack flex={1} minWidth={0}>
           <Text
             color="$text"
@@ -127,45 +90,7 @@ export function ReviewCard({
         {imported ? <Badge kind="imported" /> : null}
       </XStack>
       {rating != null ? <RatingDisplay value={rating} showValue /> : null}
-      {covered ? (
-        <TamaguiButton
-          role="button"
-          aria-label="Contains spoilers. Tap to show."
-          onPress={() => setShown(true)}
-          minHeight={72}
-          paddingHorizontal={16}
-          flexDirection="row"
-          alignItems="center"
-          gap={10}
-          borderWidth={1}
-          borderStyle="dashed"
-          borderColor="$borderStrong"
-          borderRadius={radius.md}
-          backgroundColor="$surface2"
-          cursor="pointer"
-          {...focusRing}
-        >
-          <Icon name="eye-off" size={20} />
-          <Text
-            color="$text"
-            fontFamily={fontFamilies.ui}
-            fontSize={fontSize.body}
-            lineHeight={textLineHeight(20)}
-            fontWeight={fontWeight.semibold}
-          >
-            Contains spoilers. Tap to show.
-          </Text>
-        </TamaguiButton>
-      ) : (
-        <Text
-          color="$textSoft"
-          fontFamily={fontFamilies.review}
-          fontSize={fontSize.review}
-          lineHeight={textLineHeight(Math.round(fontSize.review * 1.6))}
-        >
-          {text}
-        </Text>
-      )}
+      <ReviewText text={text} spoiler={spoiler} onReveal={onReveal} />
       <XStack alignItems="center" gap={4} marginLeft={-10}>
         {canLike ? (
           <IconButton icon="heart" label="Like" count={likes} active={liked} onPress={onLike} />
@@ -182,6 +107,21 @@ export function ReviewCard({
               {likes === 1 ? "1 like" : `${likes} likes`}
             </Text>
           </XStack>
+        ) : null}
+        {href ? (
+          <TextLink
+            href={href}
+            onPress={onOpen}
+            aria-label={`Comments on ${author}'s review`}
+            color="$textMuted"
+            fontFamily={fontFamilies.ui}
+            fontSize={fontSize.bodySm}
+            lineHeight={textLineHeight(44)}
+            fontWeight={fontWeight.semibold}
+            paddingHorizontal={10}
+          >
+            Comments
+          </TextLink>
         ) : null}
         <View flex={1} />
         {onReport ? <IconButton icon="flag" label="Report" onPress={onReport} /> : null}

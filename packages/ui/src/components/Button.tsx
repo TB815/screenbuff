@@ -8,6 +8,10 @@ export interface ButtonProps {
   variant?: "primary" | "secondary" | "ghost";
   loading?: boolean;
   disabled?: boolean;
+  /** The spoken name when the visible label alone is ambiguous ("Approve @dana" for "Approve"). */
+  accessibilityLabel?: string;
+  /** Lets on-device tests (Maestro) find the button when other text reads the same. */
+  testID?: string;
 }
 
 const variants = {
@@ -23,13 +27,16 @@ export function Button({
   variant = "primary",
   loading = false,
   disabled = false,
+  accessibilityLabel,
+  testID,
 }: ButtonProps) {
   const v = variants[variant];
   const inactive = disabled || loading;
   return (
     <TamaguiButton
       role="button"
-      aria-label={label}
+      testID={testID}
+      aria-label={accessibilityLabel ?? label}
       aria-disabled={inactive}
       aria-busy={loading}
       disabled={inactive}

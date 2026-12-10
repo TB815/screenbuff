@@ -1,0 +1,100 @@
+# Someone turns their account private and back again (the lock by their name comes and goes), then
+# follows the seeded @alice and unfollows her again, so she is left as she was found.
+appId: app.screenbuff
+name: follow_and_private
+---
+- evalScript: ${output.id = 'm_' + Date.now()} # 15 characters; usernames allow at most 20
+- runFlow:
+    file: common/sign_in.yaml
+    env:
+      EMAIL: ${output.id + '@example.test'}
+- tapOn:
+    id: "username"
+- inputText: ${output.id}
+# (No hideKeyboard: the test phone has no on-screen keyboard, and Maestro "hides" it by
+# pressing Back, which closes the screen instead.)
+- tapOn: "Save username"
+- runFlow: common/skip_setup.yaml
+- tapOn:
+    id: "tab-profile"
+
+# Private on. Looking at the follow requests first gives the switch time to save.
+- scrollUntilVisible:
+    element: "Account settings"
+    direction: DOWN
+- tapOn: "Account settings"
+- extendedWaitUntil:
+    visible: "Your account"
+    timeout: 15000
+- extendedWaitUntil:
+    visible: "Private account.*"
+    timeout: 15000
+- tapOn: "Private account.*"
+- tapOn: "Follow requests"
+- extendedWaitUntil:
+    visible: "No requests right now."
+    timeout: 15000
+- tapOn: "Back"
+- tapOn: "Back"
+# The lock beside your name is read out as "Private account".
+- scrollUntilVisible:
+    element: "Private account"
+    direction: UP
+
+# Private off, which asks first.
+- scrollUntilVisible:
+    element: "Account settings"
+    direction: DOWN
+- tapOn: "Account settings"
+- extendedWaitUntil:
+    visible: "Your account"
+    timeout: 15000
+- extendedWaitUntil:
+    visible: "Private account.*"
+    timeout: 15000
+- tapOn: "Private account.*"
+- extendedWaitUntil:
+    visible: "Make your account public?"
+    timeout: 10000
+- tapOn: "Make public"
+- extendedWaitUntil:
+    notVisible: "Make your account public?"
+    timeout: 10000
+- tapOn: "Notifications"
+- extendedWaitUntil:
+    visible: "List invitations.*"
+    timeout: 15000
+- tapOn: "Back"
+- tapOn: "Back"
+- scrollUntilVisible:
+    element: "0 followers"
+    direction: UP
+- assertNotVisible: "Private account"
+
+# Follow @alice. The button is found by id, because the count beside it also says "Following".
+- openLink: "screenbuff://u/alice"
+- extendedWaitUntil:
+    visible:
+      id: "follow-button"
+      text: "Follow"
+    timeout: 15000
+- tapOn:
+    id: "follow-button"
+- extendedWaitUntil:
+    visible:
+      id: "follow-button"
+      text: "Following"
+    timeout: 15000
+
+# And unfollow.
+- tapOn:
+    id: "follow-button"
+- extendedWaitUntil:
+    visible: "Unfollow @alice?"
+    timeout: 10000
+- tapOn: "Unfollow"
+- extendedWaitUntil:
+    visible:
+      id: "follow-button"
+      text: "Follow"
+    timeout: 15000

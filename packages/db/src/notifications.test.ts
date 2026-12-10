@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  bellBadge,
+  bellLabel,
   NOTIFICATION_KINDS,
   notificationHref,
   notificationText,
@@ -76,5 +78,20 @@ describe("notificationHref", () => {
     expect(notificationHref(item("comment", { listId: 7 }))).toBe("/list/7");
     expect(notificationHref(item("mention", { logId: 5 }))).toBe("/review/5");
     expect(notificationHref(item("mention", { listId: 7 }))).toBe("/list/7");
+  });
+});
+
+describe("the bell", () => {
+  it("says how many are unread, or nothing when we can't tell", () => {
+    expect(bellLabel(3)).toBe("Notifications, 3 unread");
+    expect(bellLabel(0)).toBe("Notifications, 0 unread");
+    expect(bellLabel(null)).toBe("Notifications");
+  });
+  it("has a badge only when something is unread", () => {
+    expect(bellBadge(null)).toBeNull();
+    expect(bellBadge(0)).toBeNull();
+    expect(bellBadge(7)).toBe("7");
+    expect(bellBadge(99)).toBe("99");
+    expect(bellBadge(100)).toBe("99+");
   });
 });

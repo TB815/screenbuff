@@ -21,6 +21,13 @@ describe("appRouteFor", () => {
     expect(appRouteFor(signedOut, "/list/5-x")).toBeNull();
   });
 
+  it("keeps settings for signed-in people, and follower lists open to anyone", () => {
+    expect(appRouteFor(signedOut, "/settings/requests")).toBe("/sign-in");
+    expect(appRouteFor(signedOut, "/settings/notifications")).toBe("/sign-in");
+    expect(appRouteFor(ready, "/settings/requests")).toBeNull();
+    expect(appRouteFor(signedOut, "/u/alice/followers")).toBeNull();
+  });
+
   it("sends people who haven't finished setup there, but lets them through setup", () => {
     const setup = { ...ready, hasOnboarded: false };
     expect(appRouteFor(setup, "/home")).toBe("/welcome/favorites");

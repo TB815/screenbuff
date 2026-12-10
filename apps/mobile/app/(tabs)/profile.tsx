@@ -10,7 +10,7 @@ import { useAuth } from "../../lib/auth";
 import { supabase } from "../../lib/supabase";
 
 /**
- * Your own profile: the same as anyone's (/u/{username}), with its Profile and Diary tabs, plus
+ * Your own profile: the same as anyone's (/u/{username}), with the same tabs, plus
  * account settings and signing out at the bottom.
  */
 export default function Profile() {

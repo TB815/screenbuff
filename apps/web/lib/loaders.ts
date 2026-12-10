@@ -11,6 +11,7 @@ import {
   type PersonPage,
   type Profile,
   type TitleDetail,
+  unreadNotificationCount,
 } from "@screenbuff/db";
 import { cache } from "react";
 import { createClient } from "./supabase/server";
@@ -39,3 +40,12 @@ export async function loadSeenTitleIds(userId: string, titleIds: number[]): Prom
 export const loadViewer = cache(async (): Promise<Profile | null> =>
   getMyProfile(await createClient()),
 );
+
+/** How many unread notifications the bell shows, or null when we can't tell (no badge). */
+export async function loadUnreadCount(): Promise<number | null> {
+  try {
+    return await unreadNotificationCount(await createClient());
+  } catch {
+    return null;
+  }
+}

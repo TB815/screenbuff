@@ -1,5 +1,13 @@
 import { expect, test } from "@playwright/test";
-import { claim, deleteAccount, newEmail, random, signInWithCode, skipSetup } from "./helpers";
+import {
+  claim,
+  deleteAccount,
+  newEmail,
+  random,
+  signInWithCode,
+  skipSetup,
+  waitForApp,
+} from "./helpers";
 
 test("onboarding-flow", async ({ page }) => {
   const username = `e2e_${random()}`;
@@ -22,6 +30,8 @@ test("onboarding-flow", async ({ page }) => {
 
   await expect(page).toHaveURL(/\/welcome\/services$/);
   await expect(page.getByRole("heading", { name: "Which services do you have?" })).toBeVisible();
+  // A full page load: wait for React before pressing anything.
+  await waitForApp(page);
   await page.getByRole("button", { name: "Lantern+" }).click();
   await expect(page.getByRole("button", { name: "Lantern+" })).toHaveAttribute(
     "aria-pressed",
