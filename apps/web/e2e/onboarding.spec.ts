@@ -38,6 +38,10 @@ test("onboarding-flow", async ({ page }) => {
     "true",
   );
   await page.getByRole("button", { name: "Done", exact: true }).click();
+  await expect(page).toHaveURL(/\/welcome\/import/);
+  await expect(page.getByRole("heading", { name: "Coming from Letterboxd?" })).toBeVisible();
+  await waitForApp(page);
+  await page.getByRole("button", { name: "Skip for now" }).click();
   await expect(page).toHaveURL(/\/home$/);
 
   await page.goto(`/u/${username}`);

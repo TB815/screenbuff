@@ -8,6 +8,7 @@ const nextConfig: NextConfig = {
     "@screenbuff/catalog",
     "@screenbuff/config",
     "@screenbuff/db",
+    "@screenbuff/importers",
     "@screenbuff/ui",
   ],
   // The shared UI is written for React Native; on the web, react-native-web stands in for it.

@@ -1,4 +1,4 @@
-﻿// What the apps show while an import runs. Pure: no database code, so every screen can share it.
+// What the apps show while an import runs. Pure: no database code, so every screen can share it.
 
 export type ImportProgress = {
   status: "queued" | "running" | "done" | "cancelled" | "failed";

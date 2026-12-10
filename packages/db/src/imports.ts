@@ -1,4 +1,4 @@
-﻿import type { ImportBundle } from "@screenbuff/importers";
+import type { ImportBundle } from "@screenbuff/importers";
 import type { ScreenbuffClient } from "./client";
 import { importSummary, type ImportProgress } from "@screenbuff/importers";
 import { isForbidden } from "./current-user";

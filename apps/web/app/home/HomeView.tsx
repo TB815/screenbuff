@@ -71,6 +71,7 @@ export function HomeView({
                     rating={log.rating}
                     rewatch={log.is_rewatch}
                     review={!!log.review}
+                    imported={log.source === "import"}
                     onPress={() => router.push(titlePath(asTitle(log.title)))}
                   />
                 );

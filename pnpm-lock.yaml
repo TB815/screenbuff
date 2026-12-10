@@ -348,6 +348,9 @@ importers:
       '@screenbuff/db':
         specifier: workspace:*
         version: link:../../packages/db
+      '@screenbuff/importers':
+        specifier: workspace:*
+        version: link:../../packages/importers
       '@screenbuff/ui':
         specifier: workspace:*
         version: link:../../packages/ui

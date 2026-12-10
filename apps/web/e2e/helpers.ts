@@ -15,7 +15,7 @@ export const HARBOR = "/tv/900000002-harbor-lights";
  * before that gets lost, which made the sign-up steps flaky.
  */
 export async function waitForApp(page: Page): Promise<void> {
-  await page.locator("html[data-hydrated=\"true\"]").waitFor({ state: "attached" });
+  await page.locator('html[data-hydrated="true"]').waitFor({ state: "attached" });
 }
 
 export async function requestCode(page: Page, email: string): Promise<Set<string>> {
@@ -44,13 +44,16 @@ export async function claim(page: Page, username: string) {
   await page.getByRole("button", { name: "Save username" }).click();
 }
 
-/** From the first setup step, "Skip for now" twice lands on Home. */
+/** From the first setup step, "Skip for now" three times (favorites, services, import) lands on Home. */
 export async function skipSetup(page: Page) {
-  // Both steps are full page loads, so wait for React before each click.
+  // Every step is a full page load, so wait for React before each click.
   await expect(page).toHaveURL(/\/welcome\/favorites$/);
   await waitForApp(page);
   await page.getByRole("button", { name: "Skip for now" }).click();
   await expect(page).toHaveURL(/\/welcome\/services$/);
+  await waitForApp(page);
+  await page.getByRole("button", { name: "Skip for now" }).click();
+  await expect(page).toHaveURL(/\/welcome\/import/);
   await waitForApp(page);
   await page.getByRole("button", { name: "Skip for now" }).click();
   await expect(page).toHaveURL(/\/home$/);
@@ -114,6 +117,11 @@ async function cleanUp(page: Page) {
   if (/\/sign-in$/.test(page.url())) return;
   if (/\/welcome\/favorites$/.test(page.url())) await skipSetup(page);
   if (/\/welcome\/services$/.test(page.url())) {
+    await page.getByRole("button", { name: "Skip for now" }).click();
+    await expect(page).toHaveURL(/\/welcome\/import/);
+  }
+  if (/\/welcome\/import/.test(page.url())) {
+    await waitForApp(page);
     await page.getByRole("button", { name: "Skip for now" }).click();
     await expect(page).toHaveURL(/\/home$/);
   }

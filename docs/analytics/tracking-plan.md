@@ -48,7 +48,7 @@ Each chart has a one-line description. Charts for features that aren't built yet
 |---|---|---|
 | `favorites_picked` | Finishes "pick a few favorites" | `count` |
 | `services_picked` | Finishes choosing streaming services | `count` |
-| `onboarding_completed` | Reaches Home for the first time | `skipped_import`: true/false (always true for now, since import isn't built yet) |
+| `onboarding_completed` | Finishes or skips the last setup step (the optional import step) | `skipped_import`: true if they skipped it, false if they chose Import |
 
 ### Finding and logging (live now)
 
