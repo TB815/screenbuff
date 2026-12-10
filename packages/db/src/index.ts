@@ -33,3 +33,5 @@ export { signOut } from "./session";
 export type { Profile } from "./profile";
 export { RESERVED_USERNAMES, UsernameError, usernameErrorCopy, validateUsername } from "./username";
 export type { UsernameCheck, UsernameReason } from "./username";
+export { buildExportZip, exportFileName, getMyExport } from "./export";
+export type { ExportData } from "./export";

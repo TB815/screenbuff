@@ -811,6 +811,9 @@ isOneToOne: false
 "entry_count":
 { Args: { "": Database["public"]['Tables']["lists"]['Row'] }; Returns: { error: true } & "the function public.entry_count with parameter or with a single unnamed json/jsonb parameter, but no matches were found in the schema cache"
                            },
+"export_my_data":
+{ Args: Record<PropertyKey, never>; Returns: Json
+                           },
 "feed":
 { Args: { "p_before_at"?: string,"p_before_key"?: string,"p_limit"?: number }; Returns: {
               "actor_id": string,"at": string,"avatar_url": string,"contains_spoilers": boolean,"display_name": string,"key": string,"kind": string,"list_count": number,"list_id": number,"list_name": string,"log_id": number,"media_type": string,"poster_path": string,"rating": number,"review": string,"title_id": number,"title_name": string,"tmdb_id": number,"username": string

@@ -14,9 +14,13 @@
   "dependencies": {
     "@screenbuff/catalog": "workspace:*",
     "@screenbuff/config": "workspace:*",
-    "@supabase/supabase-js": "^2"
+    "@supabase/supabase-js": "^2",
+    "fflate": "0.8.4",
+    "papaparse": "5.7.1"
   },
   "devDependencies": {
-    "@types/node": "^24.19.2"
+    "@types/node": "^24.19.2",
+    "@types/papaparse": "5.5.2",
+    "@screenbuff/importers": "workspace:*"
   }
 }
