@@ -35,6 +35,12 @@ export type Tmdb = {
   show(id: number): Promise<CatalogBundle>;
   person(id: number): Promise<{ person: PersonDetail; stubs: CatalogStub[]; credits: FilmographyCreditRow[] }>;
   searchMulti(query: string): Promise<CatalogStub[]>;
+  /** Looks a title up by IMDb id (like "tt0111161"); a movie hit wins over a show hit. null when TMDB has neither. */
+  findByImdb(imdbId: string): Promise<{ media: MediaType; tmdbId: number } | null>;
+  /** Movie-only search by name, narrowed to a release year when one is given. */
+  searchMovie(query: string, year: number | null): Promise<CatalogStub[]>;
+  /** Show-only search by name, narrowed to a first-air year when one is given. */
+  searchShow(query: string, year: number | null): Promise<CatalogStub[]>;
   /** `path` like "/trending/all/week" or "/movie/now_playing"; `params` adds query values such as region. */
   list(path: string, page: number, params?: Record<string, string>): Promise<CatalogStub[]>;
   /** US streaming providers for movies (the default) or TV. */
@@ -129,6 +135,31 @@ export function createTmdb(options: TmdbOptions): Tmdb {
 
     async searchMulti(query) {
       return mapSearchResults(await get("/search/multi", { query, page: "1", include_adult: "false" }));
+    },
+
+    async findByImdb(imdbId) {
+      const json = await get(`/find/${encodeURIComponent(imdbId)}`, { external_source: "imdb_id" });
+      const firstId = (value: unknown): number | null => {
+        const first: unknown = Array.isArray(value) ? value[0] : undefined;
+        const id = typeof first === "object" && first !== null ? (first as { id?: unknown }).id : undefined;
+        return typeof id === "number" ? id : null;
+      };
+      const movieId = firstId(json.movie_results);
+      if (movieId !== null) return { media: "movie", tmdbId: movieId };
+      const showId = firstId(json.tv_results);
+      return showId !== null ? { media: "tv", tmdbId: showId } : null;
+    },
+
+    async searchMovie(query, year) {
+      const params: Record<string, string> = { query, page: "1", include_adult: "false" };
+      if (year !== null) params.year = String(year);
+      return mapListResults(await get("/search/movie", params), "movie");
+    },
+
+    async searchShow(query, year) {
+      const params: Record<string, string> = { query, page: "1", include_adult: "false" };
+      if (year !== null) params.first_air_date_year = String(year);
+      return mapListResults(await get("/search/tv", params), "tv");
     },
 
     async list(path, page, params = {}) {
