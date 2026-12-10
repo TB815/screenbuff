@@ -23,3 +23,4 @@ export type {
   PendingItem,
   WorkerDeps,
 } from "./worker/deps.ts";
+export { importSummary, type ImportProgress } from "./progress.ts";
