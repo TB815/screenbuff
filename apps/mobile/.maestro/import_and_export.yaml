@@ -65,16 +65,19 @@ name: import_and_export
     timeout: 15000
 - assertVisible: "Everything you.ve added to Screenbuff.*"
 - tapOn: "Download my data"
-# The system share sheet opens over the app (about 1.5 s after the tap in CI). Maestro can't read
-# it: the sheet shows as a black screen while the export screen's text stays in the view tree, so
-# neither the sheet's text nor the export text going away can be waited on. Pause instead: an
-# optional tap on text that never appears waits several seconds, then gives up. Then press Back.
-# Back closes the sheet if it is open; if it never opened, Back leaves this screen and the checks
-# below fail.
+# Android hands the zip to the system share sheet. What happens next differs between phones: on
+# the CI phone Bluetooth is the only share target, so Android skips the sheet, opens Bluetooth, and
+# Bluetooth closes again by itself; a phone with more apps keeps a sheet open, which Maestro may see
+# only as a black screen. So pause a few seconds (an optional tap on text that never appears waits,
+# then gives up), and press Back only if something is still covering the export screen.
 - tapOn:
     text: "Share sheet pause, never shown"
     optional: true
-- back
+- runFlow:
+    when:
+      notVisible: "Everything you.ve added to Screenbuff.*"
+    commands:
+      - back
 - extendedWaitUntil:
     visible: "Everything you.ve added to Screenbuff.*"
     timeout: 15000
