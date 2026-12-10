@@ -233,14 +233,14 @@ isOneToOne: false
                   ]
                 },"import_jobs": {
                   Row: {
-                    "applied": number,"created_at": string,"finished_at": string | null,"id": number,"lists": NonNullable<Json>,"locked_until": string | null,"skipped": number,"source": string,"status": string,"total": number | null,"unmatched": number,"updated_at": string,"user_id": string
+                    "applied": number,"created_at": string,"favorites_allowed": boolean | null,"finished_at": string | null,"id": number,"list_ids": NonNullable<Json>,"lists": NonNullable<Json>,"locked_until": string | null,"skipped": number,"source": string,"status": string,"total": number | null,"unmatched": number,"updated_at": string,"user_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "applied"?: number,"created_at"?: string,"finished_at"?: string | null,"id"?: never,"lists"?: NonNullable<Json>,"locked_until"?: string | null,"skipped"?: number,"source": string,"status"?: string,"total"?: number | null,"unmatched"?: number,"updated_at"?: string,"user_id": string
+                    "applied"?: number,"created_at"?: string,"favorites_allowed"?: boolean | null,"finished_at"?: string | null,"id"?: never,"list_ids"?: NonNullable<Json>,"lists"?: NonNullable<Json>,"locked_until"?: string | null,"skipped"?: number,"source": string,"status"?: string,"total"?: number | null,"unmatched"?: number,"updated_at"?: string,"user_id": string
                   }
                   Update: {
-                    "applied"?: number,"created_at"?: string,"finished_at"?: string | null,"id"?: never,"lists"?: NonNullable<Json>,"locked_until"?: string | null,"skipped"?: number,"source"?: string,"status"?: string,"total"?: number | null,"unmatched"?: number,"updated_at"?: string,"user_id"?: string
+                    "applied"?: number,"created_at"?: string,"favorites_allowed"?: boolean | null,"finished_at"?: string | null,"id"?: never,"list_ids"?: NonNullable<Json>,"lists"?: NonNullable<Json>,"locked_until"?: string | null,"skipped"?: number,"source"?: string,"status"?: string,"total"?: number | null,"unmatched"?: number,"updated_at"?: string,"user_id"?: string
                   }
                   Relationships: [
                     {
@@ -726,6 +726,9 @@ isOneToOne: false
 "answer_list_invite":
 { Args: { "p_accept": boolean,"p_list_id": number }; Returns: undefined
                            },
+"apply_import_item":
+{ Args: { "p_item": number,"p_title": number }; Returns: string
+                           },
 "are_friends":
 { Args: { "p_a": string,"p_b": string }; Returns: boolean
                            },
@@ -813,6 +816,9 @@ isOneToOne: false
               "actor_id": string,"at": string,"avatar_url": string,"contains_spoilers": boolean,"display_name": string,"key": string,"kind": string,"list_count": number,"list_id": number,"list_name": string,"log_id": number,"media_type": string,"poster_path": string,"rating": number,"review": string,"title_id": number,"title_name": string,"tmdb_id": number,"username": string
             }[]
                            },
+"finish_import_job":
+{ Args: { "p_job": number }; Returns: string
+                           },
 "follow_counts":
 { Args: { "p_user": string }; Returns: {
               "followers": number,"following": number
@@ -823,6 +829,14 @@ isOneToOne: false
                            },
 "immutable_unaccent":
 { Args: { "": string }; Returns: string
+                           },
+"import_local_title":
+{ Args: { "p_media": string,"p_name": string,"p_year": number }; Returns: {
+              "id": number,"tmdb_id": number
+            }[]
+                           },
+"import_normalize":
+{ Args: { "p_name": string }; Returns: string
                            },
 "import_recount":
 { Args: { "p_job": number }; Returns: undefined
