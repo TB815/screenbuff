@@ -1,5 +1,6 @@
 # Runs the Maestro phone-app flows (apps/mobile/.maestro) on an Android emulator against the
-# local Supabase stack. Slow, so it only runs when mobile code or shared packages change.
+# local Supabase stack. Slow (~30 minutes), so it only runs when phone code, shared packages or the
+# database change; test-only files and notes are left out (see the paths lists below).
 #
 # This check is informational on pull requests: only `ci` is required to merge (see
 # docs/runbook.md). It must be green before any App Store / Play Store release.
@@ -12,6 +13,12 @@ on:
       - "packages/**"
       - "supabase/**"
       - ".github/workflows/mobile-e2e.yml"
+      # Test-only files and notes can't change the phone app, so they don't start this ~30 minute run.
+      - "!packages/**/*.test.ts"
+      - "!packages/**/test-helpers.ts"
+      - "!packages/**/fixtures/**"
+      - "!supabase/tests/**"
+      - "!**/*.md"
   # Running on main after a merge keeps the shared caches warm for the next pull request.
   push:
     branches: [main]
@@ -20,6 +27,12 @@ on:
       - "packages/**"
       - "supabase/**"
       - ".github/workflows/mobile-e2e.yml"
+      # Test-only files and notes can't change the phone app, so they don't start this ~30 minute run.
+      - "!packages/**/*.test.ts"
+      - "!packages/**/test-helpers.ts"
+      - "!packages/**/fixtures/**"
+      - "!supabase/tests/**"
+      - "!**/*.md"
   workflow_dispatch:
 
 permissions:
