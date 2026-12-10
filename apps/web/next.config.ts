@@ -20,8 +20,11 @@ const nextConfig: NextConfig = {
     },
   },
   env: { TAMAGUI_TARGET: "web" },
-  // Posters, stills and headshots come straight from TMDB's image server.
+  // Posters, stills and headshots come straight from TMDB's image server. TMDB already sends
+  // them at the size we ask for, so Vercel doesn't resize them: its free allowance for that runs
+  // out, and then photos fail to load (402).
   images: {
+    unoptimized: true,
     remotePatterns: [{ protocol: "https", hostname: "image.tmdb.org", pathname: "/t/p/**" }],
   },
   // Supabase sends people back to 127.0.0.1:3000 locally, so dev tools must work there too.
