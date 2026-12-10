@@ -8,7 +8,7 @@ export type ImportSourceName = "letterboxd" | "imdb" | "trakt" | "serializd";
 
 export interface ImportSourceCardProps {
   source: ImportSourceName;
-  /** Opens the file picker. */
+  /** Opens the file picker. Without it there is no button. */
   onChoose?: () => void;
   /** Shows "Coming soon" in place of the how-to text and the button. */
   comingSoon?: boolean;
@@ -35,6 +35,7 @@ const sources: Record<ImportSourceName, { name: string; howTo: string }> = {
 
 /** One place you can bring your history from: its name, how to get your file, and a Choose file button. */
 export function ImportSourceCard({ source, onChoose, comingSoon = false }: ImportSourceCardProps) {
+  const soon = comingSoon || source === "serializd";
   const { name, howTo } = sources[source];
   return (
     <YStack gap={12} padding={16} borderRadius={radius.lg} backgroundColor="$surface1">
@@ -42,10 +43,10 @@ export function ImportSourceCard({ source, onChoose, comingSoon = false }: Impor
         {name}
       </Body>
       <Body color="$textMuted" fontSize={fontSize.bodySm}>
-        {comingSoon ? "Coming soon" : howTo}
+        {soon ? "Coming soon" : howTo}
       </Body>
-      {comingSoon ? null : (
-        <Button label="Choose file" variant="secondary" onPress={onChoose ?? (() => {})} />
+      {soon || !onChoose ? null : (
+        <Button label="Choose file" variant="secondary" onPress={onChoose} />
       )}
     </YStack>
   );

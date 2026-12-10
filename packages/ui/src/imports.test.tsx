@@ -114,3 +114,15 @@ describe("Imported label", () => {
     expect(screen.getByText("Imported")).toBeTruthy();
   });
 });
+
+describe("ImportSourceCard guards", () => {
+  it("never offers Serializd, even without comingSoon", () => {
+    wrap(<ImportSourceCard source="serializd" onChoose={() => {}} />);
+    expect(screen.getByText("Coming soon")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Choose file" })).toBeNull();
+  });
+  it("has no button when there is nothing to call", () => {
+    wrap(<ImportSourceCard source="imdb" />);
+    expect(screen.queryByRole("button")).toBeNull();
+  });
+});
