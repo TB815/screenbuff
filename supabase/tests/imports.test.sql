@@ -1,5 +1,5 @@
 begin;
-select plan(36);
+select plan(39);
 
 -- Users: A owns the imports, B is a stranger.
 -- Fixtures from supabase/seed.sql: movie tmdb 900000001.
@@ -134,12 +134,26 @@ select throws_ok($$insert into public.import_jobs (user_id, source) values (auth
 -- ---------------------------------------------------------------- import_ref_unique
 
 reset role;
-insert into public.logs (user_id, title_id, kind, import_ref)
-select 'aaaaaaaa-0000-0000-0000-0000000000a4', movie_id, 'movie', 'log:1' from p4_ids;
+insert into public.logs (user_id, title_id, kind)
+select 'aaaaaaaa-0000-0000-0000-0000000000a4', movie_id, 'movie' from p4_ids;
+insert into public.logs (user_id, title_id, kind)
+select 'aaaaaaaa-0000-0000-0000-0000000000a4', movie_id, 'movie' from p4_ids;
+insert into public.log_import_refs (log_id, user_id, ref)
+select min(id), 'aaaaaaaa-0000-0000-0000-0000000000a4', 'log:1'
+from public.logs where user_id = 'aaaaaaaa-0000-0000-0000-0000000000a4';
 select throws_ok(
-  $$insert into public.logs (user_id, title_id, kind, import_ref)
-    select 'aaaaaaaa-0000-0000-0000-0000000000a4', movie_id, 'movie', 'log:1' from p4_ids$$,
-  '23505', null, 'import_ref_unique: same (user_id, import_ref) fails');
+  $$insert into public.log_import_refs (log_id, user_id, ref)
+    select max(id), 'aaaaaaaa-0000-0000-0000-0000000000a4', 'log:1'
+    from public.logs where user_id = 'aaaaaaaa-0000-0000-0000-0000000000a4'$$,
+  '23505', null, 'import_ref_unique: same (user_id, ref) fails');
+select ok(not has_table_privilege('anon', 'public.log_import_refs', 'select'),
+  'import_ref_private: anon cannot select');
+select ok(not has_table_privilege('authenticated', 'public.log_import_refs', 'select'),
+  'import_ref_private: authenticated cannot select');
+delete from public.logs
+where id = (select min(id) from public.logs where user_id = 'aaaaaaaa-0000-0000-0000-0000000000a4');
+select is((select count(*) from public.log_import_refs where user_id = 'aaaaaaaa-0000-0000-0000-0000000000a4'),
+  0::bigint, 'import_ref_cascade: deleting a log removes its ref');
 
 -- ---------------------------------------------------------------- claim + account deletion
 

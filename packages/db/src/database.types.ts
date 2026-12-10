@@ -375,6 +375,32 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"log_import_refs": {
+                  Row: {
+                    "log_id": number,"ref": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "log_id": number,"ref": string,"user_id": string
+                  }
+                  Update: {
+                    "log_id"?: number,"ref"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "log_import_refs_log_id_fkey"
+      columns: ["log_id"]
+isOneToOne: true
+      referencedRelation: "logs"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "log_import_refs_user_id_fkey"
+      columns: ["user_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"log_revisions": {
                   Row: {
                     "contains_spoilers": boolean,"id": number,"log_id": number,"rating": number | null,"review": string | null,"revised_at": string
@@ -397,14 +423,14 @@ isOneToOne: false
                   ]
                 },"logs": {
                   Row: {
-                    "contains_spoilers": boolean,"created_at": string,"id": number,"import_ref": string | null,"is_rewatch": boolean,"kind": string,"liked": boolean,"rating": number | null,"review": string | null,"season_id": number | null,"source": string,"title_id": number,"updated_at": string,"user_id": string,"watched_on": string,"watched_through_season": number | null
+                    "contains_spoilers": boolean,"created_at": string,"id": number,"is_rewatch": boolean,"kind": string,"liked": boolean,"rating": number | null,"review": string | null,"season_id": number | null,"source": string,"title_id": number,"updated_at": string,"user_id": string,"watched_on": string,"watched_through_season": number | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "contains_spoilers"?: boolean,"created_at"?: string,"id"?: never,"import_ref"?: string | null,"is_rewatch"?: boolean,"kind": string,"liked"?: boolean,"rating"?: number | null,"review"?: string | null,"season_id"?: number | null,"source"?: string,"title_id": number,"updated_at"?: string,"user_id": string,"watched_on"?: string,"watched_through_season"?: number | null
+                    "contains_spoilers"?: boolean,"created_at"?: string,"id"?: never,"is_rewatch"?: boolean,"kind": string,"liked"?: boolean,"rating"?: number | null,"review"?: string | null,"season_id"?: number | null,"source"?: string,"title_id": number,"updated_at"?: string,"user_id": string,"watched_on"?: string,"watched_through_season"?: number | null
                   }
                   Update: {
-                    "contains_spoilers"?: boolean,"created_at"?: string,"id"?: never,"import_ref"?: string | null,"is_rewatch"?: boolean,"kind"?: string,"liked"?: boolean,"rating"?: number | null,"review"?: string | null,"season_id"?: number | null,"source"?: string,"title_id"?: number,"updated_at"?: string,"user_id"?: string,"watched_on"?: string,"watched_through_season"?: number | null
+                    "contains_spoilers"?: boolean,"created_at"?: string,"id"?: never,"is_rewatch"?: boolean,"kind"?: string,"liked"?: boolean,"rating"?: number | null,"review"?: string | null,"season_id"?: number | null,"source"?: string,"title_id"?: number,"updated_at"?: string,"user_id"?: string,"watched_on"?: string,"watched_through_season"?: number | null
                   }
                   Relationships: [
                     {

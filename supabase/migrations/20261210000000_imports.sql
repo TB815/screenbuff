@@ -51,8 +51,15 @@ create table public.import_title_matches (
   created_at timestamptz not null default now()
 );
 
-alter table public.logs add column import_ref text null;
-create unique index logs_user_import_ref on public.logs (user_id, import_ref) where import_ref is not null;
+-- Which import entry each log came from, so re-importing never double-logs. Kept off `logs`
+-- because logs are publicly readable and a ref can be a person's own Letterboxd link.
+-- Service role only, like import_title_matches.
+create table public.log_import_refs (
+  log_id bigint primary key references public.logs (id) on delete cascade,
+  user_id uuid not null references public.profiles (id) on delete cascade,
+  ref text not null,
+  unique (user_id, ref)
+);
 
 create trigger import_jobs_set_updated_at
   before update on public.import_jobs
@@ -66,6 +73,7 @@ create trigger import_items_set_updated_at
 alter table public.import_jobs enable row level security;
 alter table public.import_items enable row level security;
 alter table public.import_title_matches enable row level security;
+alter table public.log_import_refs enable row level security;
 
 create policy import_jobs_select_own on public.import_jobs
   for select to authenticated
@@ -75,11 +83,13 @@ create policy import_items_select_own on public.import_items
   for select to authenticated
   using (user_id = (select auth.uid()));
 
--- import_title_matches has no policies: only the service role touches it.
+-- import_title_matches and log_import_refs have no policies: only the service role touches them.
 
-revoke all on public.import_jobs, public.import_items, public.import_title_matches from anon, authenticated;
+revoke all on public.import_jobs, public.import_items, public.import_title_matches, public.log_import_refs
+  from anon, authenticated;
 grant select on public.import_jobs, public.import_items to authenticated;
-grant all on public.import_jobs, public.import_items, public.import_title_matches to service_role;
+grant all on public.import_jobs, public.import_items, public.import_title_matches, public.log_import_refs
+  to service_role;
 
 -- ---------------------------------------------------------------- functions
 
