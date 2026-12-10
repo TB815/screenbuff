@@ -115,7 +115,7 @@ describe("import helpers (local stack)", { timeout: 120_000 }, () => {
     expect(await getLatestImport(client)).toBe(jobId);
     const p = await waitFor(client, jobId, (x) => x.status === "done");
     expect(p).toEqual({ status: "done", total: 2, applied: 2, skipped: 0, unmatched: 0 });
-    expect(importSummary(p)).toBe("Done! 2 added to your diary.");
+    expect(importSummary(p)).toBe("Done! 2 added to Screenbuff.");
   });
 
   it("refuses a second import while one is active (import_running), and cancel stops it", async () => {
@@ -156,7 +156,7 @@ describe("import helpers (local stack)", { timeout: 120_000 }, () => {
     );
     const finished = await waitFor(client, jobId, (x) => x.status === "done");
     expect(finished).toMatchObject({ applied: 0, unmatched: 2 });
-    expect(importSummary(finished)).toBe("Done! 0 added to your diary. 2 need a hand.");
+    expect(importSummary(finished)).toBe("Done! 0 added to Screenbuff. 2 need a hand.");
 
     const unmatched = await getUnmatched(client, jobId);
     expect(unmatched.map(({ name, year, media }) => ({ name, year, media }))).toEqual([

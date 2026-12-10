@@ -17,10 +17,13 @@ describe("importSummary", () => {
   });
   it("says what was added when done, and mentions the ones that need a hand", () => {
     expect(importSummary(p({ status: "done", applied: 8, skipped: 2 }))).toBe(
-      "Done! 8 added to your diary.",
+      "Done! 8 added to Screenbuff.",
     );
     expect(importSummary(p({ status: "done", applied: 7, unmatched: 3 }))).toBe(
-      "Done! 7 added to your diary. 3 need a hand.",
+      "Done! 7 added to Screenbuff. 3 need a hand.",
+    );
+    expect(importSummary(p({ status: "done", applied: 1, unmatched: 1 }))).toBe(
+      "Done! 1 added to Screenbuff. 1 needs a hand.",
     );
   });
   it("has copy for stopped and failed imports", () => {

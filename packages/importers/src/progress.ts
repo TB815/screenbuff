@@ -15,8 +15,12 @@ export function importSummary(p: ImportProgress): string {
       return `Importing… ${p.applied + p.skipped + p.unmatched} of ${p.total}`;
     case "done":
       return (
-        `Done! ${p.applied} added to your diary.` +
-        (p.unmatched > 0 ? ` ${p.unmatched} need a hand.` : "")
+        `Done! ${p.applied} added to Screenbuff.` +
+        (p.unmatched === 1
+          ? " 1 needs a hand."
+          : p.unmatched > 1
+            ? ` ${p.unmatched} need a hand.`
+            : "")
       );
     case "cancelled":
       return "Import stopped.";
