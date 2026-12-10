@@ -264,10 +264,20 @@ export function parseLetterboxd(files: TextFiles, fromZip = true): ImportBundle 
       .map((t) => t.trim())
       .filter(Boolean)
       .slice(0, MAX_FAVORITES);
-    tokens.forEach((token, i) => {
-      const title = known.get(token) ?? { media: "movie" as const, name: token, year: null };
-      items.push({ kind: "favorite", ref: `letterboxd:profile:${token}`, title, position: i + 1 });
-    });
+    let position = 0;
+    for (const token of tokens) {
+      let title = known.get(token);
+      if (!title) {
+        // An unresolved URI has no name to match on; only a plain token can be read as a name.
+        if (/^https?:\/\//i.test(token)) {
+          skipped.add("bad_row");
+          continue;
+        }
+        title = { media: "movie", name: token, year: null };
+      }
+      position += 1;
+      items.push({ kind: "favorite", ref: `letterboxd:profile:${token}`, title, position });
+    }
   }
 
   const lists: ImportList[] = [];

@@ -150,6 +150,26 @@ describe("letterboxd", () => {
     ]);
   });
 
+  it("a single profile.csv pick skips favorites it cannot name", () => {
+    const profile = 'Favorite Films\n"https://boxd.it/f001,https://boxd.it/f002"\n';
+    const b = parseExport("letterboxd", "profile.csv", new TextEncoder().encode(profile));
+    expect(b.items).toEqual([]);
+    expect(b.skipped).toEqual([{ reason: "bad_row", count: 2 }]);
+  });
+
+  it("skips one unresolved favorite URI in a zip and keeps the rest in order", () => {
+    const profile =
+      'Favorite Films\n"https://boxd.it/f001,https://boxd.it/nope,https://boxd.it/f002"\n';
+    const folder = readFixtureFolder("letterboxd");
+    const b = load({ ...folder, "profile.csv": profile });
+    const favs = b.items.filter((i) => i.kind === "favorite");
+    expect(favs.map((f) => [f.title.name, f.kind === "favorite" && f.position])).toEqual([
+      ["The Long Intermission", 1],
+      ["Amélie Rêve", 2],
+    ]);
+    expect(b.skipped).toEqual([{ reason: "bad_row", count: 1 }]);
+  });
+
   it("keeps at most five favorites", () => {
     const watched = ["Date,Name,Year,Letterboxd URI"];
     for (let i = 1; i <= 7; i++) watched.push(`2026-01-01,Film ${i},2020,https://boxd.it/g${i}`);
