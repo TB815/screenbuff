@@ -132,6 +132,42 @@ Every waiting request is approved automatically, since there is nothing left to 
 - The web and phone share the follow and profile logic in `packages/db` (`social.ts`, `profile-access.ts`). The `canSee` flag there only decides what to draw; the database still enforces the rule.
 - New table or function that exposes a person's activity? Use `can_see_user(<owner column>)` in its policy. Don't write a fresh `is_private` check.
 
+## Before piece 4 goes live
+
+Piece 4 lets people bring their history over from Letterboxd, IMDb and Trakt, and download their own data. It is built on the branch `claude/piece-4` (plan: `docs/superpowers/plans/2026-12-09-import-export.md`) and is **not live yet**. Serializd shows "Coming soon" on the import screen, because it has no file format to import yet.
+
+### What is new in the database
+
+Four new private tables: `import_jobs` (one row per import), `import_items` (one row per movie or show in the file), `import_title_matches` (which catalog title each one was matched to) and `log_import_refs` (remembers where each imported entry came from, so importing the same file twice never doubles anything). Lists also get a `source` column so imported lists are labelled. Other people cannot read any of this.
+
+### Going live, in order
+
+1. Merge the backend pull request (the database changes and the `import` function).
+2. Wait for `deploy-db` to turn green (GitHub, then **Actions**, then `deploy-db`). It now deploys the `import` function along with the two catalog ones.
+3. Merge the rest (the web and phone screens).
+
+### Secrets: nothing new to add
+
+The `import` function reuses the secret the nightly catalog job already uses, `CATALOG_CRON_SECRET`. It is already saved in GitHub as an Actions secret (from piece 2), and `deploy-db` already copies it into Supabase's function secrets on every run. The `import-worker` workflow reads the same GitHub secret. If `deploy-db` shows the warning "TMDB_READ_ACCESS_TOKEN or CATALOG_CRON_SECRET isn't set in GitHub", fix that first (see the catalog section above), or imports will not start.
+
+### How an import runs
+
+When someone starts an import, the app nudges the `import` function. It answers at once and keeps working in the background in rounds of about 100 seconds, starting the next round by itself until it is done. A big history simply takes several rounds.
+
+### The `import-worker` safety net
+
+The `import-worker` workflow runs once an hour and nudges the function again. It is only a rescue for an import whose chain of rounds broke (a lost call, a crash). It runs hourly, not more often, because the repository is private and every run uses GitHub's free Actions minutes. When nothing is waiting, it succeeds quietly.
+
+A **stuck import** looks like this: someone's import sits on "running" and the progress stops moving for a long time. In the database that is a row in `import_jobs` in the `running` state whose `locked_until` time is long past. Usually the next hourly run fixes it. To push it right away, go to GitHub, **Actions**, `import-worker`, **Run workflow**. If it is still stuck after that, tell Claude.
+
+### Live checks after it goes live
+
+1. **A big import finishes on its own.** Import a file with several hundred entries on the live site and leave it. It should finish without you touching anything. This proves the background rounds chain together on the real server (it could not be tested on a computer, which has no secret).
+2. **Run `import-worker` once by hand.** GitHub, **Actions**, `import-worker`, **Run workflow**. It should go green.
+3. **Real files from each site.** Import a real export from Letterboxd, IMDb and Trakt. The Trakt format and the "Favorite Films" part of Letterboxd's `profile.csv` were built from documentation only, so a real file is the only way to confirm them.
+4. **Download your data.** In Settings, download your data and open `diary.csv` to see it looks right. If you are willing, also try importing that zip into Letterboxd's own importer.
+5. **On a phone.** The `import_and_export` test flow already runs in CI (the `mobile-e2e` check). On a real phone, pick a file to import and share the download.
+
 ## Piece 3 go-live: done, items still open
 
 Piece 3 (follows, lists, comments, notifications) went live on 2026-12-09: the database pull request (#9), then `deploy-db`, then the screens (#10). Automated tests covered the two-account flows on a copy of the site. Still open:

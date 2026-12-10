@@ -73,8 +73,8 @@ Each chart has a one-line description. Charts for features that aren't built yet
 
 | Moment | When it's counted | Details |
 |---|---|---|
-| `import_started` | Starts an import | `source`: `letterboxd`, `serializd`, `trakt`, `imdb` |
-| `import_completed` | An import finishes | `source`, `items`: how many |
+| `import_started` | Starts an import | `source`: `letterboxd`, `trakt`, `imdb` (Serializd shows "Coming soon" in the app, so it is not a source yet) |
+| `import_completed` | An import finishes (sent once, by the screen watching it) | `source`, `items`: how many entries were added |
 | `data_exported` | Downloads their data | — |
 
 ### Safety (piece 5)
