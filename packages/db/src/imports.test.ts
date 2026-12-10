@@ -1,4 +1,4 @@
-﻿import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { ImportBundle } from "@screenbuff/importers";
 import type { ScreenbuffClient } from "./client";
 import {

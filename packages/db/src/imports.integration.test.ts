@@ -1,4 +1,4 @@
-﻿// Runs against the LOCAL Supabase stack with the `import` Edge Function served (see
+// Runs against the LOCAL Supabase stack with the `import` Edge Function served (see
 // import-worker.integration.test.ts). Needs SUPABASE_URL and SUPABASE_ANON_KEY.
 // Run with: pnpm --filter @screenbuff/db test:integration
 import type { ImportBundle } from "@screenbuff/importers";
