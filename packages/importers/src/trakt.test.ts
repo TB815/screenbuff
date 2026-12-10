@@ -117,12 +117,19 @@ describe("trakt", () => {
       },
       { rated_at: "2026-01-01T00:00:00Z", rating: 8, type: "show" },
     ]);
-    const r = load({ "ratings-shows.json": text, "watched-movies.json": "[]" });
-    expect(r.items).toEqual([]);
+    const r = load({
+      "ratings-shows.json": text,
+      "watched-movies.json": files()["watched-movies.json"]!,
+    });
+    expect(r.items).toHaveLength(2);
     expect(r.skipped).toEqual([
       { reason: "episode_rating", count: 1 },
       { reason: "bad_row", count: 1 },
     ]);
+    // With nothing left to import, the file is refused rather than starting an empty import.
+    expect(() => load({ "ratings-shows.json": text, "watched-movies.json": "[]" })).toThrow(
+      ImportFileError,
+    );
   });
 
   it("rejects a zip with nothing from Trakt", () => {

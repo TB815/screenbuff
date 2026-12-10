@@ -37,6 +37,11 @@ export function parseExport(
   }
 
   const bundle = parsers[source](files, fromZip);
+  // Nothing to bring in (every row unreadable, or the right file names with another service's
+  // columns): say so now, instead of starting an import that finishes "Done! 0 added".
+  if (bundle.items.length === 0) {
+    throw new ImportFileError("not_this_source", "Nothing in this file could be read");
+  }
   if (bundle.items.length > MAX_ITEMS) {
     throw new ImportFileError("too_many_items", `More than ${MAX_ITEMS} items`);
   }

@@ -1,8 +1,24 @@
 import { describe, expect, it } from "vitest";
 import { ImportFileError, parseExport, type ImportBundle, type ImportItem } from "./index.ts";
-import { letterboxdZip, readFixtureFolder, zipFiles } from "./test-helpers.ts";
+import {
+  letterboxdZip,
+  readFixture,
+  readFixtureFolder,
+  readFixtureText,
+  zipFiles,
+} from "./test-helpers.ts";
 
 type Log = Extract<ImportItem, { kind: "log" }>;
+
+const enc = (text: string) => new TextEncoder().encode(text);
+function codeOf(fn: () => unknown): string | undefined {
+  try {
+    fn();
+  } catch (e) {
+    return e instanceof ImportFileError ? e.code : `other:${String(e)}`;
+  }
+  return undefined;
+}
 
 function load(files?: Record<string, Uint8Array | string>): ImportBundle {
   return parseExport("letterboxd", "letterboxd.zip", files ? zipFiles(files) : letterboxdZip());
@@ -150,11 +166,12 @@ describe("letterboxd", () => {
     ]);
   });
 
-  it("a single profile.csv pick skips favorites it cannot name", () => {
+  it("a single profile.csv pick with only favorites it cannot name is refused", () => {
+    // Nothing in it can be imported, so the person hears it now, not "Done! 0 added".
     const profile = 'Favorite Films\n"https://boxd.it/f001,https://boxd.it/f002"\n';
-    const b = parseExport("letterboxd", "profile.csv", new TextEncoder().encode(profile));
-    expect(b.items).toEqual([]);
-    expect(b.skipped).toEqual([{ reason: "bad_row", count: 2 }]);
+    expect(codeOf(() => parseExport("letterboxd", "profile.csv", enc(profile)))).toBe(
+      "not_this_source",
+    );
   });
 
   it("skips one unresolved favorite URI in a zip and keeps the rest in order", () => {
@@ -223,9 +240,46 @@ describe("letterboxd", () => {
       "2026-01-02,,2020,https://boxd.it/a1,3,,,2026-01-01",
       "not-a-date,Dated Wrong,2020,https://boxd.it/a2,3,,,nope",
     ].join("\n");
-    const b = load({ "diary.csv": diary });
-    expect(b.items).toEqual([]);
+    const b = load({
+      "diary.csv": `${diary}\n2026-01-02,Fine,2020,https://boxd.it/a3,3,,,2026-01-01`,
+    });
+    expect(b.items).toHaveLength(1);
     expect(b.skipped).toEqual([{ reason: "bad_row", count: 2 }]);
+    // A file where no row can be read is refused instead of starting an empty import.
+    expect(codeOf(() => load({ "diary.csv": diary }))).toBe("not_this_source");
+  });
+
+  it("knows Letterboxd files by their columns, so renamed files still work", () => {
+    const diary = readFixture("letterboxd", "diary.csv");
+    const expected = logs(parseExport("letterboxd", "diary.csv", diary));
+    expect(expected.length).toBeGreaterThan(0);
+    expect(logs(parseExport("letterboxd", "diary (1).csv", diary))).toEqual(expected);
+    expect(logs(load({ "export/my diary.csv": diary }))).toEqual(expected);
+    // Watched and watchlist have the same columns; their names tell them apart.
+    const w = "Date,Name,Year,Letterboxd URI\n2026-01-01,Only Wanted,2020,https://boxd.it/w1\n";
+    expect(parseExport("letterboxd", "watchlist (2).csv", enc(w)).items).toEqual([
+      expect.objectContaining({ kind: "watchlist" }),
+    ]);
+  });
+
+  it("refuses another service's file that has a Letterboxd file name", () => {
+    const imdb = readFixture("imdb-ratings.csv");
+    expect(codeOf(() => parseExport("letterboxd", "ratings.csv", imdb))).toBe("not_this_source");
+    expect(codeOf(() => load({ "ratings.csv": imdb }))).toBe("not_this_source");
+  });
+
+  it("ignores reviews other people wrote that the person liked", () => {
+    const liked =
+      "Date,Name,Year,Letterboxd URI,Rating,Rewatch,Review,Tags,Watched Date\n" +
+      "2026-01-02,Somebody Else,2020,https://boxd.it/x1,1,,Not mine,,2026-01-01\n";
+    const b = load({ ...readFixtureFolder("letterboxd"), "likes/reviews.csv": liked });
+    expect(b).toEqual(load());
+  });
+
+  it("reads a list file that starts with a byte order mark", () => {
+    const list = "﻿" + readFixtureText("letterboxd", "lists", "night-shift.csv");
+    const b = parseExport("letterboxd", "night-shift.csv", enc(list));
+    expect(b.lists).toEqual([expect.objectContaining({ name: "Night Shift Favorites" })]);
   });
 
   it("wrong_file", () => {

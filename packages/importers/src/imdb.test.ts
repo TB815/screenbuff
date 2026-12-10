@@ -63,13 +63,17 @@ describe("imdb", () => {
       "tt1,8,2026-01-01,A Game,u,videoGame,2020",
       "tt2,x,2026-01-01,Bad Rating,u,movie,2020",
       ",5,2026-01-01,No Id,u,movie,2020",
+      "tt3,6,2026-01-01,Good,u,movie,2020",
     ].join("\n");
     const b = parseExport("imdb", "r.csv", enc.encode(text));
-    expect(b.items).toEqual([]);
+    expect(b.items).toHaveLength(1);
     expect(b.skipped).toEqual([
       { reason: "unsupported_type", count: 1 },
       { reason: "bad_row", count: 2 },
     ]);
+    // With nothing left to import, the file is refused rather than starting an empty import.
+    const none = text.split("\n").slice(0, 4).join("\n");
+    expect(() => parseExport("imdb", "r.csv", enc.encode(none))).toThrow(ImportFileError);
   });
 
   it("rejects a file that is not an IMDb export", () => {
