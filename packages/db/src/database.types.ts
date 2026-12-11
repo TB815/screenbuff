@@ -869,7 +869,7 @@ isOneToOne: false
         isOneToOne: true
         isSetofReturn: false
       } },
-"comment_block_hidden":
+"comment_visible_to_me":
 { Args: { "p_comment_id": number }; Returns: boolean
                            },
 "complete_onboarding":

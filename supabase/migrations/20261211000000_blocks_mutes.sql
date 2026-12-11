@@ -120,28 +120,46 @@ $$;
 revoke execute on function public.person_unavailable(uuid) from public;
 grant execute on function public.person_unavailable(uuid) to anon, authenticated;
 
--- True when a block between the comment's author and the owner of what it's on should hide it
--- from everyone but the author. Takes a comment id so it can't be used to ask about arbitrary pairs.
-create function public.comment_block_hidden(p_comment_id bigint) returns boolean
+-- The whole "may the caller see this comment" decision, so the answer is exactly what a select
+-- already shows and nothing about third-party blocks leaks through it:
+--  * a hidden comment only to its author and the owner of the review or list;
+--  * never a comment by someone the caller has muted;
+--  * a comment whose author and the owner have blocked each other only to its author;
+--  * otherwise, as before: the caller can see the owner, and the author (unless they're the owner).
+create function public.comment_visible_to_me(p_comment_id bigint) returns boolean
 language sql
 stable
 security definer
 set search_path = ''
 as $$
   select coalesce((
-    select public.is_blocked_between(
-      c.author_id,
-      coalesce(
+    select
+      (c.hidden_at is null or c.author_id = (select auth.uid()) or x.owner_id = (select auth.uid()))
+      and not exists (
+        select 1 from public.mutes m
+        where m.muter_id = (select auth.uid()) and m.muted_id = c.author_id
+      )
+      and (
+        case when public.is_blocked_between(c.author_id, x.owner_id)
+          then c.author_id = (select auth.uid())
+          else public.can_user_see_user((select auth.uid()), x.owner_id)
+               and (x.owner_id = (select auth.uid())
+                    or public.can_user_see_user((select auth.uid()), c.author_id))
+        end
+      )
+    from public.comments c
+    cross join lateral (
+      select coalesce(
         (select l.user_id from public.logs l where l.id = c.log_id),
         (select li.owner_id from public.lists li where li.id = c.list_id)
-      ))
-    from public.comments c
+      ) as owner_id
+    ) x
     where c.id = p_comment_id
   ), false)
 $$;
 
-revoke execute on function public.comment_block_hidden(bigint) from public;
-grant execute on function public.comment_block_hidden(bigint) to anon, authenticated;
+revoke execute on function public.comment_visible_to_me(bigint) from public;
+grant execute on function public.comment_visible_to_me(bigint) to anon, authenticated;
 
 -- ---------------------------------------------------------------- the privacy rule: blocks
 
@@ -551,42 +569,11 @@ begin
 end;
 $$;
 
--- Visible when you can see the review or list and the person who wrote the comment (as before), and:
---  * a hidden comment only to its author and the owner of the review or list;
---  * a comment whose author and the owner have blocked each other only to its author;
---  * never a comment by someone you've muted.
+-- One helper makes the whole decision (see comment_visible_to_me above).
 drop policy comments_select_visible on public.comments;
 create policy comments_select_visible on public.comments
   for select to anon, authenticated
-  using (
-    (
-      comments.hidden_at is null
-      or comments.author_id = (select auth.uid())
-      or exists (select 1 from public.logs l where l.id = comments.log_id and l.user_id = (select auth.uid()))
-      or exists (select 1 from public.lists li where li.id = comments.list_id and li.owner_id = (select auth.uid()))
-    )
-    and not public.is_muted_by_me(comments.author_id)
-    and (
-      (
-        not public.comment_block_hidden(comments.id)
-        and (
-          exists (
-            select 1 from public.logs l
-            where l.id = comments.log_id
-              and public.can_see_user(l.user_id)
-              and (l.user_id = (select auth.uid()) or public.can_see_user(comments.author_id))
-          )
-          or exists (
-            select 1 from public.lists li
-            where li.id = comments.list_id
-              and public.can_see_user(li.owner_id)
-              and (li.owner_id = (select auth.uid()) or public.can_see_user(comments.author_id))
-          )
-        )
-      )
-      or (comments.author_id = (select auth.uid()) and public.comment_block_hidden(comments.id))
-    )
-  );
+  using (public.comment_visible_to_me(comments.id));
 
 -- ---------------------------------------------------------------- feed (mutes)
 

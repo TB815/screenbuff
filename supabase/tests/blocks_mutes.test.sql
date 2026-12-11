@@ -1,5 +1,5 @@
 begin;
-select plan(113);
+select plan(118);
 
 -- Users (all public): A, B and C for blocks (A blocks B, C is a bystander); M and N for mutes;
 -- O (owner), P, Q for who-can-comment and hidden comments; V and W for muted words.
@@ -91,6 +91,8 @@ select 'bbbbbbbb-0000-0000-0000-0000000000fa', id from fa where k = 'a_rev';
 -- B's old comment on A's review.
 insert into public.comments (author_id, log_id, body)
 select 'bbbbbbbb-0000-0000-0000-0000000000fa', id, 'FA old Bob comment' from fa where k = 'a_rev';
+insert into public.list_collaborators (list_id, user_id, status) select id, 'bbbbbbbb-0000-0000-0000-0000000000fa', 'accepted' from fa where k = 'a_list';
+insert into fa select 'old_bob', id from public.comments where body = 'FA old Bob comment';
 
 -- Notification counter (runs as the caller, so call it as the test owner).
 create function public.fa_n(p_recipient uuid, p_kind text) returns bigint
@@ -163,6 +165,7 @@ select is((select count(*) from public.follows
            where follower_id in ('aaaaaaaa-0000-0000-0000-0000000000fa', 'bbbbbbbb-0000-0000-0000-0000000000fa')
              and followee_id in ('aaaaaaaa-0000-0000-0000-0000000000fa', 'bbbbbbbb-0000-0000-0000-0000000000fa')),
   0::bigint, 'block_closes_every_path: follows between them are gone');
+select is((select count(*) from public.list_collaborators where list_id = (select id from fa where k = 'a_list')), 0::bigint, 'block_closes_every_path: a shared list collaboration ends');
 select is((select count(*) from public.notifications
            where recipient_id in ('aaaaaaaa-0000-0000-0000-0000000000fa', 'bbbbbbbb-0000-0000-0000-0000000000fa')
              and actor_id in ('aaaaaaaa-0000-0000-0000-0000000000fa', 'bbbbbbbb-0000-0000-0000-0000000000fa')),
@@ -219,6 +222,19 @@ set local role authenticated;
 set local request.jwt.claims = '{"sub":"cccccccc-0000-0000-0000-0000000000fa","role":"authenticated"}';
 select is((select count(*) from public.comments where body = 'FA old Bob comment'), 0::bigint,
   'blocked_comments_hidden_and_restored: a third person no longer sees B''s old comment');
+select is(public.comment_visible_to_me((select id from fa where k = 'old_bob')), false,
+  'comment_visible_to_me: a bystander learns nothing beyond what select shows (false while blocked)');
+set local request.jwt.claims = '{"sub":"bbbbbbbb-0000-0000-0000-0000000000fa","role":"authenticated"}';
+select is(public.comment_visible_to_me((select id from fa where k = 'old_bob')), true,
+  'comment_visible_to_me: the author still sees their own comment');
+reset role;
+set local role anon;
+set local request.jwt.claims = '{"role":"anon"}';
+select is(public.comment_visible_to_me((select id from fa where k = 'old_bob')), false,
+  'comment_visible_to_me: anon gets false while blocked, same as select');
+reset role;
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"cccccccc-0000-0000-0000-0000000000fa","role":"authenticated"}';
 select is((select count(*) from public.search_people_lists('fa_bob') where username = 'fa_bob'), 1::bigint,
   'a bystander still finds B in search');
 set local request.jwt.claims = '{"sub":"aaaaaaaa-0000-0000-0000-0000000000fa","role":"authenticated"}';
@@ -238,6 +254,7 @@ select is((select count(*) from public.logs where user_id = 'bbbbbbbb-0000-0000-
 set local request.jwt.claims = '{"sub":"cccccccc-0000-0000-0000-0000000000fa","role":"authenticated"}';
 select is((select count(*) from public.comments where body = 'FA old Bob comment'), 1::bigint,
   'blocked_comments_hidden_and_restored: visible again after unblock');
+select is(public.comment_visible_to_me((select id from fa where k = 'old_bob')), true, 'comment_visible_to_me: true again after unblock');
 set local request.jwt.claims = '{"sub":"bbbbbbbb-0000-0000-0000-0000000000fa","role":"authenticated"}';
 select is(public.profile_relationship('fa_alice'), 'ok', 'unblock: B can reach A again');
 reset role;
