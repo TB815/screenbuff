@@ -110,7 +110,7 @@ function AdminBody({ data, onChanged }: { data: AdminData; onChanged: () => void
           {data.recent.length === 0 ? <Body color="$textMuted">Nothing yet.</Body> : null}
           {data.recent.map((a) => {
             const label = MOD_ACTION_LABELS[a.action] ?? a.action;
-            const canUndo = a.action !== "undo" && !a.undoneAt;
+            const canUndo = a.action !== "undo" && a.action !== "dismiss" && !a.undoneAt;
             return (
               <YStack
                 key={a.id}

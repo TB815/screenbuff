@@ -74,7 +74,7 @@ export function AdminView({ queue, recent }: { queue: QueueCase[]; recent: Recen
             {recent.length === 0 ? <Body color="$textMuted">Nothing yet.</Body> : null}
             {recent.map((a) => {
               const label = MOD_ACTION_LABELS[a.action] ?? a.action;
-              const canUndo = a.action !== "undo" && !a.undoneAt;
+              const canUndo = a.action !== "undo" && a.action !== "dismiss" && !a.undoneAt;
               return (
                 <XStack
                   key={a.id}

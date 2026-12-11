@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ScreenbuffClient } from "./client";
+import { SafetyError } from "./safety";
 import {
   sharedListLabel,
   createListWithTitle,
@@ -163,5 +164,19 @@ describe("createListWithTitle", () => {
     const calls: string[] = [];
     await expect(createListWithTitle(client(null, calls), input, null)).resolves.toBe(7);
     expect(calls).toEqual(["create_list"]);
+  });
+});
+
+describe("listErrorCopy for limits", () => {
+  it("uses the plan's wording for daily limits, links and limited accounts", () => {
+    expect(listErrorCopy(new SafetyError("daily_limit_reached"))).toBe(
+      "That's the limit for today. Try again tomorrow.",
+    );
+    expect(listErrorCopy(new SafetyError("links_not_allowed_yet"))).toBe(
+      "Links unlock after you've been here a few days.",
+    );
+    expect(listErrorCopy(new SafetyError("account_limited"))).toBe(
+      "Your account is limited right now, so you can't post this.",
+    );
   });
 });

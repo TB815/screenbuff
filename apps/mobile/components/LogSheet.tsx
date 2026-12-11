@@ -8,6 +8,7 @@ import {
   previousLogSummary,
   rewatchDefault,
   SAVE_FAILED_COPY,
+  safetyErrorCopy,
   saveLog,
   seasonName,
   WATCHED_ON_COPY,
@@ -149,9 +150,9 @@ function LogForm({
       // Only new logs count (not edits), and only yes/no details: never the title or review text.
       if (event) track("title_logged", { ...event });
       onSaved(log, !existing);
-    } catch {
+    } catch (e) {
       setBusy(false);
-      setError(SAVE_FAILED_COPY);
+      setError(safetyErrorCopy(e, { fallback: SAVE_FAILED_COPY }));
     }
   }
 

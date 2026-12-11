@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { canSeeProfile, FollowError, followErrorCopy, followRequestProblem } from "./social";
+import { SafetyError } from "./safety";
 
 describe("canSeeProfile", () => {
   it("shows public profiles to everyone", () => {
@@ -37,5 +38,19 @@ describe("followRequestProblem", () => {
       gone: false,
       copy: "We couldn't answer @dana just now. Try again.",
     });
+  });
+});
+
+describe("followErrorCopy for limits", () => {
+  it("uses the plan's wording for the daily limit and limited accounts", () => {
+    expect(followErrorCopy(new SafetyError("daily_limit_reached"))).toBe(
+      "That's the limit for today. Try again tomorrow.",
+    );
+    expect(followErrorCopy(new SafetyError("account_limited"))).toBe(
+      "Your account is limited right now, so you can't post this.",
+    );
+    expect(followErrorCopy(new SafetyError("user_not_found"))).toBe(
+      "We couldn't update that just now. Try again.",
+    );
   });
 });

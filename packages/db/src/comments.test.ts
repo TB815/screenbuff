@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { CommentError, commentErrorCopy, mentionsIn, validateComment } from "./comments";
+import type { ScreenbuffClient } from "./client";
+import {
+  CommentError,
+  commentErrorCopy,
+  getComments,
+  mentionsIn,
+  validateComment,
+} from "./comments";
 
 describe("validateComment", () => {
   it("trims and accepts a normal comment", () => {
@@ -24,7 +31,7 @@ describe("mentionsIn", () => {
 
   it("finds a name at the very start, after punctuation, and before punctuation", () => {
     expect(mentionsIn("@alice")).toEqual(["alice"]);
-    expect(mentionsIn("(@bob_1) and \"@carol.\"")).toEqual(["bob_1", "carol"]);
+    expect(mentionsIn('(@bob_1) and "@carol."')).toEqual(["bob_1", "carol"]);
   });
 
   it("keeps the order each name first appears in", () => {
@@ -39,7 +46,9 @@ describe("mentionsIn", () => {
   });
 
   it("stops at the first 10 names", () => {
-    const body = Array.from({ length: 12 }, (_, i) => `@user${String(i).padStart(2, "0")}`).join(" ");
+    const body = Array.from({ length: 12 }, (_, i) => `@user${String(i).padStart(2, "0")}`).join(
+      " ",
+    );
     const found = mentionsIn(body);
     expect(found).toHaveLength(10);
     expect(found[9]).toBe("user09");
@@ -64,5 +73,51 @@ describe("commentErrorCopy", () => {
     expect(commentErrorCopy(new Error("offline"), { listId: 1 })).toBe(
       "We couldn't post your comment. Try again.",
     );
+  });
+});
+
+describe("getComments before the database update lands", () => {
+  const author = { id: "a1", username: "ann" };
+  // A stand-in for the query builder: every chained call returns itself, and awaiting it answers.
+  function builder(result: unknown) {
+    const b: Record<string, unknown> = {};
+    for (const m of ["select", "order", "limit", "eq", "or"]) b[m] = () => b;
+    b.maybeSingle = async () => ({ data: { owner: "o1" }, error: null });
+    b.then = (resolve: (v: unknown) => unknown) => resolve(result);
+    return b;
+  }
+  function clientFor(selects: string[], first: unknown, retry: unknown) {
+    return {
+      auth: { getUser: async () => ({ data: { user: null }, error: null }) },
+      from: (table: string) => {
+        if (table !== "comments") return builder(null);
+        const b = builder(null) as Record<string, unknown>;
+        b.select = (columns: string) => {
+          selects.push(columns);
+          return builder(selects.length === 1 ? first : retry);
+        };
+        return b;
+      },
+    } as unknown as ScreenbuffClient;
+  }
+
+  it.each(["42703", "PGRST204"])("retries without the new columns on %s", async (code) => {
+    const selects: string[] = [];
+    const client = clientFor(
+      selects,
+      { data: null, error: { code, message: "column missing" } },
+      { data: [{ id: 1, body: "hi", created_at: "2026-12-01T00:00:00Z", author }], error: null },
+    );
+    const rows = await getComments(client, { logId: 5 });
+    expect(selects).toHaveLength(2);
+    expect(selects[0]).toContain("hidden_at");
+    expect(selects[1]).not.toContain("hidden_at");
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ hidden: false, removed: false });
+  });
+
+  it("still throws other errors", async () => {
+    const client = clientFor([], { data: null, error: { code: "XX000", message: "boom" } }, null);
+    await expect(getComments(client, { logId: 5 })).rejects.toMatchObject({ message: "boom" });
   });
 });

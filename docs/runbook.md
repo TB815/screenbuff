@@ -201,6 +201,11 @@ delete from public.staff where user_id = (select id from public.profiles where u
 
 Open the **Recent actions** tab. Each action has an **Undo** button. Undo brings back the content and lifts the limit or suspension, and the action stops counting as a strike. Already-undone actions show "Undone".
 
+Two things to know:
+
+- **Remove + strike is two actions.** When you tick **Also remove it when adding a strike**, Recent actions shows two rows: the removal and the strike (warn, limit, suspend or ban). Undo each one on its own. Undoing only the removal brings the content back but leaves the strike counting, and the other way round.
+- **A dismissal can't be undone,** so those rows have no Undo button. If you dismissed a report by mistake, ask the person to report it again, or open the content and act on it directly.
+
 ### Appeals
 
 Every notice tells people to email `support@screenbuff.app`. If someone writes in and you agree they were treated unfairly, open **Recent actions** and press **Undo** on that action. Reply to them by email to say so. If you don't agree, reply and explain. There is no appeal screen.
@@ -211,7 +216,7 @@ Every notice tells people to email `support@screenbuff.app`. If someone writes i
 - **A notice** appears across the top of their home screen the next time they open the app, for example "Your review of Heat was removed because it broke the community guidelines (harassment). If you think we got this wrong, email support@screenbuff.app."
 - **Limited (7 days):** they can still log, rate, like and follow, but can't write review text or comments, make or rename lists, or change their name or bio. They see "Your account is limited right now, so you can't post this."
 - **Suspended (14 days):** they can't sign in. The sign-in screen says "This account is suspended. If you think we got this wrong, email support@screenbuff.app." Their profile and everything they made is hidden from everyone. When the 14 days pass, everything comes back by itself.
-- **Banned:** the same as suspended, but forever. The person can still delete their account.
+- **Banned:** the same as suspended, but forever. A banned person can't sign in, so they can't delete their account themselves. If they want it gone, they can email `support@screenbuff.app`; tell Claude and it will be deleted for them.
 - Other people who open a suspended, banned or blocking person's profile see only "This account isn't available.", so nobody can tell the reasons apart.
 - **Reporters stay anonymous.** Only staff can see who reported something.
 
@@ -235,7 +240,7 @@ The six safety events (`report_sent`, `user_muted`, `muted_word_added`, `comment
 Do these in order once both pull requests are ready:
 
 1. Merge the backend pull request (#18, the database and shared code).
-2. Wait for `deploy-db` to go green (GitHub, **Actions**, `deploy-db`). Don't merge the next one until it does.
+2. Wait for `deploy-db` to go green (GitHub, **Actions**, `deploy-db`). Don't merge the next one until it does. While it runs (usually ten minutes or so), the website keeps working: profile pages and comments are built to cope with the database not being updated yet, and everything else is unchanged. If `deploy-db` goes red instead, roll the website back: open the Vercel dashboard, go to **Deployments**, pick the previous deployment, and choose **Instant Rollback**. Then tell Claude. (Rolling back doesn't undo database changes, see the rollback section at the top.)
 3. Merge the screens pull request (the web and phone screens).
 4. Make yourself staff on the live site (see "Make yourself staff" above).
 5. Try one report from start to finish with a second account: report a review, find it in the Queue, press **Remove**, check the notice shows for the author, then press **Undo** in **Recent actions** and check it is back.
