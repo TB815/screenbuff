@@ -43,6 +43,26 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"account_standings": {
+                  Row: {
+                    "limited_until": string | null,"suspended_until": string | null,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "limited_until"?: string | null,"suspended_until"?: string | null,"user_id": string
+                  }
+                  Update: {
+                    "limited_until"?: string | null,"suspended_until"?: string | null,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "account_standings_user_id_fkey"
+      columns: ["user_id"]
+isOneToOne: true
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"blocks": {
                   Row: {
                     "blocked_id": string,"blocker_id": string,"created_at": string
@@ -447,6 +467,26 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"log_review_removals": {
+                  Row: {
+                    "log_id": number,"removed_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "log_id": number,"removed_at"?: string
+                  }
+                  Update: {
+                    "log_id"?: number,"removed_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "log_review_removals_log_id_fkey"
+      columns: ["log_id"]
+isOneToOne: true
+      referencedRelation: "logs"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"log_revisions": {
                   Row: {
                     "contains_spoilers": boolean,"id": number,"log_id": number,"rating": number | null,"review": string | null,"revised_at": string
@@ -469,14 +509,14 @@ isOneToOne: false
                   ]
                 },"logs": {
                   Row: {
-                    "contains_spoilers": boolean,"created_at": string,"id": number,"is_rewatch": boolean,"kind": string,"liked": boolean,"rating": number | null,"review": string | null,"review_removed_at": string | null,"season_id": number | null,"source": string,"title_id": number,"updated_at": string,"user_id": string,"watched_on": string,"watched_through_season": number | null
+                    "contains_spoilers": boolean,"created_at": string,"id": number,"is_rewatch": boolean,"kind": string,"liked": boolean,"rating": number | null,"review": string | null,"season_id": number | null,"source": string,"title_id": number,"updated_at": string,"user_id": string,"watched_on": string,"watched_through_season": number | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "contains_spoilers"?: boolean,"created_at"?: string,"id"?: never,"is_rewatch"?: boolean,"kind": string,"liked"?: boolean,"rating"?: number | null,"review"?: string | null,"review_removed_at"?: string | null,"season_id"?: number | null,"source"?: string,"title_id": number,"updated_at"?: string,"user_id": string,"watched_on"?: string,"watched_through_season"?: number | null
+                    "contains_spoilers"?: boolean,"created_at"?: string,"id"?: never,"is_rewatch"?: boolean,"kind": string,"liked"?: boolean,"rating"?: number | null,"review"?: string | null,"season_id"?: number | null,"source"?: string,"title_id": number,"updated_at"?: string,"user_id": string,"watched_on"?: string,"watched_through_season"?: number | null
                   }
                   Update: {
-                    "contains_spoilers"?: boolean,"created_at"?: string,"id"?: never,"is_rewatch"?: boolean,"kind"?: string,"liked"?: boolean,"rating"?: number | null,"review"?: string | null,"review_removed_at"?: string | null,"season_id"?: number | null,"source"?: string,"title_id"?: number,"updated_at"?: string,"user_id"?: string,"watched_on"?: string,"watched_through_season"?: number | null
+                    "contains_spoilers"?: boolean,"created_at"?: string,"id"?: never,"is_rewatch"?: boolean,"kind"?: string,"liked"?: boolean,"rating"?: number | null,"review"?: string | null,"season_id"?: number | null,"source"?: string,"title_id"?: number,"updated_at"?: string,"user_id"?: string,"watched_on"?: string,"watched_through_season"?: number | null
                   }
                   Relationships: [
                     {
@@ -651,14 +691,14 @@ isOneToOne: false
                   ]
                 },"profiles": {
                   Row: {
-                    "avatar_url": string | null,"bio": string | null,"comment_permission": string,"country_code": string,"created_at": string,"display_name": string | null,"id": string,"is_founding_member": boolean,"is_private": boolean,"limited_until": string | null,"onboarded_at": string | null,"suspended_until": string | null,"updated_at": string,"username": string | null
+                    "avatar_url": string | null,"bio": string | null,"comment_permission": string,"country_code": string,"created_at": string,"display_name": string | null,"id": string,"is_founding_member": boolean,"is_private": boolean,"onboarded_at": string | null,"updated_at": string,"username": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "avatar_url"?: string | null,"bio"?: string | null,"comment_permission"?: string,"country_code"?: string,"created_at"?: string,"display_name"?: string | null,"id": string,"is_founding_member"?: boolean,"is_private"?: boolean,"limited_until"?: string | null,"onboarded_at"?: string | null,"suspended_until"?: string | null,"updated_at"?: string,"username"?: string | null
+                    "avatar_url"?: string | null,"bio"?: string | null,"comment_permission"?: string,"country_code"?: string,"created_at"?: string,"display_name"?: string | null,"id": string,"is_founding_member"?: boolean,"is_private"?: boolean,"onboarded_at"?: string | null,"updated_at"?: string,"username"?: string | null
                   }
                   Update: {
-                    "avatar_url"?: string | null,"bio"?: string | null,"comment_permission"?: string,"country_code"?: string,"created_at"?: string,"display_name"?: string | null,"id"?: string,"is_founding_member"?: boolean,"is_private"?: boolean,"limited_until"?: string | null,"onboarded_at"?: string | null,"suspended_until"?: string | null,"updated_at"?: string,"username"?: string | null
+                    "avatar_url"?: string | null,"bio"?: string | null,"comment_permission"?: string,"country_code"?: string,"created_at"?: string,"display_name"?: string | null,"id"?: string,"is_founding_member"?: boolean,"is_private"?: boolean,"onboarded_at"?: string | null,"updated_at"?: string,"username"?: string | null
                   }
                   Relationships: [
                     
@@ -972,9 +1012,7 @@ isOneToOne: false
 "id": string,
 "is_founding_member": boolean,
 "is_private": boolean,
-"limited_until": string | null,
 "onboarded_at": string | null,
-"suspended_until": string | null,
 "updated_at": string,
 "username": string | null
             }
@@ -1151,6 +1189,11 @@ isOneToOne: false
         isOneToOne: false
         isSetofReturn: true
       } },
+"my_standing":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "limited_until": string,"standing": string,"suspended_until": string
+            }[]
+                           },
 "person_unavailable":
 { Args: { "p_user": string }; Returns: boolean
                            },

@@ -76,12 +76,25 @@ create table public.account_notices (
 );
 create index account_notices_user_idx on public.account_notices (user_id, created_at desc);
 
-alter table public.logs add column review_removed_at timestamptz null;
 alter table public.comments add column removed_at timestamptz null;
 alter table public.lists add column removed_at timestamptz null;
--- 'infinity' in suspended_until is a ban. Not writable by users (no column grant).
-alter table public.profiles add column limited_until timestamptz null;
-alter table public.profiles add column suspended_until timestamptz null;
+
+-- Limits and suspensions live in their own table, not on profiles (which everyone can read): a
+-- readable suspension date would tell a blocked person "they aren't suspended, so they blocked
+-- me", and would show everyone's moderation history. 'infinity' in suspended_until is a ban.
+-- No grants: read only through account_standing() and my_standing().
+create table public.account_standings (
+  user_id uuid primary key references public.profiles (id) on delete cascade,
+  limited_until timestamptz null,
+  suspended_until timestamptz null
+);
+
+-- "A moderator removed this review's text", kept apart from logs for the same reason: logs are
+-- readable, and the marker must not be. No grants.
+create table public.log_review_removals (
+  log_id bigint primary key references public.logs (id) on delete cascade,
+  removed_at timestamptz not null default now()
+);
 
 -- ---------------------------------------------------------------- RLS + privileges
 
@@ -89,15 +102,18 @@ alter table public.staff enable row level security;
 alter table public.reports enable row level security;
 alter table public.moderation_actions enable row level security;
 alter table public.account_notices enable row level security;
+alter table public.account_standings enable row level security;
+alter table public.log_review_removals enable row level security;
 
 -- No policies on staff, reports or moderation_actions: a select reads as empty for everyone but
--- the functions below.
+-- the functions below. account_standings and log_review_removals have no policies and no grants.
 create policy account_notices_select_own on public.account_notices
   for select to authenticated using (user_id = (select auth.uid()));
 
 revoke all on public.staff, public.reports, public.moderation_actions, public.account_notices from anon, authenticated;
 grant select on public.staff, public.reports, public.moderation_actions to authenticated;
 grant select on public.account_notices to authenticated;
+revoke all on public.account_standings, public.log_review_removals from anon, authenticated;
 
 -- ---------------------------------------------------------------- helpers
 
@@ -122,16 +138,35 @@ set search_path = ''
 as $$
   select coalesce((
     select case
-      when p.suspended_until > now() then 'suspended'
-      when p.limited_until > now() then 'limited'
+      when s.suspended_until > now() then 'suspended'
+      when s.limited_until > now() then 'limited'
       else 'ok'
     end
-    from public.profiles p
-    where p.id = p_user
+    from public.account_standings s
+    where s.user_id = p_user
   ), 'ok')
 $$;
 
 revoke execute on function public.account_standing(uuid) from public, anon, authenticated;
+
+-- The caller's own standing, for the app (e.g. "limited until ..."). Never anyone else's.
+create function public.my_standing()
+returns table (standing text, limited_until timestamptz, suspended_until timestamptz)
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select public.account_standing((select auth.uid())),
+         case when s.limited_until > now() then s.limited_until end,
+         case when s.suspended_until > now() then s.suspended_until end
+  from (select 1) one
+  left join public.account_standings s on s.user_id = (select auth.uid())
+  where (select auth.uid()) is not null
+$$;
+
+revoke execute on function public.my_standing() from public, anon;
+grant execute on function public.my_standing() to authenticated;
 
 -- Queue weights (decision 7).
 create function public.report_reason_weight(p_reason text) returns int
@@ -181,20 +216,24 @@ revoke execute on function public.report_reason_weight(text) from public, anon, 
 revoke execute on function public.mod_reason_label(text) from public, anon, authenticated;
 revoke execute on function public.mod_date(timestamptz) from public, anon, authenticated;
 
--- Keeps sign-in (auth.users.banned_until) in step with profiles.suspended_until. A ban is stored
--- in auth as year 9999 rather than 'infinity', which Supabase Auth can't read back. Internal only.
+-- Keeps sign-in (auth.users.banned_until) in step with account_standings.suspended_until. A ban
+-- is stored in auth as year 9999 rather than 'infinity', which Supabase Auth may not read back.
+-- Internal only.
 create function public.mod_sync_sign_in(p_user uuid) returns void
 language sql
 security definer
 set search_path = ''
 as $$
   update auth.users u
-    set banned_until = case
-      when p.suspended_until = 'infinity'::timestamptz then '9999-12-31 23:59:59+00'::timestamptz
-      when p.suspended_until > now() then p.suspended_until
-    end
-  from public.profiles p
-  where p.id = p_user and u.id = p_user
+    set banned_until = (
+      select case
+        when s.suspended_until = 'infinity'::timestamptz then '9999-12-31 23:59:59+00'::timestamptz
+        when s.suspended_until > now() then s.suspended_until
+      end
+      from public.account_standings s
+      where s.user_id = p_user
+    )
+  where u.id = p_user
 $$;
 
 revoke execute on function public.mod_sync_sign_in(uuid) from public, anon, authenticated;
@@ -212,7 +251,10 @@ as $$
   select coalesce((
     select p.id = p_viewer
            or (
-             not coalesce(p.suspended_until > now(), false)
+             not exists (
+               select 1 from public.account_standings s
+               where s.user_id = p.id and s.suspended_until > now()
+             )
              and not public.is_blocked_between(p_viewer, p.id)
              and (
                not p.is_private
@@ -239,11 +281,9 @@ set search_path = ''
 as $$
   select not exists (select 1 from public.profiles p where p.id = p_user)
       or public.is_blocked_between((select auth.uid()), p_user)
-      or exists (
-        select 1 from public.profiles p
-        where p.id = p_user
-          and p.id is distinct from (select auth.uid())
-          and p.suspended_until > now()
+      or (
+        p_user is distinct from (select auth.uid())
+        and public.account_standing(p_user) = 'suspended'
       )
 $$;
 
@@ -306,11 +346,10 @@ as $$
           (select l.user_id from public.logs l where l.id = c.log_id),
           (select li.owner_id from public.lists li where li.id = c.list_id)
         ) as owner_id,
-        coalesce(
-          (select l.review_removed_at is not null from public.logs l where l.id = c.log_id),
-          (select li.removed_at is not null from public.lists li where li.id = c.list_id),
-          false
-        ) as target_removed
+        case when c.log_id is not null
+          then exists (select 1 from public.log_review_removals rr where rr.log_id = c.log_id)
+          else coalesce((select li.removed_at is not null from public.lists li where li.id = c.list_id), false)
+        end as target_removed
     ) x
     where c.id = p_comment_id
   ), false)
@@ -401,9 +440,8 @@ begin
      and public.account_standing(new.user_id) = 'limited' then
     raise exception 'account_limited';
   end if;
-  if tg_op = 'UPDATE' and old.review_removed_at is not null and old.review is null
-     and new.review is not null and not public.is_staff() then
-    new.review_removed_at := null;
+  if tg_op = 'UPDATE' and old.review is null and new.review is not null and not public.is_staff() then
+    delete from public.log_review_removals rr where rr.log_id = new.id;
   end if;
   return new;
 end;
@@ -550,122 +588,6 @@ begin
   returning id into v_id;
   return v_id;
 end;
-$$;
-
--- ---------------------------------------------------------------- feed (removals)
-
--- Same as in 20261211000000_blocks_mutes.sql, plus: a log whose review was removed is left out
--- (removed lists are already left out by the lists policy).
-create or replace function public.feed(
-  p_before_at timestamptz default null,
-  p_before_key text default null,
-  p_limit int default 20
-)
-returns table (
-  kind text,
-  at timestamptz,
-  key text,
-  actor_id uuid,
-  username text,
-  display_name text,
-  avatar_url text,
-  title_id bigint,
-  media_type text,
-  tmdb_id int,
-  title_name text,
-  poster_path text,
-  rating numeric,
-  review text,
-  contains_spoilers boolean,
-  log_id bigint,
-  list_id bigint,
-  list_name text,
-  list_count int
-)
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
-  with followees as (
-    select f.followee_id as id
-    from public.follows f
-    where f.follower_id = (select auth.uid())
-      and f.status = 'accepted'
-      and f.followee_id <> (select auth.uid())
-      and not public.is_muted_by_me(f.followee_id)
-  ),
-  items as (
-    -- Each branch takes only its newest page-worth past the cursor; the outer query merges them.
-    (
-      select x.* from (
-        select
-          case when l.review is null then 'logged' else 'reviewed' end as kind,
-          l.created_at as at,
-          case when l.review is null then 'logged:' else 'reviewed:' end || l.id as key,
-          l.user_id as actor_id, l.title_id, l.rating, l.review, l.contains_spoilers,
-          l.id as log_id, null::bigint as list_id, null::text as list_name, null::int as list_count
-        from public.logs l
-        join followees fo on fo.id = l.user_id
-        where l.source = 'app' and l.kind in ('movie', 'show')
-          and l.review_removed_at is null
-      ) x
-      where p_before_at is null
-         or (x.at, x.key collate "C") < (p_before_at, coalesce(p_before_key, '') collate "C")
-      order by x.at desc, x.key collate "C" desc
-      limit least(greatest(coalesce(p_limit, 20), 1), 50)
-    )
-    union all
-    (
-      select x.* from (
-        select
-          'ranked'::text as kind,
-          max(tp.created_at) as at,
-          'ranked:' || l.id as key,
-          l.user_id as actor_id, l.title_id, l.rating, null::text as review, null::boolean as contains_spoilers,
-          l.id as log_id, null::bigint as list_id, null::text as list_name, null::int as list_count
-        from public.logs l
-        join followees fo on fo.id = l.user_id
-        join public.top5_picks tp on tp.log_id = l.id
-        group by l.id
-      ) x
-      where p_before_at is null
-         or (x.at, x.key collate "C") < (p_before_at, coalesce(p_before_key, '') collate "C")
-      order by x.at desc, x.key collate "C" desc
-      limit least(greatest(coalesce(p_limit, 20), 1), 50)
-    )
-    union all
-    (
-      select x.* from (
-        select
-          'listed'::text as kind,
-          li.created_at as at,
-          'listed:' || li.id as key,
-          li.owner_id as actor_id, null::bigint as title_id, null::numeric as rating, null::text as review,
-          null::boolean as contains_spoilers, null::bigint as log_id, li.id as list_id, li.name as list_name,
-          (select count(*)::int from public.list_entries e where e.list_id = li.id) as list_count
-        from public.lists li
-        join followees fo on fo.id = li.owner_id
-        where li.source = 'app'
-          and li.removed_at is null
-      ) x
-      where p_before_at is null
-         or (x.at, x.key collate "C") < (p_before_at, coalesce(p_before_key, '') collate "C")
-      order by x.at desc, x.key collate "C" desc
-      limit least(greatest(coalesce(p_limit, 20), 1), 50)
-    )
-  )
-  select
-    i.kind, i.at, i.key, i.actor_id,
-    pr.username::text, pr.display_name, pr.avatar_url,
-    i.title_id, t.media_type, t.tmdb_id, t.name, t.poster_path,
-    i.rating, i.review, i.contains_spoilers,
-    i.log_id, i.list_id, i.list_name, i.list_count
-  from items i
-  join public.profiles pr on pr.id = i.actor_id
-  left join public.titles t on t.id = i.title_id
-  order by i.at desc, i.key collate "C" desc
-  limit least(greatest(coalesce(p_limit, 20), 1), 50)
 $$;
 
 -- ---------------------------------------------------------------- reporting
@@ -906,7 +828,8 @@ begin
   v_current := case v_kind
     when 'review' then (
       select jsonb_build_object('review', l.review, 'rating', l.rating, 'contains_spoilers', l.contains_spoilers,
-                                'title_name', t.name, 'removed', l.review_removed_at is not null)
+                                'title_name', t.name,
+                                'removed', exists (select 1 from public.log_review_removals rr where rr.log_id = l.id))
       from public.logs l join public.titles t on t.id = l.title_id where l.id = v_num)
     when 'comment' then (
       select jsonb_build_object('body', c.body, 'log_id', c.log_id, 'list_id', c.list_id, 'removed', c.removed_at is not null)
@@ -1024,7 +947,9 @@ begin
       where l.id = v_num and l.review is not null
       for update of l;
       if v_snap is not null then
-        update public.logs set review = null, review_removed_at = now() where id = v_num;
+        update public.logs set review = null where id = v_num;
+        insert into public.log_review_removals (log_id) values (v_num)
+        on conflict (log_id) do update set removed_at = now();
       end if;
     elsif v_kind = 'comment' then
       select jsonb_build_object('body', c.body), 'comment' into v_snap, v_what
@@ -1068,6 +993,7 @@ begin
               v_snap, p_reason)
       returning id into v_id;
       v_first := coalesce(v_first, v_id);
+      -- The address must match SUPPORT_EMAIL (packages/config, next to APP_NAME): change both together.
       v_parts := v_parts || format(
         'Your %s was removed because it broke the community guidelines (%s). If you think we got this wrong, email %s.',
         v_what, public.mod_reason_label(p_reason), 'support@screenbuff.app');
@@ -1089,18 +1015,18 @@ begin
     if p_strike = 'warn' then
       v_parts := v_parts || 'Please keep it friendly. Another break may limit your account.'::text;
     elsif p_strike = 'limit' then
-      update public.profiles p
-        set limited_until = greatest(coalesce(p.limited_until, v_until), v_until)
-        where p.id = v_user
-        returning p.limited_until into v_until;
+      insert into public.account_standings as s (user_id, limited_until) values (v_user, v_until)
+      on conflict (user_id) do update
+        set limited_until = greatest(coalesce(s.limited_until, excluded.limited_until), excluded.limited_until)
+      returning s.limited_until into v_until;
       v_parts := v_parts || format(
         'Your account is limited until %s: you can still log and rate, but not write reviews, comments or lists.',
         public.mod_date(v_until));
     else
       -- Suspend or ban: no notice in the app (they can't sign in); sign-in says why.
-      update public.profiles p
-        set suspended_until = greatest(coalesce(p.suspended_until, v_until), v_until)
-        where p.id = v_user;
+      insert into public.account_standings as s (user_id, suspended_until) values (v_user, v_until)
+      on conflict (user_id) do update
+        set suspended_until = greatest(coalesce(s.suspended_until, excluded.suspended_until), excluded.suspended_until);
       perform public.mod_sync_sign_in(v_user);
     end if;
   end if;
@@ -1196,10 +1122,9 @@ begin
     if a.target_kind = 'review' then
       update public.logs l
         set review = a.snapshot ->> 'review',
-            contains_spoilers = coalesce((a.snapshot ->> 'contains_spoilers')::boolean, l.contains_spoilers),
-            review_removed_at = null
+            contains_spoilers = coalesce((a.snapshot ->> 'contains_spoilers')::boolean, l.contains_spoilers)
         where l.id = a.log_id and l.review is null;
-      update public.logs l set review_removed_at = null where l.id = a.log_id;
+      delete from public.log_review_removals rr where rr.log_id = a.log_id;
     elsif a.target_kind = 'comment' then
       update public.comments c set removed_at = null where c.id = a.comment_id;
     elsif a.target_kind = 'list' then
@@ -1224,19 +1149,19 @@ begin
         where p.id = a.target_user_id;
     end if;
   elsif a.action = 'limit' then
-    update public.profiles p
+    update public.account_standings s
       set limited_until = (
         select max(m.ends_at) from public.moderation_actions m
-        where m.target_user_id = p.id and m.action = 'limit' and m.undone_at is null and m.ends_at > now()
+        where m.target_user_id = s.user_id and m.action = 'limit' and m.undone_at is null and m.ends_at > now()
       )
-      where p.id = a.target_user_id;
+      where s.user_id = a.target_user_id;
   elsif a.action in ('suspend', 'ban') then
-    update public.profiles p
+    update public.account_standings s
       set suspended_until = (
         select max(m.ends_at) from public.moderation_actions m
-        where m.target_user_id = p.id and m.action in ('suspend', 'ban') and m.undone_at is null and m.ends_at > now()
+        where m.target_user_id = s.user_id and m.action in ('suspend', 'ban') and m.undone_at is null and m.ends_at > now()
       )
-      where p.id = a.target_user_id;
+      where s.user_id = a.target_user_id;
     perform public.mod_sync_sign_in(a.target_user_id);
   end if;
 
@@ -1263,3 +1188,231 @@ grant execute on function public.mod_act(text, boolean, text, text) to authentic
 grant execute on function public.mod_dismiss(text) to authenticated;
 grant execute on function public.mod_recent(int) to authenticated;
 grant execute on function public.mod_undo(bigint) to authenticated;
+
+-- ---------------------------------------------------------------- export (removed lists)
+
+-- Same as 20261210000001_export.sql, plus: a removed list is hidden like it is in the app. It is
+-- left out of "lists" and "likes" unless it is mine, and a comment on it does not name it.
+create or replace function public.export_my_data() returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  me uuid := auth.uid();
+begin
+  if me is null then
+    raise exception 'not_authenticated';
+  end if;
+
+  return jsonb_build_object(
+    'profile', (
+      select jsonb_build_object(
+        'username', p.username::text,
+        'display_name', p.display_name,
+        'bio', p.bio,
+        'is_private', p.is_private,
+        'joined', p.created_at
+      )
+      from public.profiles p where p.id = me
+    ),
+
+    -- Every log of mine: movies, whole shows and single seasons.
+    'logs', coalesce((
+      select jsonb_agg(jsonb_build_object(
+        'kind', l.kind,
+        'name', t.name,
+        'year', extract(year from t.release_date)::int,
+        'media', t.media_type,
+        'tmdb_id', t.tmdb_id,
+        'season_number', s.season_number,
+        'watched_through_season', l.watched_through_season,
+        'rating', l.rating,
+        'review', l.review,
+        'contains_spoilers', l.contains_spoilers,
+        'is_rewatch', l.is_rewatch,
+        'liked', l.liked,
+        'watched_on', l.watched_on,
+        'logged_at', l.created_at,
+        'source', l.source
+      ) order by l.watched_on, l.id)
+      from public.logs l
+      join public.titles t on t.id = l.title_id
+      left join public.seasons s on s.id = l.season_id
+      where l.user_id = me
+    ), '[]'),
+
+    -- Top 5 episodes: one entry per show I reviewed, with the ranked picks.
+    'top5', coalesce((
+      select jsonb_agg(jsonb_build_object(
+        'name', t.name,
+        'year', extract(year from t.release_date)::int,
+        'tmdb_id', t.tmdb_id,
+        'episodes', (
+          select jsonb_agg(jsonb_build_object(
+            'rank', k.rank,
+            'season', e.season_number,
+            'episode', e.episode_number,
+            'episode_name', e.name,
+            'note', k.note
+          ) order by k.rank)
+          from public.top5_picks k
+          join public.episodes e on e.id = k.episode_id
+          where k.log_id = l.id
+        )
+      ) order by t.name, l.id)
+      from public.logs l
+      join public.titles t on t.id = l.title_id
+      where l.user_id = me
+        and exists (select 1 from public.top5_picks k where k.log_id = l.id)
+    ), '[]'),
+
+    'favorites', coalesce((
+      select jsonb_agg(jsonb_build_object(
+        'media', f.media_type,
+        'position', f.position,
+        'name', t.name,
+        'year', extract(year from t.release_date)::int,
+        'tmdb_id', t.tmdb_id
+      ) order by f.media_type, f.position)
+      from public.favorites f
+      join public.titles t on t.id = f.title_id
+      where f.user_id = me
+    ), '[]'),
+
+    'watchlist', coalesce((
+      select jsonb_agg(jsonb_build_object(
+        'name', t.name,
+        'year', extract(year from t.release_date)::int,
+        'media', t.media_type,
+        'tmdb_id', t.tmdb_id,
+        'added_on', w.added_at::date
+      ) order by w.added_at, t.id)
+      from public.watchlist w
+      join public.titles t on t.id = w.title_id
+      where w.user_id = me
+    ), '[]'),
+
+    -- Lists I own (every title on them, whoever added it; notes only where I wrote them) and the titles I added to other people's
+    -- lists. A list of someone I can't see is left out, like it is in the app.
+    'lists', coalesce((
+      select jsonb_agg(jsonb_build_object(
+        'name', l.name,
+        'description', l.description,
+        'is_ranked', l.is_ranked,
+        'is_collaborative', l.is_collaborative,
+        'owner', o.username::text,
+        'is_mine', l.owner_id = me,
+        'created_at', l.created_at,
+        'entries', coalesce((
+          select jsonb_agg(jsonb_build_object(
+            'position', e.position,
+            'name', t.name,
+            'year', extract(year from t.release_date)::int,
+            'media', t.media_type,
+            'tmdb_id', t.tmdb_id,
+            'note', case when e.added_by = me then e.note end,
+            'added_at', e.added_at
+          ) order by e.position)
+          from public.list_entries e
+          join public.titles t on t.id = e.title_id
+          where e.list_id = l.id
+            and (l.owner_id = me or e.added_by = me)
+        ), '[]')
+      ) order by (l.owner_id = me) desc, l.created_at, l.id)
+      from public.lists l
+      join public.profiles o on o.id = l.owner_id
+      where (l.owner_id = me or (public.can_see_user(l.owner_id) and l.removed_at is null))
+        and (
+          l.owner_id = me
+          or exists (select 1 from public.list_entries e where e.list_id = l.id and e.added_by = me)
+        )
+    ), '[]'),
+
+    -- Comments I wrote. The target (title, list, owner) is named only when I can see its owner and
+    -- it is not a removed list (unless the list is mine).
+    'comments', coalesce((
+      select jsonb_agg(jsonb_build_object(
+        'body', c.body,
+        'created_at', c.created_at,
+        'on', case when c.log_id is not null then 'review' else 'list' end,
+        'title', case when (public.can_see_user(coalesce(lg.user_id, l.owner_id)) and (l.id is null or l.removed_at is null or l.owner_id = me)) then t.name end,
+        'list', case when (public.can_see_user(coalesce(lg.user_id, l.owner_id)) and (l.id is null or l.removed_at is null or l.owner_id = me)) then l.name end,
+        'owner', case when (public.can_see_user(coalesce(lg.user_id, l.owner_id)) and (l.id is null or l.removed_at is null or l.owner_id = me))
+                      then o.username::text end
+      ) order by c.created_at, c.id)
+      from public.comments c
+      left join public.logs lg on lg.id = c.log_id
+      left join public.titles t on t.id = lg.title_id
+      left join public.lists l on l.id = c.list_id
+      left join public.profiles o on o.id = coalesce(lg.user_id, l.owner_id)
+      where c.author_id = me
+    ), '[]'),
+
+    -- Likes I gave, for things I can still see.
+    'likes', jsonb_build_object(
+      'reviews', coalesce((
+        select jsonb_agg(jsonb_build_object(
+          'title', t.name,
+          'year', extract(year from t.release_date)::int,
+          'owner', o.username::text,
+          'liked_at', rl.created_at
+        ) order by rl.created_at, rl.log_id)
+        from public.review_likes rl
+        join public.logs lg on lg.id = rl.log_id
+        join public.titles t on t.id = lg.title_id
+        join public.profiles o on o.id = lg.user_id
+        where rl.user_id = me and public.can_see_user(lg.user_id)
+      ), '[]'),
+      'lists', coalesce((
+        select jsonb_agg(jsonb_build_object(
+          'list', l.name,
+          'owner', o.username::text,
+          'liked_at', ll.created_at
+        ) order by ll.created_at, ll.list_id)
+        from public.list_likes ll
+        join public.lists l on l.id = ll.list_id
+        join public.profiles o on o.id = l.owner_id
+        where ll.user_id = me and public.can_see_user(l.owner_id) and (l.removed_at is null or l.owner_id = me)
+      ), '[]')
+    ),
+
+    -- Follow edges I am part of (pending requests included), as usernames.
+    'following', coalesce((
+      select jsonb_agg(jsonb_build_object(
+        'username', p.username::text,
+        'status', f.status,
+        'since', f.created_at
+      ) order by p.username)
+      from public.follows f
+      join public.profiles p on p.id = f.followee_id
+      where f.follower_id = me and p.username is not null
+    ), '[]'),
+    'followers', coalesce((
+      select jsonb_agg(jsonb_build_object(
+        'username', p.username::text,
+        'status', f.status,
+        'since', f.created_at
+      ) order by p.username)
+      from public.follows f
+      join public.profiles p on p.id = f.follower_id
+      where f.followee_id = me and p.username is not null
+    ), '[]'),
+
+    'streaming_services', coalesce((
+      select jsonb_agg(sp.name order by sp.name)
+      from public.user_streaming_services us
+      join public.streaming_providers sp on sp.id = us.provider_id
+      where us.user_id = me
+    ), '[]'),
+
+    'notification_settings', coalesce((
+      select jsonb_agg(jsonb_build_object('kind', ns.kind, 'enabled', ns.enabled) order by ns.kind)
+      from public.notification_settings ns
+      where ns.user_id = me
+    ), '[]')
+  );
+end;
+$$;
+

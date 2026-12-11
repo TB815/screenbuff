@@ -1,5 +1,5 @@
 begin;
-select plan(153);
+select plan(178);
 
 -- Users (all public unless noted): S is staff; A is the author whose things get removed and F
 -- follows A; X is another author; P is private; K for the strike ladder; L gets limited; U gets
@@ -272,7 +272,7 @@ reset role;
 
 select is((select review from public.logs where id = (select id from fb where k = 'a_rev')), null,
   'removal: the review text is gone from the log');
-select isnt((select review_removed_at from public.logs where id = (select id from fb where k = 'a_rev')), null,
+select is((select count(*) from public.log_review_removals where log_id = (select id from fb where k = 'a_rev')), 1::bigint,
   'removal: the log is marked');
 select is((select snapshot ->> 'review' from public.moderation_actions
            where action = 'remove' and log_id = (select id from fb where k = 'a_rev')), 'FB Amy review',
@@ -284,7 +284,7 @@ select is((select count(*) from public.reports where log_id = (select id from fb
 
 set local role authenticated;
 select public.fb_as('cccccccc-0000-0000-0000-0000000000fb');
-select is((select count(*) from public.feed() where log_id = (select id from fb where k = 'a_rev')), 0::bigint,
+select is((select count(*) from public.feed() where log_id = (select id from fb where k = 'a_rev') and (review is not null or kind = 'reviewed')), 0::bigint,
   'removal_hides_everywhere: not in the feed');
 select is((select count(*) from public.feed() where list_id = (select id from fb where k = 'a_list')), 0::bigint,
   'removal_hides_everywhere: the list is not in the feed');
@@ -310,12 +310,20 @@ select throws_ok($$select count(*) from public.log_revisions$$, '42501', null,
 select public.fb_as('dddddddd-0000-0000-0000-0000000000fb');
 select is((select count(*) from public.comments where id = (select id from fb where k = 'x_on_list')), 0::bigint,
   'removal_hides_everywhere: even the commenter can''t see a comment on a removed list');
+select is((select c -> 'list' from jsonb_array_elements(public.export_my_data() -> 'comments') c
+           where c ->> 'body' = 'FB Xena on list'), 'null'::jsonb,
+  'removal_hides_everywhere: the commenter''s export doesn''t name the removed list');
+select is((select c ->> 'owner' from jsonb_array_elements(public.export_my_data() -> 'comments') c
+           where c ->> 'body' = 'FB Xena on list'), null,
+  'removal_hides_everywhere: or its owner');
 
 select public.fb_as('bbbbbbbb-0000-0000-0000-0000000000fb');
 select is((select count(*) from public.comments where id = (select id from fb where k = 'a_com')), 1::bigint,
   'removal: the author still sees their comment');
 select is((select count(*) from public.lists where id = (select id from fb where k = 'a_list')), 1::bigint,
   'removal: the author still sees their list');
+select is((select count(*) from jsonb_array_elements(public.export_my_data() -> 'lists') l where l ->> 'name' = 'FB Amy list'),
+  1::bigint, 'removal: the author''s export still has their list');
 select is((select count(*) from public.my_notices() where message =
   'Your review of The Long Intermission was removed because it broke the community guidelines (harassment). If you think we got this wrong, email support@screenbuff.app.'),
   1::bigint, 'removal: the review notice');
@@ -409,7 +417,7 @@ select ok(public.mod_act('profile:22222222-0000-0000-0000-0000000000fb', false, 
   'limited: S limits L');
 reset role;
 select ok((select limited_until between now() + interval '7 days' - interval '1 minute' and now() + interval '7 days' + interval '1 minute'
-           from public.profiles where id = '22222222-0000-0000-0000-0000000000fb'),
+           from public.account_standings where user_id = '22222222-0000-0000-0000-0000000000fb'),
   'limited: for 7 days');
 select is((select status from public.reports where target_user_id = '22222222-0000-0000-0000-0000000000fb'), 'actioned',
   'limited: the report is actioned');
@@ -418,7 +426,7 @@ set local role authenticated;
 select public.fb_as('22222222-0000-0000-0000-0000000000fb');
 select is((select message from public.my_notices()),
   format('Your account is limited until %s: you can still log and rate, but not write reviews, comments or lists.',
-         to_char((select limited_until from public.profiles where id = auth.uid()) at time zone 'America/New_York', 'FMMonth FMDD, YYYY')),
+         to_char((select limited_until from public.my_standing()) at time zone 'America/New_York', 'FMMonth FMDD, YYYY')),
   'limited: the notice');
 select lives_ok($$insert into public.logs (user_id, title_id, kind, rating) values (auth.uid(), (select id from fb where k = 'title1'), 'movie', 4)$$,
   'limited_account_rules: can still log and rate');
@@ -442,7 +450,7 @@ select lives_ok($$update public.profiles set is_private = false where id = auth.
   'limited_account_rules: other settings still change');
 reset role;
 
-update public.profiles set limited_until = now() - interval '1 second' where id = '22222222-0000-0000-0000-0000000000fb';
+update public.account_standings set limited_until = now() - interval '1 second' where user_id = '22222222-0000-0000-0000-0000000000fb';
 set local role authenticated;
 select public.fb_as('22222222-0000-0000-0000-0000000000fb');
 select lives_ok($$select public.create_list('FB new', null, false, false)$$, 'limited_account_rules: lists again once the limit ends');
@@ -464,10 +472,10 @@ select ok(public.mod_act('profile:33333333-0000-0000-0000-0000000000fb', false, 
   'standing: S suspends U');
 reset role;
 select ok((select suspended_until between now() + interval '14 days' - interval '1 minute' and now() + interval '14 days' + interval '1 minute'
-           from public.profiles where id = '33333333-0000-0000-0000-0000000000fb'),
+           from public.account_standings where user_id = '33333333-0000-0000-0000-0000000000fb'),
   'standing_ends_on_time: suspended for 14 days');
 select is((select banned_until from auth.users where id = '33333333-0000-0000-0000-0000000000fb'),
-  (select suspended_until from public.profiles where id = '33333333-0000-0000-0000-0000000000fb'),
+  (select suspended_until from public.account_standings where user_id = '33333333-0000-0000-0000-0000000000fb'),
   'standing_ends_on_time: sign-in is banned until the same time');
 
 set local role authenticated;
@@ -481,12 +489,46 @@ select is((select count(*) from public.title_reviews((select id from fb where k 
 select is(public.profile_relationship('fb_uma'), 'unavailable', 'standing_ends_on_time: the profile looks unavailable, like a block');
 select is((select count(*) from public.search_people_lists('fb_uma') where username = 'fb_uma'), 0::bigint,
   'standing_ends_on_time: search leaves them out');
+
+-- blocked_looks_like_suspended: r28 (who has a review and a list, like U) blocks F. To F, every
+-- readable surface shows the two the same way.
+reset role;
+insert into public.logs (user_id, title_id, kind, review)
+select public.fb_r(28), id, 'movie', 'FB r28 review' from public.titles where tmdb_id = 900000001 and media_type = 'movie';
+insert into public.lists (owner_id, name) values (public.fb_r(28), 'FB r28 list');
+insert into public.blocks (blocker_id, blocked_id) values (public.fb_r(28), 'cccccccc-0000-0000-0000-0000000000fb');
+set local role authenticated;
+select public.fb_as('cccccccc-0000-0000-0000-0000000000fb');
+select is(public.profile_relationship('fb_r28'), public.profile_relationship('fb_uma'),
+  'blocked_looks_like_suspended: profile_relationship');
+select is(
+  (select array_agg(k order by k) from public.profiles p, jsonb_object_keys(to_jsonb(p) - 'id' - 'username' - 'created_at' - 'updated_at') k
+   where p.username = 'fb_r28'),
+  (select array_agg(k order by k) from public.profiles p, jsonb_object_keys(to_jsonb(p) - 'id' - 'username' - 'created_at' - 'updated_at') k
+   where p.username = 'fb_uma'),
+  'blocked_looks_like_suspended: the profile rows have the same fields');
+select is(
+  (select to_jsonb(p) - 'id' - 'username' - 'created_at' - 'updated_at' from public.profiles p where p.username = 'fb_r28'),
+  (select to_jsonb(p) - 'id' - 'username' - 'created_at' - 'updated_at' from public.profiles p where p.username = 'fb_uma'),
+  'blocked_looks_like_suspended: and the same values (nothing says "suspended")');
+select is((select count(*) from public.logs where user_id = public.fb_r(28)), 0::bigint,
+  'blocked_looks_like_suspended: logs hidden, as for U');
+select is((select count(*) from public.lists where owner_id = public.fb_r(28)), 0::bigint,
+  'blocked_looks_like_suspended: lists hidden, as for U');
+select is((select count(*) from public.search_people_lists('fb_r28') where username = 'fb_r28'), 0::bigint,
+  'blocked_looks_like_suspended: search leaves them out, as for U');
+select is((select count(*) from public.title_reviews((select id from fb where k = 'title1')) where user_id = public.fb_r(28)),
+  0::bigint, 'blocked_looks_like_suspended: title reviews leave them out, as for U');
+select is((select count(*) from public.my_standing()), 1::bigint, 'my_standing: one row, the caller''s own');
+select is((select standing from public.my_standing()), 'ok', 'my_standing: F is in good standing');
+
 select public.fb_as('33333333-0000-0000-0000-0000000000fb');
 select is(public.profile_relationship('fb_uma'), 'self', 'standing_ends_on_time: they still see themself');
+select is((select standing from public.my_standing()), 'suspended', 'my_standing: U sees their own suspension');
 select is((select count(*) from public.my_notices()), 0::bigint, 'standing_ends_on_time: a suspension leaves no notice');
 reset role;
 
-update public.profiles set suspended_until = now() - interval '1 second' where id = '33333333-0000-0000-0000-0000000000fb';
+update public.account_standings set suspended_until = now() - interval '1 second' where user_id = '33333333-0000-0000-0000-0000000000fb';
 set local role authenticated;
 select public.fb_as('cccccccc-0000-0000-0000-0000000000fb');
 select is((select count(*) from public.logs where user_id = '33333333-0000-0000-0000-0000000000fb'), 1::bigint,
@@ -501,7 +543,7 @@ select public.report_content('profile', 'fb_bea', 'illegal', null);
 select public.fb_as('aaaaaaaa-0000-0000-0000-0000000000fb');
 select ok(public.mod_act('profile:44444444-0000-0000-0000-0000000000fb', false, 'ban', 'illegal') is not null, 'standing: S bans B');
 reset role;
-select is((select suspended_until from public.profiles where id = '44444444-0000-0000-0000-0000000000fb'), 'infinity'::timestamptz,
+select is((select suspended_until from public.account_standings where user_id = '44444444-0000-0000-0000-0000000000fb'), 'infinity'::timestamptz,
   'standing_ends_on_time: a ban never ends');
 select ok((select banned_until > now() + interval '1000 years' from auth.users where id = '44444444-0000-0000-0000-0000000000fb'),
   'standing_ends_on_time: a ban blocks sign-in for good');
@@ -512,14 +554,14 @@ select public.fb_as('aaaaaaaa-0000-0000-0000-0000000000fb');
 select lives_ok($$select public.mod_undo(r.id) from public.mod_recent(50) r where r.action = 'ban' and r.username = 'fb_bea'$$,
   'undo: S lifts the ban');
 reset role;
-select is((select suspended_until from public.profiles where id = '44444444-0000-0000-0000-0000000000fb'), null,
+select is((select suspended_until from public.account_standings where user_id = '44444444-0000-0000-0000-0000000000fb'), null,
   'undo: the ban is lifted');
 select is((select banned_until from auth.users where id = '44444444-0000-0000-0000-0000000000fb'), null,
   'undo: sign-in works again');
 
 -- Account deletion still works when limited or banned.
-update public.profiles set limited_until = now() + interval '1 day' where id = '22222222-0000-0000-0000-0000000000fb';
-update public.profiles set suspended_until = 'infinity' where id = '44444444-0000-0000-0000-0000000000fb';
+update public.account_standings set limited_until = now() + interval '1 day' where user_id = '22222222-0000-0000-0000-0000000000fb';
+update public.account_standings set suspended_until = 'infinity' where user_id = '44444444-0000-0000-0000-0000000000fb';
 set local role authenticated;
 select public.fb_as('22222222-0000-0000-0000-0000000000fb');
 select lives_ok($$select public.delete_my_account()$$, 'standing_ends_on_time: a limited user can delete their account');
@@ -586,8 +628,12 @@ select throws_ok($$insert into public.staff (user_id) values (auth.uid())$$, '42
   'moderation_staff_only: nobody can make themself staff');
 select throws_ok($$update public.reports set status = 'dismissed'$$, '42501', null,
   'moderation_staff_only: reports can''t be changed');
-select throws_ok($$update public.profiles set suspended_until = null, limited_until = null where id = auth.uid()$$, '42501', null,
-  'moderation_staff_only: standing can''t be changed by its owner');
+select throws_ok($$select * from public.account_standings$$, '42501', null,
+  'standing_unreadable: authenticated can''t read account_standings');
+select throws_ok($$delete from public.account_standings where user_id = auth.uid()$$, '42501', null,
+  'standing_unreadable: nobody can change their own standing');
+select throws_ok($$select * from public.log_review_removals$$, '42501', null,
+  'standing_unreadable: authenticated can''t read which reviews were removed');
 select public.fb_as('aaaaaaaa-0000-0000-0000-0000000000fb');
 select is(public.is_staff(), true, 'moderation_staff_only: S is staff');
 reset role;
@@ -597,7 +643,20 @@ set local request.jwt.claims = '{"role":"anon"}';
 select throws_ok($$select * from public.mod_queue()$$, '42501', null, 'moderation_staff_only: anon can''t call mod_queue');
 select throws_ok($$select public.report_content('profile', 'fb_amy', 'spam', null)$$, '42501', null,
   'report_content needs sign-in');
+select throws_ok($$select * from public.account_standings$$, '42501', null, 'standing_unreadable: anon can''t read account_standings');
+select throws_ok($$select * from public.log_review_removals$$, '42501', null, 'standing_unreadable: anon can''t read review removals');
+select throws_ok($$select * from public.my_standing()$$, '42501', null, 'standing_unreadable: anon has no my_standing');
 reset role;
+
+-- No moderation state on any readable table.
+select hasnt_column('public', 'profiles', 'limited_until', 'standing_unreadable: profiles has no limited_until');
+select hasnt_column('public', 'profiles', 'suspended_until', 'standing_unreadable: profiles has no suspended_until');
+select hasnt_column('public', 'logs', 'review_removed_at', 'standing_unreadable: logs has no removal marker');
+select is(has_table_privilege('anon', 'public.account_standings', 'select'), false, 'standing_unreadable: no anon grant');
+select is(has_table_privilege('authenticated', 'public.account_standings', 'select'), false, 'standing_unreadable: no authenticated grant');
+select is(has_table_privilege('anon', 'public.log_review_removals', 'select'), false, 'standing_unreadable: no anon grant on removals');
+select is(has_table_privilege('authenticated', 'public.log_review_removals', 'select'), false,
+  'standing_unreadable: no authenticated grant on removals');
 
 select * from finish();
 rollback;
