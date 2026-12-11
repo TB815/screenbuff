@@ -7,6 +7,7 @@ import {
   USER_ROW_COLUMNS,
   type UserRow,
 } from "./current-user";
+import { SafetyError, safetyErrorCopy, safetyErrorFrom } from "./safety";
 
 type PostCommentArgs = Omit<Database["public"]["Functions"]["post_comment"]["Args"], "p_body">;
 
@@ -63,7 +64,13 @@ function targetArgs(target: CommentTarget): PostCommentArgs {
 }
 
 /** What to say when posting a comment fails. */
-export function commentErrorCopy(error: unknown, target: CommentTarget): string {
+export function commentErrorCopy(
+  error: unknown,
+  target: CommentTarget,
+  /** Whose review or list it is, for the "who can comment" message. */
+  ownerName?: string,
+): string {
+  if (error instanceof SafetyError) return safetyErrorCopy(error, { ownerName });
   if (error instanceof CommentError) {
     if (error.reason === "too_long") return "Keep comments to 1,000 characters.";
     if (error.reason === "empty") return "Write something first.";
@@ -86,6 +93,8 @@ export async function postComment(
     p_body: body,
   });
   if (error) {
+    const limited = safetyErrorFrom(error);
+    if (limited) throw limited;
     if (isForbidden(error)) throw new CommentError("forbidden");
     if (error.message.includes("not_a_review")) throw new CommentError("not_a_review");
     if (error.message.includes("comments_body_length")) {

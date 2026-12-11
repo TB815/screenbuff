@@ -99,3 +99,26 @@ insert into public.logs (user_id, title_id, kind, watched_on, source)
 select '33333333-3333-3333-3333-333333333333', t.id, 'movie', d, 'app'
 from public.titles t, (values (date '2026-01-02'), (date '2026-01-03'), (date '2026-01-04')) as v (d)
 where t.tmdb_id = 900000003 and t.media_type = 'movie';
+
+-- ---------------------------------------------------------------- staff account for tests
+-- The one account that can use the moderation screens (public.staff). In production, Tyler's own
+-- account is made staff with one SQL line (docs/runbook.md); no screen can do it.
+insert into auth.users (
+  id, instance_id, aud, role, email, encrypted_password, email_confirmed_at,
+  raw_app_meta_data, raw_user_meta_data, created_at, updated_at,
+  confirmation_token, recovery_token, email_change_token_new, email_change
+) values
+  ('44444444-4444-4444-4444-444444444444', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated',
+   'e2e_staff@example.test', extensions.crypt('password123', extensions.gen_salt('bf')), now(),
+   '{"provider":"email","providers":["email"]}', '{}', now(), now(), '', '', '', '');
+
+insert into auth.identities (id, user_id, provider_id, provider, identity_data, last_sign_in_at, created_at, updated_at)
+values
+  ('44444444-4444-4444-4444-444444444444', '44444444-4444-4444-4444-444444444444', '44444444-4444-4444-4444-444444444444', 'email',
+   '{"sub":"44444444-4444-4444-4444-444444444444","email":"e2e_staff@example.test","email_verified":true}', now(), now(), now());
+
+update public.profiles
+  set username = 'staffer', display_name = 'Staffer', created_at = '2026-01-01', onboarded_at = '2026-01-01'
+  where id = '44444444-4444-4444-4444-444444444444';
+
+insert into public.staff (user_id) values ('44444444-4444-4444-4444-444444444444');
