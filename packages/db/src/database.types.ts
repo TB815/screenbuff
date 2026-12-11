@@ -1028,6 +1028,9 @@ isOneToOne: false
 "complete_onboarding":
 { Args: Record<PropertyKey, never>; Returns: undefined
                            },
+"contains_link":
+{ Args: { "p_text": string }; Returns: boolean
+                           },
 "create_list":
 { Args: { "p_collaborative"?: boolean,"p_description"?: string,"p_name": string,"p_ranked"?: boolean }; Returns: number
                            },
@@ -1097,6 +1100,9 @@ isOneToOne: false
 { Args: { "p_a": string,"p_b": string }; Returns: boolean
                            },
 "is_muted_by_me":
+{ Args: { "p_user": string }; Returns: boolean
+                           },
+"is_new_account":
 { Args: { "p_user": string }; Returns: boolean
                            },
 "is_staff":
