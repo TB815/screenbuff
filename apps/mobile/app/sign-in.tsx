@@ -1,4 +1,6 @@
 import { identify, track } from "@screenbuff/analytics";
+import { SUPPORT_EMAIL } from "@screenbuff/config";
+import { isBannedAuthError } from "@screenbuff/db";
 import { Body, Button, Heading, TextField, Wordmark } from "@screenbuff/ui";
 import { useState } from "react";
 import { Page } from "../components/Page";
@@ -11,6 +13,8 @@ const copy = {
   sendFailed: "We couldn't send a code just now. Check the address, wait a moment and try again.",
   badCode: "Enter the 6-digit code from your email.",
   wrongCode: "That code didn't work. Check your email or send a new one.",
+  // Signed out, nobody can read their own standing, so there is no end date to show.
+  suspended: `This account is suspended. If you think we got this wrong, email ${SUPPORT_EMAIL}.`,
   resent: "We sent a new code. It works for 10 minutes.",
   // Shown if Google or Apple is switched on before it works inside the app.
   oauthNotReady: "That sign-in isn't ready in the app yet. Use your email for now.",
@@ -40,7 +44,7 @@ export default function SignIn() {
     });
     setBusy(false);
     if (sendError) {
-      setError(copy.sendFailed);
+      setError(isBannedAuthError(sendError) ? copy.suspended : copy.sendFailed);
       return;
     }
     setCode("");
@@ -64,7 +68,7 @@ export default function SignIn() {
     });
     if (verifyError) {
       setBusy(false);
-      setError(copy.wrongCode);
+      setError(isBannedAuthError(verifyError) ? copy.suspended : copy.wrongCode);
       return;
     }
     if (data.user) identify(data.user.id);

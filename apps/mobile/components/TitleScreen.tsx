@@ -7,6 +7,7 @@ import {
   getMyLogsForTitle,
   getTop5,
   likeReview,
+  mutedMatch,
   myTitleLogs,
   seasonLogFor,
   showsTop5Coach,
@@ -61,6 +62,7 @@ import { ListActions } from "./ListActions";
 import { Loading, NotFound, Unavailable } from "./LoadStates";
 import { LogSheet } from "./LogSheet";
 import { PressRow } from "./PressRow";
+import { ReportFlow, useMutedWords, type ReportSubject } from "./safety";
 import { Scroller } from "./Scroller";
 import { TopBar } from "./TopBar";
 
@@ -351,7 +353,12 @@ function TitleBody({
       <YStack gap={20}>
         <Tabs items={tabs} value={tab} onChange={setTab} />
         {tab === "Reviews" ? (
-          <ReviewsTab titleId={title.id} initial={data.reviews} viewerId={viewerId} />
+          <ReviewsTab
+            titleId={title.id}
+            initial={data.reviews}
+            viewerId={viewerId}
+            onChanged={onChanged}
+          />
         ) : null}
         {tab === "Cast" ? <CastTab credits={title.credits} /> : null}
         {tab === "Episodes" ? (
@@ -394,10 +401,13 @@ function ReviewsTab({
   titleId,
   initial,
   viewerId,
+  onChanged,
 }: {
   titleId: number;
   initial: TitleReview[];
   viewerId: string | null;
+  /** Someone was muted or blocked: load the screen again. */
+  onChanged: () => void;
 }) {
   const router = useRouter();
   const [reviews, setReviews] = useState(initial);
@@ -406,6 +416,8 @@ function ReviewsTab({
   const [loading, setLoading] = useState(false);
   const [failed, setFailed] = useState(false);
   const [likeFailed, setLikeFailed] = useState(false);
+  const mutedWords = useMutedWords(viewerId !== null);
+  const [reporting, setReporting] = useState<ReportSubject | null>(null);
 
   // A fresh first page (after you log or edit something) starts the list over.
   useEffect(() => {
@@ -475,8 +487,22 @@ function ReviewsTab({
           liked={r.liked_by_me}
           canLike={r.user_id !== viewerId}
           onLike={() => void toggleLike(r)}
+          mutedPhrase={mutedMatch(r.review, mutedWords)}
+          onReport={
+            viewerId && r.user_id !== viewerId
+              ? () =>
+                  setReporting({
+                    target: { kind: "review", id: r.log_id },
+                    authorName: r.display_name || `@${r.username}`,
+                    authorUsername: r.username,
+                  })
+              : undefined
+          }
         />
       ))}
+      {reporting ? (
+        <ReportFlow subject={reporting} onClose={() => setReporting(null)} onChanged={onChanged} />
+      ) : null}
       {likeFailed ? (
         <Body role="alert" color="$danger">
           We couldn&apos;t save that like. Try again.

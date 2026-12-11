@@ -1,0 +1,55 @@
+# Someone new reports the seeded @alice's review of Amélie Rêve as spam (supabase/seed.sql), sees the
+# thanks, blocks her from the same sheet, finds "You blocked @alice" on her profile, and unblocks
+# her again, so she is left as she was found.
+appId: app.screenbuff
+name: report_and_block
+---
+- evalScript: ${output.id = 'm_' + Date.now()} # 15 characters; usernames allow at most 20
+- runFlow:
+    file: common/sign_in.yaml
+    env:
+      EMAIL: ${output.id + '@example.test'}
+- tapOn:
+    id: "username"
+- inputText: ${output.id}
+# (No hideKeyboard: the test phone has no on-screen keyboard, and Maestro "hides" it by
+# pressing Back, which closes the screen instead.)
+- tapOn: "Save username"
+- runFlow: common/skip_setup.yaml
+
+# Her review has its own screen, with a Report flag.
+- openLink: "screenbuff://u/alice"
+- scrollUntilVisible:
+    element: "Comments on Alice's review"
+    direction: DOWN
+- tapOn: "Comments on Alice's review"
+- extendedWaitUntil:
+    visible: "Review of Am.lie R.ve"
+    timeout: 15000
+- tapOn: "Report"
+- extendedWaitUntil:
+    visible: "Report this review"
+    timeout: 10000
+- tapOn: "Spam or self-promotion"
+- tapOn: "Send report"
+- extendedWaitUntil:
+    visible: "Thanks. We'll take a look."
+    timeout: 15000
+
+# Block her from the same sheet. The review she wrote is gone from this screen afterwards.
+- tapOn: "Block Alice"
+- extendedWaitUntil:
+    notVisible: "Thanks. We'll take a look."
+    timeout: 15000
+
+# Her profile says so, with Unblock.
+- openLink: "screenbuff://u/alice"
+- extendedWaitUntil:
+    visible: "You blocked @alice"
+    timeout: 15000
+- tapOn: "Unblock"
+- extendedWaitUntil:
+    visible:
+      id: "follow-button"
+      text: "Follow"
+    timeout: 15000

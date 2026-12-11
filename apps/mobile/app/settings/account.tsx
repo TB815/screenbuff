@@ -1,8 +1,8 @@
 import { resetAnalytics, track } from "@screenbuff/analytics";
-import { deleteMyAccount } from "@screenbuff/db";
+import { deleteMyAccount, getOpenCount, isStaff } from "@screenbuff/db";
 import { Body, Button, Heading, TmdbAttribution } from "@screenbuff/ui";
 import { useRouter } from "expo-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Modal } from "react-native";
 import { YStack } from "tamagui";
 import { Page } from "../../components/Page";
@@ -16,6 +16,22 @@ export default function AccountSettings() {
   const [confirming, setConfirming] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState<string | undefined>();
+  // Staff only: open moderation cases (null for everyone else, who never see the row).
+  const [moderation, setModeration] = useState<number | null>(null);
+
+  useEffect(() => {
+    let live = true;
+    const client = supabase();
+    isStaff(client)
+      .then((staff) => (staff ? getOpenCount(client) : null))
+      .then((count) => {
+        if (live) setModeration(count);
+      })
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, []);
 
   async function deleteAccount() {
     setDeleting(true);
@@ -56,6 +72,11 @@ export default function AccountSettings() {
           onPress={() => router.push("/settings/notifications")}
         />
         <Button
+          label="Blocking, muting and comments"
+          variant="secondary"
+          onPress={() => router.push("/settings/safety")}
+        />
+        <Button
           label="Import your history"
           variant="secondary"
           onPress={() => router.push("/settings/import")}
@@ -65,6 +86,18 @@ export default function AccountSettings() {
           variant="secondary"
           onPress={() => router.push("/settings/export")}
         />
+        <Button
+          label="Community guidelines"
+          variant="secondary"
+          onPress={() => router.push("/guidelines")}
+        />
+        {moderation !== null ? (
+          <Button
+            label={moderation > 0 ? `Moderation (${moderation} open)` : "Moderation"}
+            variant="secondary"
+            onPress={() => router.push("/admin")}
+          />
+        ) : null}
       </YStack>
       <Body color="$textSoft">
         Deleting your account removes your profile and everything you&apos;ve logged.

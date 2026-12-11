@@ -20,6 +20,7 @@ import { ErrorText } from "../ErrorText";
 import { Loading, NotFound, Unavailable } from "../LoadStates";
 import { Scroller } from "../Scroller";
 import { TopBar } from "../TopBar";
+import { ReportFlow } from "../safety";
 import { InviteBanner } from "./InviteBanner";
 import { ListEditor } from "./ListEditor";
 import { ListHeader } from "./ListHeader";
@@ -80,6 +81,8 @@ function ListBody({
   const router = useRouter();
   const collaborating = !!viewer && list.collaborators.some((c) => c.id === viewer.id);
   const [leaveError, setLeaveError] = useState<string | null>(null);
+  const [reporting, setReporting] = useState(false);
+  const ownerLabel = list.owner.display_name || `@${list.owner.username}`;
 
   async function leave() {
     setLeaveError(null);
@@ -98,7 +101,19 @@ function ListBody({
         canLike={!isOwner}
         signedIn={!!viewer}
         onChanged={() => void reload()}
+        onReport={viewer && !isOwner ? () => setReporting(true) : undefined}
       />
+      {reporting ? (
+        <ReportFlow
+          subject={{
+            target: { kind: "list", id: list.id },
+            authorName: ownerLabel,
+            authorUsername: list.owner.username,
+          }}
+          onClose={() => setReporting(false)}
+          onChanged={() => void reload()}
+        />
+      ) : null}
       {invited ? (
         <InviteBanner listId={list.id} owner={list.owner.username ?? ""} onAnswered={reload} />
       ) : null}
@@ -136,6 +151,8 @@ function ListBody({
         target={{ listId: list.id }}
         comments={comments}
         signedIn={!!viewer}
+        viewerId={viewer?.id ?? null}
+        ownerName={ownerLabel}
         onChanged={() => void reload()}
       />
     </YStack>

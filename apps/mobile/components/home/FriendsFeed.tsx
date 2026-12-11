@@ -3,6 +3,7 @@ import {
   FEED_PAGE_SIZE,
   feedHref,
   getFeed,
+  mutedMatch,
   timeAgo,
   withoutSpoilers,
   type FeedItem as Item,
@@ -13,17 +14,21 @@ import {
   EmptyState,
   FeedItem,
   Heading,
+  IconButton,
   MiniPoster,
+  MutedCollapse,
   ReviewText,
   textLineHeight,
 } from "@screenbuff/ui";
 import { useRouter } from "expo-router";
+import { useState } from "react";
 import { YStack } from "tamagui";
 import { supabase } from "../../lib/supabase";
 import { usePaged } from "../../lib/usePaged";
 import { useReviewText } from "../../lib/useReviewText";
 import { ErrorText } from "../ErrorText";
 import { Loading, Unavailable } from "../LoadStates";
+import { ReportFlow, useMutedWords, type ReportSubject } from "../safety";
 import { ShowMore } from "../ShowMore";
 
 async function feedPage(last?: Item): Promise<Item[]> {
@@ -43,22 +48,32 @@ function FeedReview({
   logId,
   review,
   spoiler,
+  mutedWords,
+  onReport,
 }: {
   logId: number;
   review: string;
   spoiler: boolean;
+  mutedWords: string[];
+  /** Opens the report sheet; left out on your own review. */
+  onReport?: () => void;
 }) {
   const { text, onReveal, error } = useReviewText(logId, review);
   return (
     <>
-      <ReviewText text={text} spoiler={spoiler} onReveal={onReveal} numberOfLines={4} />
+      <MutedCollapse phrase={mutedMatch(text, mutedWords)}>
+        <ReviewText text={text} spoiler={spoiler} onReveal={onReveal} numberOfLines={4} />
+      </MutedCollapse>
+      {onReport ? <IconButton icon="flag" label="Report" onPress={onReport} /> : null}
       <ErrorText>{error}</ErrorText>
     </>
   );
 }
 
-function FeedList({ initial }: { initial: Item[] }) {
+function FeedList({ initial, onChanged }: { initial: Item[]; onChanged: () => void }) {
   const router = useRouter();
+  const mutedWords = useMutedWords(true);
+  const [reporting, setReporting] = useState<ReportSubject | null>(null);
   const list = usePaged(initial, FEED_PAGE_SIZE, (item) => item.key, feedPage);
   if (list.items.length === 0) {
     return (
@@ -101,12 +116,26 @@ function FeedList({ initial }: { initial: Item[] }) {
                   logId={item.logId}
                   review={item.review ?? ""}
                   spoiler={item.containsSpoilers}
+                  mutedWords={mutedWords}
+                  onReport={
+                    item.actor.username
+                      ? () =>
+                          setReporting({
+                            target: { kind: "review", id: item.logId as number },
+                            authorName: item.actor.display_name || `@${item.actor.username}`,
+                            authorUsername: item.actor.username,
+                          })
+                      : undefined
+                  }
                 />
               ) : null}
             </FeedItem>
           );
         })}
       </YStack>
+      {reporting ? (
+        <ReportFlow subject={reporting} onClose={() => setReporting(null)} onChanged={onChanged} />
+      ) : null}
       <ShowMore list={list} />
     </>
   );
@@ -119,9 +148,12 @@ function FeedList({ initial }: { initial: Item[] }) {
 export function FriendsFeed({
   loaded,
   onRetry,
+  onChanged,
 }: {
   loaded: Loaded<Item[]> | null;
   onRetry: () => void;
+  /** Someone was muted or blocked from a review here: load the feed again. */
+  onChanged: () => void;
 }) {
   return (
     <YStack gap={8} role="region" aria-label="From people you follow">
@@ -130,7 +162,7 @@ export function FriendsFeed({
       </Heading>
       {loaded === null ? <Loading /> : null}
       {loaded && loaded.status !== "ok" ? <Unavailable onRetry={onRetry} /> : null}
-      {loaded?.status === "ok" ? <FeedList initial={loaded.data} /> : null}
+      {loaded?.status === "ok" ? <FeedList initial={loaded.data} onChanged={onChanged} /> : null}
     </YStack>
   );
 }
