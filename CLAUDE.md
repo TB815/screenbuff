@@ -5,6 +5,7 @@ Name chosen 2026-11-19 (working name was "Marquee"); see `docs/naming.md`.
 
 - **Design spec (approved 2026-11-10):** `docs/superpowers/specs/2026-11-10-marquee-design.md`
 - **Claude Design brief:** `docs/design/claude-design-brief.md`
+- **Design system (done 2026-11-23, used by `packages/ui`):** `docs/design/system/`
 - **Naming decision, domains, handles:** `docs/naming.md`
 - Tyler has no coding experience and relies on Claude for all code. Explain choices in plain language.
 - Target launch: March 2027 (around the Oscars), US-only.
@@ -13,7 +14,7 @@ Name chosen 2026-11-19 (working name was "Marquee"); see `docs/naming.md`.
 - Foundation (piece 1) is done and live at https://screenbuff.vercel.app.
 - Logging core (piece 2) is done and live. Its plan: `docs/superpowers/plans/2026-11-25-logging-core.md`.
 - Lists & social (piece 3) is done and live (two-account live check waits for real sign-up emails; see `docs/runbook.md`). Its plan: `docs/superpowers/plans/2026-11-26-lists-and-social.md`.
-- Import & export (piece 4) is built on branch `claude/piece-4` but not live yet. Its plan: `docs/superpowers/plans/2026-12-09-import-export.md`; go-live steps: "Before piece 4 goes live" in `docs/runbook.md`.
+- Import & export (piece 4) is done and live (2026-12-10). Its plan: `docs/superpowers/plans/2026-12-09-import-export.md`. Its hands-on checks (big import, real Letterboxd/IMDb/Trakt files, phone) wait for the full app test before launch: step 6 of the going-live checklist in `docs/runbook.md`.
 - Still to come: pieces 5–10 (listed below).
 
 ## Next steps
@@ -22,9 +23,8 @@ Name chosen 2026-11-19 (working name was "Marquee"); see `docs/naming.md`.
    - Set up the LLC and get a D-U-N-S number.
    - Get trademark clearance from an attorney before filing the LLC (see `docs/naming.md`).
    - Pick a TMDB commercial plan before launch.
-2. Visual design in Claude Design (from the brief).
-3. Pricing research for streaming data, showtimes, and box office.
-4. Write implementation plans one piece at a time (superpowers:writing-plans). Pieces left:
+2. Pricing research for streaming data, showtimes, and box office.
+3. Write implementation plans one piece at a time (superpowers:writing-plans). Pieces left:
    0 Business/pricing ·
    5 Moderation · 6 Recommendations · 7 Stats/Wrapped/share/SEO · 8 Streaming/showtimes/box office ·
    9 Supporter tier + feature board · 10 Launch prep
