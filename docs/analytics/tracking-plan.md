@@ -81,7 +81,11 @@ Each chart has a one-line description. Charts for features that aren't built yet
 
 | Moment | When it's counted | Details |
 |---|---|---|
-| `content_reported` | Reports a review, comment, list or user | `kind`, `reason` |
+| `report_sent` | Reports a review, comment, list or profile | `reason`, `target_kind` |
+| `user_muted` | Mutes someone | — |
+| `muted_word_added` | Adds a muted word (never the word) | — |
+| `comment_hidden` | Hides a comment on their own review or list | — |
+| `mod_action` | Staff removes, strikes or dismisses a case | `action` |
 | `user_blocked` | Blocks someone | — |
 
 ### Recommendations (piece 6)

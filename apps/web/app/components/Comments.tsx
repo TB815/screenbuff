@@ -7,6 +7,8 @@ import {
   deleteComment,
   firstPage,
   getComments,
+  hideComment,
+  mutedMatch,
   nextPage,
   postComment,
   refreshFirstPage,
@@ -19,6 +21,7 @@ import { useEffect, useState } from "react";
 import { YStack } from "tamagui";
 import { createClient } from "../../lib/supabase/browser";
 import { RelativeTime } from "./RelativeTime";
+import { ReportFlow, useMutedWords, type ReportSubject } from "./safety";
 import { TextLink } from "./TextLink";
 
 const idOf = (c: CommentRow) => c.id;
@@ -28,17 +31,25 @@ export function Comments({
   target,
   comments,
   signedIn,
+  viewerId = null,
+  ownerName,
 }: {
   target: CommentTarget;
   /** The newest page, newest first. */
   comments: CommentRow[];
   signedIn: boolean;
+  /** The signed-in person (their own comments have no Report). */
+  viewerId?: string | null;
+  /** Whose review or list this is, for the "who can comment" message. */
+  ownerName?: string;
 }) {
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
   const [list, setList] = useState(() => firstPage(comments, COMMENTS_PAGE_SIZE));
   const [loading, setLoading] = useState(false);
   const [loadFailed, setLoadFailed] = useState(false);
+  const mutedWords = useMutedWords(signedIn);
+  const [reporting, setReporting] = useState<ReportSubject | null>(null);
 
   // A fresh newest page (after posting or deleting) joins the earlier ones already loaded.
   useEffect(() => {
@@ -68,7 +79,7 @@ export function Comments({
     try {
       await postComment(createClient(), target, body);
     } catch (e) {
-      setError(commentErrorCopy(e, target));
+      setError(commentErrorCopy(e, target, ownerName));
       throw e; // keeps the text in the box
     }
     track("comment_posted");
@@ -83,6 +94,18 @@ export function Comments({
     } catch {
       setError("We couldn't delete that comment. Try again.");
     }
+    router.refresh();
+  }
+
+  async function setHidden(id: number, hidden: boolean) {
+    setError(null);
+    try {
+      await hideComment(createClient(), id, hidden);
+    } catch {
+      setError("We couldn't do that. Try again.");
+      return;
+    }
+    if (hidden) track("comment_hidden");
     router.refresh();
   }
 
@@ -118,14 +141,46 @@ export function Comments({
             body: c.body,
             time: <RelativeTime iso={c.createdAt} />,
             canDelete: c.canDelete,
+            mutedPhrase: mutedMatch(c.body, mutedWords),
+            hidden: c.hidden,
+            removed: c.removed,
+            menu: [
+              ...(signedIn && !c.removed && c.author.id !== viewerId
+                ? [
+                    {
+                      id: "report",
+                      label: "Report",
+                      icon: "flag" as const,
+                      onPress: () =>
+                        setReporting({
+                          target: { kind: "comment", id: c.id },
+                          authorName: c.author.display_name || `@${c.author.username}`,
+                          authorUsername: c.author.username,
+                        }),
+                    },
+                  ]
+                : []),
+              ...(c.canHide && !c.hidden && !c.removed
+                ? [
+                    {
+                      id: "hide",
+                      label: "Hide comment",
+                      icon: "eye-off" as const,
+                      onPress: () => void setHidden(c.id, true),
+                    },
+                  ]
+                : []),
+            ],
           }))}
           onDelete={(id) => void remove(id)}
+          onUnhide={(id) => void setHidden(id, false)}
         />
         {error ? (
           <Body role="alert" color="$danger">
             {error}
           </Body>
         ) : null}
+        {reporting ? <ReportFlow subject={reporting} onClose={() => setReporting(null)} /> : null}
         {signedIn ? (
           <CommentComposer onSubmit={post} />
         ) : (

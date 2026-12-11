@@ -4,6 +4,8 @@ import "server-only";
 // caching, so generateMetadata and the page share one lookup.
 import {
   getMyProfile,
+  getOpenCount,
+  isStaff,
   loadPerson as loadPersonShared,
   loadSeenTitleIds as loadSeenTitleIdsShared,
   loadTitle as loadTitleShared,
@@ -49,3 +51,13 @@ export async function loadUnreadCount(): Promise<number | null> {
     return null;
   }
 }
+
+/** For staff, how many moderation cases are open; null for everyone else (or when we can't tell). */
+export const loadStaffOpenCount = cache(async (): Promise<number | null> => {
+  try {
+    const client = await createClient();
+    return (await isStaff(client)) ? await getOpenCount(client) : null;
+  } catch {
+    return null;
+  }
+});

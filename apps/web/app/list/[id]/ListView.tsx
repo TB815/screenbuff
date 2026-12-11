@@ -8,6 +8,7 @@ import { YStack } from "tamagui";
 import { createClient } from "../../../lib/supabase/browser";
 import { Comments } from "../../components/Comments";
 import { Content } from "../../components/Content";
+import { ReportFlow } from "../../components/safety";
 import { InviteBanner } from "./InviteBanner";
 import { ListEditor } from "./ListEditor";
 import { ListHeader } from "./ListHeader";
@@ -32,6 +33,8 @@ export function ListView({
   const ownerName = list.owner.username ?? "";
   const collaborating = !!viewer && list.collaborators.some((c) => c.id === viewer.id);
   const [leaveError, setLeaveError] = useState<string | null>(null);
+  const [reporting, setReporting] = useState(false);
+  const ownerLabel = list.owner.display_name || `@${list.owner.username}`;
 
   async function leave() {
     setLeaveError(null);
@@ -56,7 +59,18 @@ export function ListView({
           likedByMe={list.likedByMe}
           canLike={!isOwner}
           signedIn={!!viewer}
+          onReport={viewer && !isOwner ? () => setReporting(true) : undefined}
         />
+        {reporting ? (
+          <ReportFlow
+            subject={{
+              target: { kind: "list", id: list.id },
+              authorName: ownerLabel,
+              authorUsername: list.owner.username,
+            }}
+            onClose={() => setReporting(false)}
+          />
+        ) : null}
         {invited ? <InviteBanner listId={list.id} owner={ownerName} /> : null}
         <ListEditor
           listId={list.id}
@@ -89,7 +103,13 @@ export function ListView({
             ) : null}
           </YStack>
         ) : null}
-        <Comments target={{ listId: list.id }} comments={comments} signedIn={!!viewer} />
+        <Comments
+          target={{ listId: list.id }}
+          comments={comments}
+          signedIn={!!viewer}
+          viewerId={viewer?.id ?? null}
+          ownerName={ownerLabel}
+        />
       </YStack>
     </Content>
   );

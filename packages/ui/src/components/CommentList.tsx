@@ -3,6 +3,7 @@ import { Button as TamaguiButton, Text, XStack, YStack } from "tamagui";
 import { fontFamilies } from "../fonts";
 import { textLineHeight } from "../textLineHeight";
 import { fontSize, fontWeight, layout, radius } from "../tokens";
+import { ActionMenu, type ActionMenuItem } from "./ActionMenu";
 import { focusRing } from "./focus";
 import { MutedCollapse } from "./MutedCollapse";
 import { TextLink } from "./TextLink";
@@ -24,6 +25,8 @@ export interface CommentListItem {
   hidden?: boolean;
   /** Removed by Screenbuff (only its author sees it): the body is replaced by a notice. */
   removed?: boolean;
+  /** The "⋯" menu items (Report, Hide comment). No menu when empty or left out. */
+  menu?: ActionMenuItem[];
 }
 
 export interface CommentListProps {
@@ -174,6 +177,11 @@ export function CommentList({ comments, onDelete, onUnhide, onUserPress }: Comme
               </MutedCollapse>
             )}
           </YStack>
+          {c.menu && c.menu.length > 0 ? (
+            <XStack alignSelf="flex-start" marginLeft={-10}>
+              <ActionMenu label={`More actions for comment by ${c.author}`} items={c.menu} />
+            </XStack>
+          ) : null}
           {c.hidden && onUnhide ? (
             <TamaguiButton
               role="button"

@@ -6,6 +6,7 @@ import {
   feedHref,
   firstPage,
   getFeed,
+  mutedMatch,
   nextPage,
   type FeedItem as Item,
 } from "@screenbuff/db";
@@ -16,6 +17,7 @@ import {
   FeedItem,
   Heading,
   MiniPoster,
+  MutedCollapse,
   ReviewText,
 } from "@screenbuff/ui";
 import { useRouter } from "next/navigation";
@@ -24,21 +26,26 @@ import { YStack } from "tamagui";
 import { createClient } from "../../lib/supabase/browser";
 import { RelativeTime } from "../components/RelativeTime";
 import { TextLink } from "../components/TextLink";
+import { useMutedWords } from "../components/safety";
 import { useReviewText } from "../components/useReviewText";
 
 function FeedReview({
   logId,
   review,
   spoiler,
+  mutedPhrase,
 }: {
   logId: number;
   review: string;
   spoiler: boolean;
+  mutedPhrase: string | null;
 }) {
   const { text, onReveal, failed } = useReviewText(logId, review);
   return (
     <>
-      <ReviewText text={text} spoiler={spoiler} onReveal={onReveal} numberOfLines={4} />
+      <MutedCollapse phrase={mutedPhrase}>
+        <ReviewText text={text} spoiler={spoiler} onReveal={onReveal} numberOfLines={4} />
+      </MutedCollapse>
       {failed ? (
         <Body role="alert" color="$danger">
           We couldn&apos;t load this review. Try again.
@@ -60,6 +67,7 @@ export function FriendsFeed({
   const { items, hasMore } = list;
   const [loading, setLoading] = useState(false);
   const [failed, setFailed] = useState(false);
+  const mutedWords = useMutedWords(true);
 
   // A fresh first page from the server starts the feed over.
   useEffect(() => {
@@ -128,6 +136,7 @@ export function FriendsFeed({
                   logId={item.logId}
                   review={item.review ?? ""}
                   spoiler={item.containsSpoilers}
+                  mutedPhrase={mutedMatch(item.review ?? "", mutedWords)}
                 />
               ) : null}
             </FeedItem>

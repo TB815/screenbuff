@@ -1,6 +1,7 @@
 "use client";
 
 import { identify, track } from "@screenbuff/analytics";
+import { SUPPORT_EMAIL } from "@screenbuff/config";
 import { Body, Button, Heading, TextField, Wordmark } from "@screenbuff/ui";
 import { useState, type KeyboardEvent } from "react";
 import { createClient } from "../../lib/supabase/browser";
@@ -12,8 +13,15 @@ const copy = {
   badCode: "Enter the 6-digit code from your email.",
   wrongCode: "That code didn't work. Check your email or send a new one.",
   oauthFailed: "That sign-in didn't finish. Try again, or use your email instead.",
+  // Signed out, nobody can read their own standing, so there is no end date to show.
+  suspended: `This account is suspended. If you think we got this wrong, email ${SUPPORT_EMAIL}.`,
   resent: "We sent a new code. It works for 10 minutes.",
 };
+
+/** Supabase refuses sign-in for a suspended or banned account (we set banned_until). */
+function isBanned(error: { code?: string; message: string }): boolean {
+  return error.code === "user_banned" || /banned/i.test(error.message);
+}
 
 type Provider = "google" | "apple";
 
@@ -55,7 +63,7 @@ export function SignInForm({ googleEnabled, appleEnabled, oauthFailed }: Props) 
     });
     setBusy(false);
     if (sendError) {
-      setError(copy.sendFailed);
+      setError(isBanned(sendError) ? copy.suspended : copy.sendFailed);
       return;
     }
     setCode("");
@@ -79,7 +87,7 @@ export function SignInForm({ googleEnabled, appleEnabled, oauthFailed }: Props) 
     });
     if (verifyError) {
       setBusy(false);
-      setError(copy.wrongCode);
+      setError(isBanned(verifyError) ? copy.suspended : copy.wrongCode);
       return;
     }
     if (data.user) identify(data.user.id);

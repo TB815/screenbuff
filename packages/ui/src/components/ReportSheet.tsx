@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { Text, XStack, YStack } from "tamagui";
 import { fontFamilies } from "../fonts";
 import { textLineHeight } from "../textLineHeight";
@@ -31,6 +31,8 @@ export interface ReportSheetProps {
   /** The longest note. */
   noteMax?: number;
   open?: boolean;
+  /** Shown under the buttons (a link to the community guidelines, or an error). */
+  footer?: ReactNode;
 }
 
 const NOTE_LABEL = "Anything we should know? (optional)";
@@ -47,6 +49,7 @@ export function ReportSheet({
   onClose,
   noteMax = 500,
   open = true,
+  footer,
 }: ReportSheetProps) {
   const [reason, setReason] = useState<string | null>(null);
   const [note, setNote] = useState("");
@@ -134,6 +137,7 @@ export function ReportSheet({
             <Button label={`Block ${first}`} variant="secondary" onPress={onBlock} />
           </YStack>
         </XStack>
+        {footer}
       </YStack>
     </Sheet>
   );

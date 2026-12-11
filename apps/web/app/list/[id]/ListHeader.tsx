@@ -34,6 +34,7 @@ export function ListHeader({
   likedByMe,
   canLike,
   signedIn,
+  onReport,
 }: {
   listId: number;
   name: string;
@@ -45,6 +46,8 @@ export function ListHeader({
   /** False for the owner, who can't like their own list. */
   canLike: boolean;
   signedIn: boolean;
+  /** Opens the report sheet (signed in, not your own list). */
+  onReport?: () => void;
 }) {
   const router = useRouter();
   const [liked, setLiked] = useState(likedByMe);
@@ -108,6 +111,7 @@ export function ListHeader({
           />
         ) : null}
         <Body color="$textMuted">{likeCountLabel(count)}</Body>
+        {onReport ? <IconButton icon="flag" label="Report" onPress={onReport} /> : null}
       </XStack>
       {error ? (
         <Body role="alert" color="$danger">

@@ -34,8 +34,12 @@ export type AnalyticsEvent =
   | "import_completed"
   | "data_exported"
   // Safety (piece 5)
-  | "content_reported"
+  | "report_sent"
   | "user_blocked"
+  | "user_muted"
+  | "muted_word_added"
+  | "comment_hidden"
+  | "mod_action"
   // Recommendations (piece 6)
   | "recommendation_opened"
   | "recommendation_dismissed"

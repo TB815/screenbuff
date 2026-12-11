@@ -17,6 +17,7 @@ import { Body, EmptyState, ProfileHeader, Tabs } from "@screenbuff/ui";
 import { useRouter } from "next/navigation";
 import { YStack } from "tamagui";
 import { Content } from "../../components/Content";
+import { ProfileMenu } from "./ProfileStates";
 import { DiaryTab } from "./DiaryTab";
 import { ListsTab } from "./ListsTab";
 import { ProfileTab } from "./ProfileTab";
@@ -86,6 +87,9 @@ export function ProfileView(props: Props) {
             onOpenFollowers={() => router.push(`${base}/followers`)}
             onOpenFollowing={() => router.push(`${base}/following`)}
           />
+          {props.signedIn && !isSelf ? (
+            <ProfileMenu username={person.username} name={name} />
+          ) : null}
           {follow.error ? (
             <Body role="alert" color="$danger">
               {follow.error}

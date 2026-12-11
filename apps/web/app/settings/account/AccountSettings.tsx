@@ -13,7 +13,14 @@ import { PrivateAccountSwitch } from "./PrivateAccountSwitch";
 
 const deleteFailed = "We couldn't delete your account just now. Try again in a moment.";
 
-export function AccountSettings({ isPrivate }: { isPrivate: boolean }) {
+export function AccountSettings({
+  isPrivate,
+  moderation,
+}: {
+  isPrivate: boolean;
+  /** Staff only: open moderation cases (null for everyone else). */
+  moderation: number | null;
+}) {
   const router = useRouter();
   const [confirming, setConfirming] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -44,8 +51,15 @@ export function AccountSettings({ isPrivate }: { isPrivate: boolean }) {
       <YStack gap={8}>
         <TextLink href="/settings/requests">Follow requests</TextLink>
         <TextLink href="/settings/notifications">Notifications</TextLink>
+        <TextLink href="/settings/safety">Blocking, muting and comments</TextLink>
         <TextLink href="/settings/import">Import your history</TextLink>
         <TextLink href="/settings/export">Download your data</TextLink>
+        <TextLink href="/guidelines">Community guidelines</TextLink>
+        {moderation !== null ? (
+          <TextLink href="/admin">
+            {moderation > 0 ? `Moderation (${moderation} open)` : "Moderation"}
+          </TextLink>
+        ) : null}
       </YStack>
       <Body color="$textSoft">
         Deleting your account removes your profile and everything you&apos;ve logged.

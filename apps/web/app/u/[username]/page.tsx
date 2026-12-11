@@ -20,6 +20,7 @@ import { notFound } from "next/navigation";
 import { decodeParam } from "../../../lib/loaders";
 import { createClient } from "../../../lib/supabase/server";
 import { loadProfileAccess } from "./access";
+import { BlockedProfile, UnavailableProfile } from "./ProfileStates";
 import { ProfileView } from "./ProfileView";
 
 type Params = { params: Promise<{ username: string }>; searchParams: Promise<{ tab?: string }> };
@@ -33,7 +34,18 @@ export default async function ProfilePage({ params, searchParams }: Params) {
   const [{ username }, { tab: tabParam }] = await Promise.all([params, searchParams]);
   const access = await loadProfileAccess(username);
   if (!access) notFound();
-  const { profile, viewer, followState, canSee } = access;
+  const { profile, viewer, followState, canSee, relationship } = access;
+  // Nothing else about them is sent to the page (it would tell a blocked person who they are).
+  if (relationship === "unavailable") return <UnavailableProfile />;
+  if (relationship === "blocked_by_me") {
+    return (
+      <BlockedProfile
+        username={access.username}
+        displayName={profile.display_name}
+        avatarUrl={profile.avatar_url}
+      />
+    );
+  }
 
   const client = await createClient();
   const isSelf = followState === "self";

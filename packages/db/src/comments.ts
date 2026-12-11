@@ -7,7 +7,7 @@ import {
   USER_ROW_COLUMNS,
   type UserRow,
 } from "./current-user";
-import { SafetyError, safetyErrorCopy, safetyErrorFrom } from "./safety";
+import { SafetyError, safetyErrorCopy, safetyErrorFrom, type SafetyReason } from "./safety";
 
 type PostCommentArgs = Omit<Database["public"]["Functions"]["post_comment"]["Args"], "p_body">;
 
@@ -82,6 +82,14 @@ export function commentErrorCopy(
   return "We couldn't post your comment. Try again.";
 }
 
+// The safety reasons posting a comment can run into (the rest belong to other actions).
+const POST_LIMITS: readonly SafetyReason[] = [
+  "comments_limited",
+  "account_limited",
+  "daily_limit_reached",
+  "links_not_allowed_yet",
+];
+
 /** Posts a comment and returns its id. Mentioned people are notified by the database. */
 export async function postComment(
   client: ScreenbuffClient,
@@ -94,7 +102,7 @@ export async function postComment(
   });
   if (error) {
     const limited = safetyErrorFrom(error);
-    if (limited) throw limited;
+    if (limited && POST_LIMITS.includes(limited.reason)) throw limited;
     if (isForbidden(error)) throw new CommentError("forbidden");
     if (error.message.includes("not_a_review")) throw new CommentError("not_a_review");
     if (error.message.includes("comments_body_length")) {
@@ -121,6 +129,12 @@ export type CommentRow = {
   createdAt: string;
   author: UserRow;
   canDelete: boolean;
+  /** True for the owner of the review or list: they may hide it (or unhide it). */
+  canHide: boolean;
+  /** The owner hid this comment (only they see that; its author sees nothing different). */
+  hidden: boolean;
+  /** Screenbuff removed it. Only its author still sees it, as a notice. */
+  removed: boolean;
 };
 
 /** Where the next page of comments starts: the last comment of the page before. */
@@ -135,7 +149,9 @@ export async function getComments(
   const me = await currentUserIdOrNull(client);
   let query = client
     .from("comments")
-    .select(`id, body, created_at, author:profiles!author_id(${USER_ROW_COLUMNS})`)
+    .select(
+      `id, body, created_at, hidden_at, removed_at, author:profiles!author_id(${USER_ROW_COLUMNS})`,
+    )
     .order("created_at", { ascending: false })
     .order("id", { ascending: false })
     .limit(options.limit ?? COMMENTS_PAGE_SIZE);
@@ -161,6 +177,8 @@ export async function getComments(
       id: number;
       body: string;
       created_at: string;
+      hidden_at: string | null;
+      removed_at: string | null;
       author: UserRow;
     }[]
   ).map((c) => ({
@@ -169,5 +187,8 @@ export async function getComments(
     createdAt: c.created_at,
     author: c.author,
     canDelete: me !== null && (c.author.id === me || ownerId === me),
+    canHide: me !== null && ownerId === me,
+    hidden: c.hidden_at !== null && me !== null && ownerId === me,
+    removed: c.removed_at !== null,
   }));
 }

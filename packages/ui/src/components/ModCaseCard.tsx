@@ -12,7 +12,8 @@ export interface ModCaseCardProps {
   reportCount: number;
   /** The author's username, without the @. */
   username: string;
-  strikes: number;
+  /** Left out when the queue does not know it. */
+  strikes?: number;
   onPress: () => void;
 }
 
@@ -28,7 +29,7 @@ export function ModCaseCard({
   onPress,
 }: ModCaseCardProps) {
   const reports = plural(reportCount, "report");
-  const strikeText = plural(strikes, "strike");
+  const strikeText = strikes === undefined ? null : plural(strikes, "strike");
   const small = {
     color: "$textMuted",
     fontFamily: fontFamilies.ui,
@@ -38,7 +39,7 @@ export function ModCaseCard({
   return (
     <TamaguiButton
       role="button"
-      aria-label={`${topReason}, ${reports}, @${username}, ${strikeText}: ${preview}`}
+      aria-label={`${topReason}, ${reports}, @${username}${strikeText ? `, ${strikeText}` : ""}: ${preview}`}
       onPress={onPress}
       width="100%"
       minHeight={layout.tapMin}
@@ -88,7 +89,7 @@ export function ModCaseCard({
           <Text {...small} color="$textSoft" fontWeight={fontWeight.semibold}>
             {`@${username}`}
           </Text>
-          <Text {...small}>{strikeText}</Text>
+          {strikeText ? <Text {...small}>{strikeText}</Text> : null}
         </XStack>
       </YStack>
     </TamaguiButton>
