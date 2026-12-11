@@ -132,25 +132,19 @@ Every waiting request is approved automatically, since there is nothing left to 
 - The web and phone share the follow and profile logic in `packages/db` (`social.ts`, `profile-access.ts`). The `canSee` flag there only decides what to draw; the database still enforces the rule.
 - New table or function that exposes a person's activity? Use `can_see_user(<owner column>)` in its policy. Don't write a fresh `is_private` check.
 
-## Before piece 4 goes live
+## Import and export (piece 4)
 
-Piece 4 lets people bring their history over from Letterboxd, IMDb and Trakt, and download their own data. It is built on the branch `claude/piece-4` (plan: `docs/superpowers/plans/2026-12-09-import-export.md`) and is **not live yet**. Serializd shows "Coming soon" on the import screen, because it has no file format to import yet.
+Piece 4 lets people bring their history over from Letterboxd, IMDb and Trakt, and download their own data (plan: `docs/superpowers/plans/2026-12-09-import-export.md`). It went live on 2026-12-10: the backend pull request (#13), then `deploy-db`, then the screens (#14). Its hands-on checks wait for the full app test before launch (step 6 of the going-live checklist below). Serializd shows "Coming soon" on the import screen, because it has no file format to import yet.
 
 ### What is new in the database
 
 Four new private tables: `import_jobs` (one row per import), `import_items` (one row per movie or show in the file), `import_title_matches` (which catalog title each one was matched to) and `log_import_refs` (remembers where each imported entry came from, so importing the same file twice never doubles anything). Lists also get a `source` column, so lists an import made stay out of friends' feeds, like imported diary entries do (they still show on the person's profile like their other lists). Only the person and the server can see their import records.
 
-### Going live, in order
-
-1. Merge the backend pull request (the database changes and the `import` function).
-2. Wait for `deploy-db` to turn green (GitHub, then **Actions**, then `deploy-db`). It now deploys the `import` function along with the two catalog ones.
-3. Merge the rest (the web and phone screens).
-
 ### Secrets: nothing new to add
 
 The `import` function reuses the secret the nightly catalog job already uses, `CATALOG_CRON_SECRET`. It is already saved in GitHub as an Actions secret (from piece 2), and `deploy-db` already copies it into Supabase's function secrets on every run. The `import-worker` workflow reads the same GitHub secret. If `deploy-db` shows the warning "TMDB_READ_ACCESS_TOKEN or CATALOG_CRON_SECRET isn't set in GitHub", fix that first (see the catalog section above), or imports may not work.
 
-One optional setting: `IMPORT_BUDGET_MS`, how long each background round works, in milliseconds. Not set means 100000 (100 seconds); anything from 5000 to 140000 is allowed. Only set it if the live check below shows errors. To set it: Supabase dashboard, **Edge Functions**, **Secrets**, add `IMPORT_BUDGET_MS` (for example `60000`).
+One optional setting: `IMPORT_BUDGET_MS`, how long each background round works, in milliseconds. Not set means 100000 (100 seconds); anything from 5000 to 140000 is allowed. Only set it if the big-import check (going-live checklist, step 6) shows errors. To set it: Supabase dashboard, **Edge Functions**, **Secrets**, add `IMPORT_BUDGET_MS` (for example `60000`).
 
 ### How an import runs
 
@@ -164,13 +158,7 @@ The `import-worker` workflow runs once an hour and nudges the function again. It
 
 A **stuck import** looks like this: someone's import sits on "running" and the progress stops moving for a long time. In the database that is a row in `import_jobs` in the `running` state whose `locked_until` time is long past. Usually the next hourly run fixes it. To push it right away, go to GitHub, **Actions**, `import-worker`, **Run workflow**. If it is still stuck after that, tell Claude.
 
-### Live checks after it goes live
-
-1. **A big import finishes on its own.** On the live site, import a file with a few thousand entries, including TV shows (a Trakt export with watched shows is best), and leave it. It should finish without you touching anything. While it runs, watch the function's logs (Supabase dashboard, **Edge Functions**, `import`, **Logs**) for `WORKER_LIMIT` or CPU-time errors. If you see them, set `IMPORT_BUDGET_MS` lower (see "Secrets" above, try `60000`) and import again. This needs the real server: there the rounds start each other with the secret, and Supabase's time and CPU limits only apply there.
-2. **Run `import-worker` once by hand.** GitHub, **Actions**, `import-worker`, **Run workflow**. It should go green.
-3. **Real files from each site.** Import a real export from Letterboxd, IMDb and Trakt. The Trakt format and the "Favorite Films" part of Letterboxd's `profile.csv` were built from documentation only, so a real file is the only way to confirm them.
-4. **Download your data.** In Settings, download your data and open `diary.csv` to see it looks right. If you are willing, also try importing that zip into Letterboxd's own importer.
-5. **On a phone.** The `import_and_export` test flow already runs in CI (the `mobile-e2e` check, which is the phone-app test: it drives the app on an Android emulator on every pull request). On a real phone, pick a file to import and share the download.
+The safety net was run by hand on 2026-12-10 and went green: the live `import` function accepted the secret.
 
 ## Piece 3 go-live: done, items still open
 
@@ -246,3 +234,14 @@ Only **`ci`** (about 4 minutes) has to be green before you approve a change. **`
 ### 5. Before going public
 
 Both `ci` and `mobile-e2e` must have run green at least once (GitHub → **Actions**). If `mobile-e2e` has never run, open a pull request that touches `apps/mobile` to start it.
+
+### 6. Full app test before launch
+
+Do this near launch, once the app is close to finished, as one thorough pass over everything. You don't need your own Letterboxd, IMDb or Trakt history: Claude can make a pretend export file, and beta testers can bring the real ones.
+
+**Import and export (piece 4):**
+
+1. **A big import finishes on its own.** On the live site, import a file with a few thousand entries, including TV shows, and leave it. Ask Claude for a pretend Trakt or Letterboxd file of that size. It should finish without you touching anything. While it runs, watch the function's logs (Supabase dashboard, **Edge Functions**, `import`, **Logs**) for `WORKER_LIMIT` or CPU-time errors. If you see them, set `IMPORT_BUDGET_MS` lower (see "Import and export" above, try `60000`) and import again. This needs the real server: there the rounds start each other with the secret, and Supabase's time and CPU limits only apply there.
+2. **Real files from each site.** Import a real export from Letterboxd, IMDb and Trakt. The Trakt format and the "Favorite Films" part of Letterboxd's `profile.csv` were built from documentation only, so a real file is the only way to confirm them. Ask beta testers who already use those sites, or make free accounts and log a few movies.
+3. **Download your data.** In Settings, download your data and open `diary.csv` to see it looks right. If you are willing, also try importing that zip into Letterboxd's own importer.
+4. **On a phone.** The `import_and_export` test flow already runs in CI (the `mobile-e2e` check drives the app on an Android emulator). On a real phone, pick a file to import and share the download.
