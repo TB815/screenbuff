@@ -160,6 +160,86 @@ A **stuck import** looks like this: someone's import sits on "running" and the p
 
 The safety net was run by hand on 2026-12-10 and went green: the live `import` function accepted the secret.
 
+## Moderation (piece 5)
+
+Piece 5 part 1 gives people safety tools (report, block, mute, muted words, who can comment, hide a comment on your own post) and gives you the staff screens to deal with reports. Plan: `docs/superpowers/plans/2026-12-10-safety-tools.md`. Part 2 (automatic AI checks) is not built yet.
+
+### Make yourself staff (or remove someone)
+
+Nothing in the app can make a person staff. That is on purpose: it means nobody can trick their way in. You do it once, with one line of SQL.
+
+1. Open the Supabase dashboard, then **SQL Editor**, then **New query**.
+2. Paste this line. Replace `TYLERS_USERNAME` with your Screenbuff username (keep the quote marks):
+
+   ```sql
+   insert into public.staff (user_id) select id from public.profiles where username = 'TYLERS_USERNAME';
+   ```
+
+3. Click **Run**. It should say "Success. 1 row affected". If it says 0 rows, the username has a typo.
+4. Reload the app. You should now see a **Moderation** row in Settings, and a **Moderation** link in the website header, each with the number of open cases.
+
+To take staff away from someone, run the matching line:
+
+```sql
+delete from public.staff where user_id = (select id from public.profiles where username = 'THEIR_USERNAME');
+```
+
+### Your daily routine
+
+1. Open **Moderation**: on the website at `/admin`, or on your phone in **Settings**, then **Moderation**.
+2. The **Queue** tab shows one card per reported thing. The most serious ones are at the top (something illegal first, then someone at risk, then the rest), and a thing reported by many people ranks higher.
+3. Open a case. Read the content, the reasons and notes, and the author's history (account age, past actions, other open reports). The content shown is a saved copy, so you can still read it if the author edits or deletes it.
+4. Choose one:
+   - **Dismiss** if it's fine. The case closes and nothing happens to the author.
+   - **Remove** to take the content down without punishing the author.
+   - **Warn**, **Limit 7 days**, **Suspend 14 days** or **Ban** to give the author a strike. The screen marks the suggested next step with "suggested", based on strikes in the last 12 months: warning, then limit, then suspend, then ban. You can pick any step. Something illegal can go straight to **Ban**.
+   - Tick **Also remove it when adding a strike** to remove the content and add the strike in one tap.
+   - Suspend and Ban ask "Yes, suspend" or "Yes, ban" first, so you can't do them by accident.
+5. Work down the list until the queue is empty. A few minutes a day is plenty at the start.
+
+### Undo a mistake
+
+Open the **Recent actions** tab. Each action has an **Undo** button. Undo brings back the content and lifts the limit or suspension, and the action stops counting as a strike. Already-undone actions show "Undone".
+
+### Appeals
+
+Every notice tells people to email `support@screenbuff.app`. If someone writes in and you agree they were treated unfairly, open **Recent actions** and press **Undo** on that action. Reply to them by email to say so. If you don't agree, reply and explain. There is no appeal screen.
+
+### What people see
+
+- **Removed review:** the text goes, the star rating stays. **Removed comment or list:** hidden from everyone except its author. **Removed profile:** loses its name, bio and username. The person picks a new username next time they open the app, and the old one is kept so nobody can take it.
+- **A notice** appears across the top of their home screen the next time they open the app, for example "Your review of Heat was removed because it broke the community guidelines (harassment). If you think we got this wrong, email support@screenbuff.app."
+- **Limited (7 days):** they can still log, rate, like and follow, but can't write review text or comments, make or rename lists, or change their name or bio. They see "Your account is limited right now, so you can't post this."
+- **Suspended (14 days):** they can't sign in. The sign-in screen says "This account is suspended. If you think we got this wrong, email support@screenbuff.app." Their profile and everything they made is hidden from everyone. When the 14 days pass, everything comes back by itself.
+- **Banned:** the same as suspended, but forever. The person can still delete their account.
+- Other people who open a suspended, banned or blocking person's profile see only "This account isn't available.", so nobody can tell the reasons apart.
+- **Reporters stay anonymous.** Only staff can see who reported something.
+
+### Daily limits and new accounts
+
+These stop bots without getting in a normal person's way: 100 comments, 200 follows, 20 new lists and 20 reports a day. Accounts less than 3 days old, or with fewer than 3 logs, get 10 comments a day and can't put links in reviews, comments, their bio or list descriptions ("Links unlock after you've been here a few days.").
+
+### If something is illegal
+
+1. Open the case, choose **Ban** (with **Also remove it when adding a strike** ticked). The banned account is hidden at once.
+2. Keep the saved copy. Don't delete the case, and take a screenshot if you want one for your records.
+3. Ask the attorney (the same one for the trademark question) how to report it. In the US, child sexual abuse imagery must be reported to NCMEC (the National Center for Missing & Exploited Children) by law. Nobody can upload images yet, so this should not come up for now, but know the rule before you launch.
+4. If someone may be in danger right now, call or text 988 or call 911.
+
+### Measuring
+
+The six safety events (`report_sent`, `user_muted`, `muted_word_added`, `comment_hidden`, `mod_action`, `user_blocked`) are listed in `docs/analytics/tracking-plan.md`. None of them carries a username, a muted word or the text of a report.
+
+## Piece 5 go-live
+
+Do these in order once both pull requests are ready:
+
+1. Merge the backend pull request (#18, the database and shared code).
+2. Wait for `deploy-db` to go green (GitHub, **Actions**, `deploy-db`). Don't merge the next one until it does.
+3. Merge the screens pull request (the web and phone screens).
+4. Make yourself staff on the live site (see "Make yourself staff" above).
+5. Try one report from start to finish with a second account: report a review, find it in the Queue, press **Remove**, check the notice shows for the author, then press **Undo** in **Recent actions** and check it is back.
+
 ## Piece 3 go-live: done, items still open
 
 Piece 3 (follows, lists, comments, notifications) went live on 2026-12-09: the database pull request (#9), then `deploy-db`, then the screens (#10). Automated tests covered the two-account flows on a copy of the site. Still open:
@@ -245,3 +325,9 @@ Do this near launch, once the app is close to finished, as one thorough pass ove
 2. **Real files from each site.** Import a real export from Letterboxd, IMDb and Trakt. The Trakt format and the "Favorite Films" part of Letterboxd's `profile.csv` were built from documentation only, so a real file is the only way to confirm them. Ask beta testers who already use those sites, or make free accounts and log a few movies.
 3. **Download your data.** In Settings, download your data and open `diary.csv` to see it looks right. If you are willing, also try importing that zip into Letterboxd's own importer.
 4. **On a phone.** The `import_and_export` test flow already runs in CI (the `mobile-e2e` check drives the app on an Android emulator). On a real phone, pick a file to import and share the download.
+
+### 7. Safety tools (piece 5)
+
+1. **Support email.** Once the screenbuff.app domain is bought, set up email forwarding so `support@screenbuff.app` reaches your inbox. Every removal notice and the suspended sign-in message point people there.
+2. **DMCA agent.** Register a designated agent with the US Copyright Office (copyright.gov, a small fee). You do this yourself. It protects the app when someone posts copyrighted material.
+3. **Make yourself staff on the live site** (see "Moderation (piece 5)" above), and try one report end to end with a second account.
