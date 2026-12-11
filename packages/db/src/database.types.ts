@@ -23,7 +23,33 @@ export type Database = {
           }
         },"public": {
           Tables: {
-            "catalog_lists": {
+            "blocks": {
+                  Row: {
+                    "blocked_id": string,"blocker_id": string,"created_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "blocked_id": string,"blocker_id": string,"created_at"?: string
+                  }
+                  Update: {
+                    "blocked_id"?: string,"blocker_id"?: string,"created_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "blocks_blocked_id_fkey"
+      columns: ["blocked_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "blocks_blocker_id_fkey"
+      columns: ["blocker_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"catalog_lists": {
                   Row: {
                     "list_key": string,"position": number,"title_id": number
                   }
@@ -45,14 +71,14 @@ isOneToOne: false
                   ]
                 },"comments": {
                   Row: {
-                    "author_id": string,"body": string,"created_at": string,"id": number,"list_id": number | null,"log_id": number | null
+                    "author_id": string,"body": string,"created_at": string,"hidden_at": string | null,"id": number,"list_id": number | null,"log_id": number | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "author_id": string,"body": string,"created_at"?: string,"id"?: never,"list_id"?: number | null,"log_id"?: number | null
+                    "author_id": string,"body": string,"created_at"?: string,"hidden_at"?: string | null,"id"?: never,"list_id"?: number | null,"log_id"?: number | null
                   }
                   Update: {
-                    "author_id"?: string,"body"?: string,"created_at"?: string,"id"?: never,"list_id"?: number | null,"log_id"?: number | null
+                    "author_id"?: string,"body"?: string,"created_at"?: string,"hidden_at"?: string | null,"id"?: never,"list_id"?: number | null,"log_id"?: number | null
                   }
                   Relationships: [
                     {
@@ -453,6 +479,52 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"muted_words": {
+                  Row: {
+                    "created_at": string,"phrase": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"phrase": string,"user_id": string
+                  }
+                  Update: {
+                    "created_at"?: string,"phrase"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "muted_words_user_id_fkey"
+      columns: ["user_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"mutes": {
+                  Row: {
+                    "created_at": string,"muted_id": string,"muter_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"muted_id": string,"muter_id": string
+                  }
+                  Update: {
+                    "created_at"?: string,"muted_id"?: string,"muter_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "mutes_muted_id_fkey"
+      columns: ["muted_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "mutes_muter_id_fkey"
+      columns: ["muter_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"notification_settings": {
                   Row: {
                     "enabled": boolean,"kind": string,"user_id": string
@@ -533,14 +605,14 @@ isOneToOne: false
                   ]
                 },"profiles": {
                   Row: {
-                    "avatar_url": string | null,"bio": string | null,"country_code": string,"created_at": string,"display_name": string | null,"id": string,"is_founding_member": boolean,"is_private": boolean,"onboarded_at": string | null,"updated_at": string,"username": string | null
+                    "avatar_url": string | null,"bio": string | null,"comment_permission": string,"country_code": string,"created_at": string,"display_name": string | null,"id": string,"is_founding_member": boolean,"is_private": boolean,"onboarded_at": string | null,"updated_at": string,"username": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "avatar_url"?: string | null,"bio"?: string | null,"country_code"?: string,"created_at"?: string,"display_name"?: string | null,"id": string,"is_founding_member"?: boolean,"is_private"?: boolean,"onboarded_at"?: string | null,"updated_at"?: string,"username"?: string | null
+                    "avatar_url"?: string | null,"bio"?: string | null,"comment_permission"?: string,"country_code"?: string,"created_at"?: string,"display_name"?: string | null,"id": string,"is_founding_member"?: boolean,"is_private"?: boolean,"onboarded_at"?: string | null,"updated_at"?: string,"username"?: string | null
                   }
                   Update: {
-                    "avatar_url"?: string | null,"bio"?: string | null,"country_code"?: string,"created_at"?: string,"display_name"?: string | null,"id"?: string,"is_founding_member"?: boolean,"is_private"?: boolean,"onboarded_at"?: string | null,"updated_at"?: string,"username"?: string | null
+                    "avatar_url"?: string | null,"bio"?: string | null,"comment_permission"?: string,"country_code"?: string,"created_at"?: string,"display_name"?: string | null,"id"?: string,"is_founding_member"?: boolean,"is_private"?: boolean,"onboarded_at"?: string | null,"updated_at"?: string,"username"?: string | null
                   }
                   Relationships: [
                     
@@ -717,7 +789,10 @@ isOneToOne: false
             [_ in never]: never
           }
           Functions: {
-            "add_to_list":
+            "add_muted_word":
+{ Args: { "p_phrase": string }; Returns: undefined
+                           },
+"add_to_list":
 { Args: { "p_list_id": number,"p_note"?: string,"p_title_id": number }; Returns: undefined
                            },
 "answer_follow_request":
@@ -736,6 +811,9 @@ isOneToOne: false
 { Args: { "p_limit"?: number,"p_title_id": number }; Returns: {
               "episode_id": number,"episode_number": number,"lists_total": number,"name": string,"points": number,"season_number": number,"share": number,"still_path": string
             }[]
+                           },
+"block_user":
+{ Args: { "p_username": string }; Returns: undefined
                            },
 "can_delete_comment":
 { Args: { "p_comment_id": number }; Returns: boolean
@@ -774,6 +852,7 @@ isOneToOne: false
 { Args: { "desired": string }; Returns: {
               "avatar_url": string | null,
 "bio": string | null,
+"comment_permission": string,
 "country_code": string,
 "created_at": string,
 "display_name": string | null,
@@ -790,6 +869,9 @@ isOneToOne: false
         isOneToOne: true
         isSetofReturn: false
       } },
+"comment_block_hidden":
+{ Args: { "p_comment_id": number }; Returns: boolean
+                           },
 "complete_onboarding":
 { Args: Record<PropertyKey, never>; Returns: undefined
                            },
@@ -833,6 +915,9 @@ isOneToOne: false
 "follow_user":
 { Args: { "p_username": string }; Returns: string
                            },
+"hide_comment":
+{ Args: { "p_comment_id": number,"p_hidden": boolean }; Returns: undefined
+                           },
 "immutable_unaccent":
 { Args: { "": string }; Returns: string
                            },
@@ -854,6 +939,12 @@ isOneToOne: false
                            },
 "invite_collaborator":
 { Args: { "p_list_id": number,"p_username": string }; Returns: undefined
+                           },
+"is_blocked_between":
+{ Args: { "p_a": string,"p_b": string }; Returns: boolean
+                           },
+"is_muted_by_me":
+{ Args: { "p_user": string }; Returns: boolean
                            },
 "latest_import":
 { Args: Record<PropertyKey, never>; Returns: number
@@ -878,8 +969,27 @@ isOneToOne: false
 "match_import_item":
 { Args: { "p_item": number,"p_title": number }; Returns: undefined
                            },
+"mute_user":
+{ Args: { "p_username": string }; Returns: undefined
+                           },
+"my_blocks":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "avatar_url": string,"created_at": string,"display_name": string,"username": string
+            }[]
+                           },
+"my_mutes":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "avatar_url": string,"created_at": string,"display_name": string,"username": string
+            }[]
+                           },
+"person_unavailable":
+{ Args: { "p_user": string }; Returns: boolean
+                           },
 "post_comment":
 { Args: { "p_body": string,"p_list_id": number,"p_log_id": number }; Returns: number
+                           },
+"profile_relationship":
+{ Args: { "p_username": string }; Returns: string
                            },
 "remove_collaborator":
 { Args: { "p_list_id": number,"p_username": string }; Returns: undefined
@@ -889,6 +999,9 @@ isOneToOne: false
                            },
 "remove_from_list":
 { Args: { "p_list_id": number,"p_title_id": number }; Returns: undefined
+                           },
+"remove_muted_word":
+{ Args: { "p_phrase": string }; Returns: undefined
                            },
 "reorder_list":
 { Args: { "p_list_id": number,"p_title_ids": (number)[] }; Returns: undefined
@@ -937,6 +1050,9 @@ isOneToOne: false
               "avatar_url": string,"contains_spoilers": boolean,"display_name": string,"is_rewatch": boolean,"like_count": number,"liked_by_me": boolean,"log_id": number,"rating": number,"review": string,"source": string,"user_id": string,"username": string,"watched_on": string
             }[]
                            },
+"unblock_user":
+{ Args: { "p_username": string }; Returns: undefined
+                           },
 "unfollow_user":
 { Args: { "p_username": string }; Returns: undefined
                            },
@@ -944,6 +1060,9 @@ isOneToOne: false
 { Args: { "p_job": number }; Returns: {
               "id": number,"kind": string,"media": string,"name": string,"year": number
             }[]
+                           },
+"unmute_user":
+{ Args: { "p_username": string }; Returns: undefined
                            },
 "unread_notification_count":
 { Args: Record<PropertyKey, never>; Returns: number
