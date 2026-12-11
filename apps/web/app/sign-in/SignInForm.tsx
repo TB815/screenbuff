@@ -2,6 +2,7 @@
 
 import { identify, track } from "@screenbuff/analytics";
 import { SUPPORT_EMAIL } from "@screenbuff/config";
+import { isBannedAuthError } from "@screenbuff/db";
 import { Body, Button, Heading, TextField, Wordmark } from "@screenbuff/ui";
 import { useState, type KeyboardEvent } from "react";
 import { createClient } from "../../lib/supabase/browser";
@@ -17,11 +18,6 @@ const copy = {
   suspended: `This account is suspended. If you think we got this wrong, email ${SUPPORT_EMAIL}.`,
   resent: "We sent a new code. It works for 10 minutes.",
 };
-
-/** Supabase refuses sign-in for a suspended or banned account (we set banned_until). */
-function isBanned(error: { code?: string; message: string }): boolean {
-  return error.code === "user_banned" || /banned/i.test(error.message);
-}
 
 type Provider = "google" | "apple";
 
@@ -63,7 +59,7 @@ export function SignInForm({ googleEnabled, appleEnabled, oauthFailed }: Props) 
     });
     setBusy(false);
     if (sendError) {
-      setError(isBanned(sendError) ? copy.suspended : copy.sendFailed);
+      setError(isBannedAuthError(sendError) ? copy.suspended : copy.sendFailed);
       return;
     }
     setCode("");
@@ -87,7 +83,7 @@ export function SignInForm({ googleEnabled, appleEnabled, oauthFailed }: Props) 
     });
     if (verifyError) {
       setBusy(false);
-      setError(isBanned(verifyError) ? copy.suspended : copy.wrongCode);
+      setError(isBannedAuthError(verifyError) ? copy.suspended : copy.wrongCode);
       return;
     }
     if (data.user) identify(data.user.id);

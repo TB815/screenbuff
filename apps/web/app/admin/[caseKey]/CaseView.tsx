@@ -1,7 +1,15 @@
 "use client";
 
 import { track } from "@screenbuff/analytics";
-import { act, dismiss, mostSeriousReason, type ModCase } from "@screenbuff/db";
+import {
+  act,
+  caseContentLines,
+  dismiss,
+  mostSeriousReason,
+  REASON_LABELS,
+  STAFF_FAILED,
+  type ModCase,
+} from "@screenbuff/db";
 import { Body, Heading, ModActionBar, type ModDecision } from "@screenbuff/ui";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -10,23 +18,6 @@ import { createClient } from "../../../lib/supabase/browser";
 import { Content } from "../../components/Content";
 import { RelativeTime } from "../../components/RelativeTime";
 import { TextLink } from "../../components/TextLink";
-import { REASON_LABELS, STAFF_FAILED } from "../AdminView";
-
-const asText = (v: unknown) => (typeof v === "string" && v ? v : null);
-
-/** The words of a case's content, whatever its kind. */
-function lines(kind: string, c: Record<string, unknown> | null): string[] {
-  if (!c) return [];
-  const pick =
-    kind === "review"
-      ? [c.title_name ? `Review of ${String(c.title_name)}` : null, c.review]
-      : kind === "comment"
-        ? [c.body]
-        : kind === "list"
-          ? [c.name, c.description]
-          : [c.display_name, c.username ? `@${String(c.username)}` : null, c.bio];
-  return pick.map(asText).filter((v): v is string => v !== null);
-}
 
 function Block({ title, text }: { title: string; text: string[] }) {
   return (
@@ -87,8 +78,8 @@ export function CaseView({ caseKey, data }: { caseKey: string; data: ModCase }) 
             {`Reported ${target.kind} by @${username}`}
           </Heading>
         </YStack>
-        <Block title="As reported" text={lines(target.kind, data.snapshot)} />
-        <Block title="As it is now" text={lines(target.kind, data.currentContent)} />
+        <Block title="As reported" text={caseContentLines(target.kind, data.snapshot)} />
+        <Block title="As it is now" text={caseContentLines(target.kind, data.currentContent)} />
         <YStack gap={8} role="group" aria-label="Reports">
           <Body color="$textMuted" fontWeight="600">
             {data.reports.length === 1 ? "1 report" : `${data.reports.length} reports`}

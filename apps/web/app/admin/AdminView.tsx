@@ -1,7 +1,14 @@
 "use client";
 
 import { track } from "@screenbuff/analytics";
-import { REPORT_REASONS, undo, type QueueCase, type RecentAction } from "@screenbuff/db";
+import {
+  MOD_ACTION_LABELS,
+  REASON_LABELS,
+  STAFF_FAILED,
+  undo,
+  type QueueCase,
+  type RecentAction,
+} from "@screenbuff/db";
 import { Body, Button, EmptyState, Heading, ModCaseCard, Tabs } from "@screenbuff/ui";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -10,19 +17,7 @@ import { createClient } from "../../lib/supabase/browser";
 import { Content } from "../components/Content";
 import { RelativeTime } from "../components/RelativeTime";
 
-export const REASON_LABELS = Object.fromEntries(REPORT_REASONS.map((r) => [r.id, r.label]));
-export const STAFF_FAILED = "That didn't work. Refresh and try again.";
-
 const TABS = ["Queue", "Recent actions"];
-const ACTION_LABELS: Record<string, string> = {
-  dismiss: "Dismissed",
-  remove: "Removed",
-  warn: "Warned",
-  limit: "Limited",
-  suspend: "Suspended",
-  ban: "Banned",
-  undo: "Undid an action",
-};
 
 export function AdminView({ queue, recent }: { queue: QueueCase[]; recent: RecentAction[] }) {
   const router = useRouter();
@@ -78,7 +73,7 @@ export function AdminView({ queue, recent }: { queue: QueueCase[]; recent: Recen
           <YStack role="list" aria-label="Recent actions" gap={8}>
             {recent.length === 0 ? <Body color="$textMuted">Nothing yet.</Body> : null}
             {recent.map((a) => {
-              const label = ACTION_LABELS[a.action] ?? a.action;
+              const label = MOD_ACTION_LABELS[a.action] ?? a.action;
               const canUndo = a.action !== "undo" && !a.undoneAt;
               return (
                 <XStack

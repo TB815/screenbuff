@@ -79,6 +79,11 @@ export function safetyErrorCopy(
   return SAFETY_ERROR_COPY[error.reason] ?? fallback;
 }
 
+/** Supabase refuses sign-in for a suspended or banned account (the database sets banned_until). */
+export function isBannedAuthError(error: { code?: string; message: string }): boolean {
+  return error.code === "user_banned" || /banned/i.test(error.message);
+}
+
 /** What to say when sending a report fails. */
 export function reportErrorCopy(error: unknown): string {
   if (error instanceof SafetyError) {
