@@ -53,15 +53,16 @@ select throws_ok(
   'profiles_founding_member_update_denied'
 );
 
--- avatar_url is capped at 2048 characters
+-- avatar_url is locked (see blocks_mutes.sql): no length of web address can be stored for now
 select throws_ok(
   $$update public.profiles set avatar_url = 'https://x.example/' || repeat('a', 2049 - 18) where id = 'bbbbbbbb-0000-0000-0000-00000000000b'$$,
-  '23514', null,
+  '42501', null,
   'profiles_avatar_url_rejects_2049_chars'
 );
-select lives_ok(
+select throws_ok(
   $$update public.profiles set avatar_url = 'https://x.example/' || repeat('a', 2048 - 18) where id = 'bbbbbbbb-0000-0000-0000-00000000000b'$$,
-  'profiles_avatar_url_accepts_2048_chars'
+  '42501', null,
+  'profiles_avatar_url_locked_even_when_short'
 );
 
 select throws_ok(

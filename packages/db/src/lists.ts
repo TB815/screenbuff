@@ -7,6 +7,7 @@ import {
   USER_ROW_COLUMNS,
   type UserRow,
 } from "./current-user";
+import { safetyErrorFrom } from "./safety";
 import { TITLE_CARD_COLUMNS, type TitleCard } from "./logs";
 
 export const LIST_NAME_MAX = 100;
@@ -56,6 +57,8 @@ const MESSAGE_REASONS: readonly [string, ListReason][] = [
 ];
 
 function fail(error: { code?: string; message: string }): never {
+  const limited = safetyErrorFrom(error);
+  if (limited && limited.reason !== "user_not_found") throw limited;
   if (isForbidden(error)) throw new ListError("forbidden");
   for (const [text, reason] of MESSAGE_REASONS) {
     if (error.message.includes(text)) throw new ListError(reason);

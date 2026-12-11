@@ -28,7 +28,8 @@ from generate_series(1, 13) as n;
 update public.profiles set username = 'f5_m' || right(id::text, 2)
   where id::text like 'f5000000-%' and right(id::text, 2)::int <= 12;
 update public.profiles set username = 'abcdefghijklmnopqrst' where id = 'f5000000-0000-0000-0000-000000000013';
-
+-- These accounts are not new (new accounts get 10 comments a day and no links; see rate_limits.test.sql).
+update public.profiles set created_at = now() - interval '10 days' where id::text like '%-0000-0000-0000-0000000000f5';
 -- Ids of things, filled in as they're made.
 create temp table f5 (k text primary key, id bigint);
 grant select, insert on f5 to authenticated, anon;
@@ -55,6 +56,14 @@ insert into f5
 select 'b_list', id from public.lists where name = 'F5 Bob list'
 union all select 'd_list', id from public.lists where name = 'F5 Dave list';
 
+-- ... and have 3 logs each (rating-only, on a title nobody reviews), so the new-account rule doesn't apply.
+insert into public.logs (user_id, title_id, kind, rating)
+select u.id, t.id, 'movie', 3
+from public.titles t,
+  (values ('aaaaaaaa-0000-0000-0000-0000000000f5'::uuid), ('bbbbbbbb-0000-0000-0000-0000000000f5'),
+          ('cccccccc-0000-0000-0000-0000000000f5')) as u (id),
+  generate_series(1, 3)
+where t.tmdb_id = 900000003 and t.media_type = 'movie';
 -- Notification counter for the checks below (runs as the test owner, so it sees every row).
 create function public.f5_n(p_recipient uuid, p_kind text, p_comment_id bigint default null) returns bigint
 language sql stable

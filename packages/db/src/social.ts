@@ -1,5 +1,6 @@
 import type { ScreenbuffClient } from "./client";
 import { currentUserId, USER_ROW_COLUMNS, type UserRow } from "./current-user";
+import { safetyErrorFrom } from "./safety";
 
 export type { UserRow };
 export type FollowState = "self" | "none" | "pending" | "accepted";
@@ -19,6 +20,8 @@ export class FollowError extends Error {
 export const FOLLOW_PAGE_SIZE = 50;
 
 function fail(error: { message: string }): never {
+  const limited = safetyErrorFrom(error);
+  if (limited && limited.reason === "daily_limit_reached") throw limited;
   if (error.message.includes("user_not_found")) throw new FollowError("user_not_found");
   if (error.message.includes("cannot_follow_self")) throw new FollowError("cannot_follow_self");
   if (error.message.includes("request_not_found")) throw new FollowError("request_not_found");

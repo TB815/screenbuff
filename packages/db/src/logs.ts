@@ -1,4 +1,5 @@
 import type { ScreenbuffClient } from "./client";
+import { safetyErrorFrom } from "./safety";
 import { currentUserId } from "./current-user";
 import type { Database } from "./database.types";
 
@@ -51,7 +52,7 @@ export async function saveLog(
       .eq("id", existingLogId)
       .select("*")
       .single();
-    if (error) throw error;
+    if (error) throw safetyErrorFrom(error) ?? error;
     return data;
   }
   const userId = await currentUserId(client);
@@ -66,7 +67,7 @@ export async function saveLog(
     })
     .select("*")
     .single();
-  if (error) throw error;
+  if (error) throw safetyErrorFrom(error) ?? error;
   return data;
 }
 
