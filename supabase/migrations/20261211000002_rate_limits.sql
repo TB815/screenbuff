@@ -289,9 +289,11 @@ $$;
 -- ---------------------------------------------------------------- imports
 
 -- An import carries over reviews the person already wrote elsewhere, so it skips the new-account
--- link rule (the daily limits and account_limited still apply). Only the import path sets the flag:
--- apply_import_item is service-role only, the flag lasts for the one transaction, and the API
--- exposes no way to run set_config. logs.source can't be used for this (a client can set it).
+-- link rule. Only the import path sets the flag: apply_import_item is service-role only, the flag
+-- lasts for the one transaction, and the API exposes no way to run set_config. logs.source can't
+-- be used for this (a client can set it). The daily limits don't apply to imports (they live in
+-- post_comment, follow_user and the list functions; imports insert rows directly), but
+-- account_limited is still checked by the log trigger above.
 alter function public.apply_import_item(bigint, bigint) rename to apply_import_item_inner;
 revoke execute on function public.apply_import_item_inner(bigint, bigint) from public, anon, authenticated, service_role;
 
