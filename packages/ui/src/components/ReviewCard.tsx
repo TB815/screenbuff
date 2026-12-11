@@ -6,6 +6,7 @@ import { Avatar } from "./Avatar";
 import { Badge } from "./Badge";
 import { Icon } from "./Icon";
 import { IconButton } from "./IconButton";
+import { MutedCollapse } from "./MutedCollapse";
 import { RatingDisplay } from "./RatingDisplay";
 import { ReviewText } from "./ReviewText";
 import { TextLink } from "./TextLink";
@@ -35,6 +36,8 @@ export interface ReviewCardProps {
   href?: string;
   /** What that link does on phones, which have no address bar. */
   onOpen?: () => void;
+  /** The muted word that matched this review, if any: the text is hidden behind "Show". */
+  mutedPhrase?: string | null;
   /** Short lowercase tilted label on the top-right corner, e.g. "fan favorite". */
   sticker?: string;
 }
@@ -57,6 +60,7 @@ export function ReviewCard({
   href,
   onOpen,
   sticker,
+  mutedPhrase = null,
 }: ReviewCardProps) {
   return (
     <YStack
@@ -90,7 +94,9 @@ export function ReviewCard({
         {imported ? <Badge kind="imported" /> : null}
       </XStack>
       {rating != null ? <RatingDisplay value={rating} showValue /> : null}
-      <ReviewText text={text} spoiler={spoiler} onReveal={onReveal} />
+      <MutedCollapse phrase={mutedPhrase}>
+        <ReviewText text={text} spoiler={spoiler} onReveal={onReveal} />
+      </MutedCollapse>
       <XStack alignItems="center" gap={4} marginLeft={-10}>
         {canLike ? (
           <IconButton icon="heart" label="Like" count={likes} active={liked} onPress={onLike} />

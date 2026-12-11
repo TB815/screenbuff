@@ -4,6 +4,7 @@ import { fontFamilies } from "../fonts";
 import { textLineHeight } from "../textLineHeight";
 import { fontSize, fontWeight, layout, radius } from "../tokens";
 import { focusRing } from "./focus";
+import { MutedCollapse } from "./MutedCollapse";
 import { TextLink } from "./TextLink";
 
 export interface CommentListItem {
@@ -17,11 +18,19 @@ export interface CommentListItem {
   time: ReactNode;
   /** True for your own comments and for comments on your own things. */
   canDelete: boolean;
+  /** The muted word that matched this comment, if any: the text is hidden behind "Show". */
+  mutedPhrase?: string | null;
+  /** On your own thing, a comment you hid: shown dimmed, with Unhide. */
+  hidden?: boolean;
+  /** Removed by Screenbuff (only its author sees it): the body is replaced by a notice. */
+  removed?: boolean;
 }
 
 export interface CommentListProps {
   comments: CommentListItem[];
   onDelete(id: number): void;
+  /** Shown as "Unhide" on hidden comments. */
+  onUnhide?(id: number): void;
   /** What pressing an author or an @mention does (phones have no address bar). */
   onUserPress?(name: string): void;
 }
@@ -104,7 +113,7 @@ function Author({
 }
 
 /** The comments under a list or review, oldest first, with @mentions as links and a Delete where allowed. */
-export function CommentList({ comments, onDelete, onUserPress }: CommentListProps) {
+export function CommentList({ comments, onDelete, onUnhide, onUserPress }: CommentListProps) {
   return (
     <YStack gap={4}>
       {comments.map((c) => (
@@ -115,6 +124,7 @@ export function CommentList({ comments, onDelete, onUserPress }: CommentListProp
           paddingVertical={10}
           borderBottomWidth={1}
           borderBottomColor="$border"
+          opacity={c.hidden ? 0.55 : 1}
         >
           <XStack alignItems="center" gap={8}>
             <Author author={c.author} username={c.username} onUserPress={onUserPress} />
@@ -127,28 +137,68 @@ export function CommentList({ comments, onDelete, onUserPress }: CommentListProp
               {c.time}
             </Text>
           </XStack>
-          <Text
-            color="$textSoft"
-            fontFamily={fontFamilies.ui}
-            fontSize={fontSize.body}
-            lineHeight={textLineHeight(22)}
-          >
-            {splitMentions(c.body).map((p, i) =>
-              p.mention ? (
-                <TextLink
-                  key={i}
-                  href={userHref(p.mention)}
-                  onPress={onUserPress ? () => onUserPress(p.mention as string) : undefined}
-                  color="$accent"
-                  fontWeight={fontWeight.semibold}
-                >
-                  {p.text}
-                </TextLink>
-              ) : (
-                p.text
-              ),
-            )}
-          </Text>
+          {c.removed ? (
+            <Text
+              color="$textMuted"
+              fontFamily={fontFamilies.ui}
+              fontSize={fontSize.body}
+              lineHeight={textLineHeight(22)}
+              fontStyle="italic"
+            >
+              Removed by Screenbuff
+            </Text>
+          ) : (
+            <MutedCollapse phrase={c.mutedPhrase ?? null}>
+              <Text
+                color="$textSoft"
+                fontFamily={fontFamilies.ui}
+                fontSize={fontSize.body}
+                lineHeight={textLineHeight(22)}
+              >
+                {splitMentions(c.body).map((p, i) =>
+                  p.mention ? (
+                    <TextLink
+                      key={i}
+                      href={userHref(p.mention)}
+                      onPress={onUserPress ? () => onUserPress(p.mention as string) : undefined}
+                      color="$accent"
+                      fontWeight={fontWeight.semibold}
+                    >
+                      {p.text}
+                    </TextLink>
+                  ) : (
+                    p.text
+                  ),
+                )}
+              </Text>
+            </MutedCollapse>
+          )}
+          {c.hidden && onUnhide ? (
+            <TamaguiButton
+              role="button"
+              aria-label={`Unhide comment by ${c.author}`}
+              onPress={() => onUnhide(c.id)}
+              alignSelf="flex-start"
+              minHeight={layout.tapMin}
+              height="auto"
+              paddingHorizontal={0}
+              borderWidth={0}
+              borderRadius={radius.sm}
+              backgroundColor="transparent"
+              cursor="pointer"
+              {...focusRing}
+            >
+              <Text
+                color="$accent"
+                fontFamily={fontFamilies.ui}
+                fontSize={fontSize.bodySm}
+                lineHeight={textLineHeight(18)}
+                fontWeight={fontWeight.semibold}
+              >
+                Unhide
+              </Text>
+            </TamaguiButton>
+          ) : null}
           {c.canDelete ? (
             <TamaguiButton
               role="button"
