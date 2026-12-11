@@ -2,6 +2,25 @@
 import type { ScreenbuffClient } from "./client";
 import { failSafety, type ReportReason } from "./safety";
 
+// How serious each reason is (decision 7); the database ranks the queue with the same numbers.
+export const REPORT_WEIGHTS: Record<ReportReason, number> = {
+  illegal: 100,
+  self_harm: 90,
+  sexual: 60,
+  harassment: 60,
+  spam: 30,
+  spoiler: 20,
+  other: 10,
+};
+
+/** The most serious of these reasons (the one named in the notice to the author). */
+export function mostSeriousReason(reasons: ReportReason[]): ReportReason {
+  return reasons.reduce<ReportReason>(
+    (best, r) => (REPORT_WEIGHTS[r] > REPORT_WEIGHTS[best] ? r : best),
+    reasons[0] ?? "other",
+  );
+}
+
 export type Strike = "warn" | "limit" | "suspend" | "ban";
 export type CaseKind = "review" | "comment" | "list" | "profile";
 
@@ -24,7 +43,12 @@ export type ModCase = {
   currentContent: Record<string, unknown> | null;
   /** The content as it was when first reported. */
   snapshot: Record<string, unknown>;
-  reports: { reason: ReportReason; note: string | null; reporterUsername: string | null; createdAt: string }[];
+  reports: {
+    reason: ReportReason;
+    note: string | null;
+    reporterUsername: string | null;
+    createdAt: string;
+  }[];
   author: {
     username: string | null;
     joinedAt: string;
@@ -73,7 +97,12 @@ type CaseJson = {
   target: { case_key: string; kind: CaseKind; id: string };
   current_content: Record<string, unknown> | null;
   snapshot: Record<string, unknown>;
-  reports: { reason: ReportReason; note: string | null; reporter_username: string | null; created_at: string }[];
+  reports: {
+    reason: ReportReason;
+    note: string | null;
+    reporter_username: string | null;
+    created_at: string;
+  }[];
   author: {
     username: string | null;
     joined_at: string;

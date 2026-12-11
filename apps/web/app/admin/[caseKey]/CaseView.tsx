@@ -1,7 +1,7 @@
 "use client";
 
 import { track } from "@screenbuff/analytics";
-import { act, dismiss, type ModCase } from "@screenbuff/db";
+import { act, dismiss, mostSeriousReason, type ModCase } from "@screenbuff/db";
 import { Body, Heading, ModActionBar, type ModDecision } from "@screenbuff/ui";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -11,17 +11,6 @@ import { Content } from "../../components/Content";
 import { RelativeTime } from "../../components/RelativeTime";
 import { TextLink } from "../../components/TextLink";
 import { REASON_LABELS, STAFF_FAILED } from "../AdminView";
-
-// The same weights as the queue (decision 7), to name the most serious reason in the notice.
-const WEIGHT: Record<string, number> = {
-  illegal: 100,
-  self_harm: 90,
-  sexual: 60,
-  harassment: 60,
-  spam: 30,
-  spoiler: 20,
-  other: 10,
-};
 
 const asText = (v: unknown) => (typeof v === "string" && v ? v : null);
 
@@ -82,9 +71,7 @@ export function CaseView({ caseKey, data }: { caseKey: string; data: ModCase }) 
         act(createClient(), caseKey, {
           remove,
           strike,
-          reason:
-            [...data.reports].sort((a, b) => (WEIGHT[b.reason] ?? 0) - (WEIGHT[a.reason] ?? 0))[0]
-              ?.reason ?? "other",
+          reason: mostSeriousReason(data.reports.map((r) => r.reason)),
         }),
       strike ?? "remove",
     );

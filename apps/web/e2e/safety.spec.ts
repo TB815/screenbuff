@@ -112,7 +112,8 @@ test("report-remove-and-undo", async ({ page, browser }) => {
     await waitForApp(b.page);
     await expect(b.page.getByText(text)).toBeVisible();
   } finally {
-    // The staff account is shared by every run, so leave nothing of this one open or undone.
+    // Closes the staff window. A failed run leaves nothing open: deleting the accounts (the
+    // clean-up after each test) cascades to their reports and actions.
     await staff.context.close();
   }
 });

@@ -29,8 +29,9 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
   // The nav bar only needs the username. If we can't check right now, show the signed-out bar
   // rather than failing every page; the page itself (Home, for one) says when it can't connect.
   const viewer = await loadViewer().catch(() => null);
-  const unread = viewer?.username ? await loadUnreadCount() : null;
-  const moderation = viewer?.username ? await loadStaffOpenCount() : null;
+  const [unread, moderation] = viewer?.username
+    ? await Promise.all([loadUnreadCount(), loadStaffOpenCount()])
+    : [null, null];
   return (
     <html lang="en" className={fontClasses}>
       <body style={{ margin: 0, minHeight: "100vh", backgroundColor: themes.dark.bg }}>

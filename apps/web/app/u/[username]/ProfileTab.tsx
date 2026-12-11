@@ -1,10 +1,12 @@
 "use client";
 
 import { imageUrl, titlePath } from "@screenbuff/catalog";
-import { type DiaryEntry, type TitleCard, watchedLabel } from "@screenbuff/db";
+import { type DiaryEntry, mutedMatch, type TitleCard, watchedLabel } from "@screenbuff/db";
 import { Body, EmptyState, Heading, Poster, ReviewCard } from "@screenbuff/ui";
+import { useState } from "react";
 import { XStack, YStack } from "tamagui";
 import { Grid } from "../../components/Content";
+import { ReportFlow, useMutedWords, type ReportSubject } from "../../components/safety";
 import { BlockLink, TextLink } from "../../components/TextLink";
 
 const asTitle = (t: TitleCard) => ({
@@ -45,14 +47,21 @@ function FavoriteRow({ heading, titles }: { heading: string; titles: TitleCard[]
 export function ProfileTab({
   isSelf,
   author,
+  username,
+  signedIn,
   favorites,
   reviews,
 }: {
   isSelf: boolean;
   author: string;
+  /** Whose profile this is, without the @. */
+  username: string;
+  signedIn: boolean;
   favorites: { movie: TitleCard[]; tv: TitleCard[] };
   reviews: DiaryEntry[];
 }) {
+  const mutedWords = useMutedWords(signedIn);
+  const [reporting, setReporting] = useState<ReportSubject | null>(null);
   return (
     <YStack gap={40}>
       <YStack gap={24}>
@@ -89,6 +98,17 @@ export function ProfileTab({
                     href={`/review/${r.id}`}
                     likes={0}
                     canLike={false}
+                    mutedPhrase={mutedMatch(r.review ?? "", mutedWords)}
+                    onReport={
+                      signedIn && !isSelf
+                        ? () =>
+                            setReporting({
+                              target: { kind: "review", id: r.id },
+                              authorName: author,
+                              authorUsername: username,
+                            })
+                        : undefined
+                    }
                   />
                 </YStack>
               ))}
@@ -96,6 +116,7 @@ export function ProfileTab({
           )}
         </YStack>
       </section>
+      {reporting ? <ReportFlow subject={reporting} onClose={() => setReporting(null)} /> : null}
     </YStack>
   );
 }

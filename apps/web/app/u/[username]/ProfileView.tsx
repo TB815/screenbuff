@@ -133,6 +133,8 @@ export function ProfileView(props: Props) {
               <ProfileTab
                 isSelf={isSelf}
                 author={name}
+                username={person.username}
+                signedIn={props.signedIn}
                 favorites={props.favorites}
                 reviews={props.reviews}
               />
