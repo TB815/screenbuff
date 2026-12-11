@@ -4,9 +4,9 @@ import { textLineHeight } from "../textLineHeight";
 import { fontSize, fontWeight, layout } from "../tokens";
 import { Avatar } from "./Avatar";
 import { Badge, type BadgeKind } from "./Badge";
+import { Button } from "./Button";
 import { focusRing } from "./focus";
 import { FollowButton, type FollowButtonProps } from "./FollowButton";
-import { Button } from "./Button";
 import { Icon } from "./Icon";
 
 export interface ProfileHeaderProps {

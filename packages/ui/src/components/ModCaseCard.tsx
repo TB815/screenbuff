@@ -74,7 +74,7 @@ export function ModCaseCard({
           <Text
             color="$accent"
             fontFamily={fontFamilies.ui}
-            fontSize={12}
+            fontSize={fontSize.caption}
             lineHeight={textLineHeight(16)}
             fontWeight={fontWeight.semibold}
           >

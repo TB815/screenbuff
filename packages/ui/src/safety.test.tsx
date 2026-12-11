@@ -275,23 +275,39 @@ describe("ModCaseCard", () => {
 });
 
 describe("ModActionBar", () => {
-  it("lists the six actions and marks the suggested one", () => {
+  const bar = (over = {}) => {
     const onAction = vi.fn();
-    wrap(<ModActionBar username="dana" suggested="limit" onAction={onAction} />);
-    for (const name of ["Suspend 14 days", "Ban"]) {
-      expect(screen.getByRole("button", { name })).toBeTruthy();
-    }
-    for (const name of ["Dismiss", "Remove", "Warn"]) {
-      fireEvent.click(screen.getByRole("button", { name }));
-    }
+    const onDismiss = vi.fn();
+    wrap(<ModActionBar username="dana" onAction={onAction} onDismiss={onDismiss} {...over} />);
+    return { onAction, onDismiss };
+  };
+  it("marks the suggested strike and emits strikes alone by default", () => {
+    const { onAction, onDismiss } = bar({ suggested: "limit" });
     expect(screen.getByText("Suggested")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Limit 7 days, suggested" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Warn" }));
     fireEvent.click(screen.getByRole("button", { name: "Limit 7 days, suggested" }));
-    expect(onAction.mock.calls.map((c) => c[0])).toEqual(["dismiss", "remove", "warn", "limit"]);
+    fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+    expect(onAction.mock.calls.map((c) => c[0])).toEqual([
+      { remove: false, strike: "warn" },
+      { remove: false, strike: "limit" },
+    ]);
+    expect(onDismiss).toHaveBeenCalledTimes(1);
   });
-  it("asks before Suspend and Ban, and lets you cancel", () => {
-    const onAction = vi.fn();
-    wrap(<ModActionBar username="dana" onAction={onAction} />);
+  it("Remove alone removes with no strike", () => {
+    const { onAction } = bar();
+    fireEvent.click(screen.getByRole("button", { name: "Remove" }));
+    expect(onAction).toHaveBeenCalledWith({ remove: true, strike: null });
+  });
+  it("with 'also remove' on, a strike carries the removal in one call", () => {
+    const { onAction } = bar();
+    fireEvent.click(screen.getByRole("checkbox", { name: "Also remove it when adding a strike" }));
+    fireEvent.click(screen.getByRole("button", { name: "Warn" }));
+    expect(onAction).toHaveBeenCalledWith({ remove: true, strike: "warn" });
+    expect(onAction).toHaveBeenCalledTimes(1);
+  });
+  it("asks before Suspend and Ban, keeps the removal choice, and lets you cancel", () => {
+    const { onAction } = bar();
+    fireEvent.click(screen.getByRole("checkbox", { name: "Also remove it when adding a strike" }));
     fireEvent.click(screen.getByRole("button", { name: "Suspend 14 days" }));
     expect(onAction).not.toHaveBeenCalled();
     expect(screen.getByText("Suspend @dana for 14 days?")).toBeTruthy();
@@ -300,13 +316,14 @@ describe("ModActionBar", () => {
     fireEvent.click(screen.getByRole("button", { name: "Ban" }));
     expect(screen.getByText("Ban @dana for good?")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Yes, ban" }));
-    expect(onAction).toHaveBeenCalledWith("ban");
+    expect(onAction).toHaveBeenCalledWith({ remove: true, strike: "ban" });
   });
   it("ignores presses while busy", () => {
-    const onAction = vi.fn();
-    wrap(<ModActionBar username="dana" busy onAction={onAction} />);
+    const { onAction, onDismiss } = bar({ busy: true });
     fireEvent.click(screen.getByRole("button", { name: "Warn" }));
+    fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
     expect(onAction).not.toHaveBeenCalled();
+    expect(onDismiss).not.toHaveBeenCalled();
   });
 });
 
@@ -333,7 +350,7 @@ describe("safety components", () => {
           strikes={0}
           onPress={() => {}}
         />
-        <ModActionBar username="u_1" suggested="warn" onAction={() => {}} />
+        <ModActionBar username="u_1" suggested="warn" onAction={() => {}} onDismiss={() => {}} />
         <ProfileHeader
           name="D"
           handle="d"

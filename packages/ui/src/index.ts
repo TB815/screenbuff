@@ -121,4 +121,4 @@ export type { NoticeBannerProps } from "./components/NoticeBanner";
 export { ModCaseCard } from "./components/ModCaseCard";
 export type { ModCaseCardProps } from "./components/ModCaseCard";
 export { ModActionBar } from "./components/ModActionBar";
-export type { ModAction, ModActionBarProps } from "./components/ModActionBar";
+export type { ModDecision, ModActionBarProps, ModStrike } from "./components/ModActionBar";

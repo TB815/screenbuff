@@ -124,55 +124,56 @@ export function CommentList({ comments, onDelete, onUnhide, onUserPress }: Comme
           paddingVertical={10}
           borderBottomWidth={1}
           borderBottomColor="$border"
-          opacity={c.hidden ? 0.55 : 1}
         >
-          <XStack alignItems="center" gap={8}>
-            <Author author={c.author} username={c.username} onUserPress={onUserPress} />
-            <Text
-              color="$textMuted"
-              fontFamily={fontFamilies.ui}
-              fontSize={fontSize.caption}
-              lineHeight={textLineHeight(16)}
-            >
-              {c.time}
-            </Text>
-          </XStack>
-          {c.removed ? (
-            <Text
-              color="$textMuted"
-              fontFamily={fontFamilies.ui}
-              fontSize={fontSize.body}
-              lineHeight={textLineHeight(22)}
-              fontStyle="italic"
-            >
-              Removed by Screenbuff
-            </Text>
-          ) : (
-            <MutedCollapse phrase={c.mutedPhrase ?? null}>
+          <YStack gap={4} opacity={c.hidden ? 0.55 : 1}>
+            <XStack alignItems="center" gap={8}>
+              <Author author={c.author} username={c.username} onUserPress={onUserPress} />
               <Text
-                color="$textSoft"
+                color="$textMuted"
+                fontFamily={fontFamilies.ui}
+                fontSize={fontSize.caption}
+                lineHeight={textLineHeight(16)}
+              >
+                {c.time}
+              </Text>
+            </XStack>
+            {c.removed ? (
+              <Text
+                color="$textMuted"
                 fontFamily={fontFamilies.ui}
                 fontSize={fontSize.body}
                 lineHeight={textLineHeight(22)}
+                fontStyle="italic"
               >
-                {splitMentions(c.body).map((p, i) =>
-                  p.mention ? (
-                    <TextLink
-                      key={i}
-                      href={userHref(p.mention)}
-                      onPress={onUserPress ? () => onUserPress(p.mention as string) : undefined}
-                      color="$accent"
-                      fontWeight={fontWeight.semibold}
-                    >
-                      {p.text}
-                    </TextLink>
-                  ) : (
-                    p.text
-                  ),
-                )}
+                Removed by Screenbuff
               </Text>
-            </MutedCollapse>
-          )}
+            ) : (
+              <MutedCollapse phrase={c.mutedPhrase ?? null}>
+                <Text
+                  color="$textSoft"
+                  fontFamily={fontFamilies.ui}
+                  fontSize={fontSize.body}
+                  lineHeight={textLineHeight(22)}
+                >
+                  {splitMentions(c.body).map((p, i) =>
+                    p.mention ? (
+                      <TextLink
+                        key={i}
+                        href={userHref(p.mention)}
+                        onPress={onUserPress ? () => onUserPress(p.mention as string) : undefined}
+                        color="$accent"
+                        fontWeight={fontWeight.semibold}
+                      >
+                        {p.text}
+                      </TextLink>
+                    ) : (
+                      p.text
+                    ),
+                  )}
+                </Text>
+              </MutedCollapse>
+            )}
+          </YStack>
           {c.hidden && onUnhide ? (
             <TamaguiButton
               role="button"
