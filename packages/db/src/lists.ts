@@ -7,7 +7,7 @@ import {
   USER_ROW_COLUMNS,
   type UserRow,
 } from "./current-user";
-import { safetyErrorFrom } from "./safety";
+import { SafetyError, safetyErrorCopy, safetyErrorFrom } from "./safety";
 import { TITLE_CARD_COLUMNS, type TitleCard } from "./logs";
 
 export const LIST_NAME_MAX = 100;
@@ -604,6 +604,7 @@ export function listErrorCopy(
   error: unknown,
   fallback = "Something went wrong. Try again.",
 ): string {
+  if (error instanceof SafetyError) return safetyErrorCopy(error, { fallback });
   const known: Partial<Record<ListReason, string>> = LIST_ERROR_COPY;
   const copy = error instanceof ListError ? known[error.reason] : undefined;
   return copy ?? fallback;

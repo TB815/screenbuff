@@ -1,9 +1,11 @@
 import { imageUrl } from "@screenbuff/catalog";
-import { watchedLabel, type DiaryEntry, type TitleCard } from "@screenbuff/db";
+import { mutedMatch, watchedLabel, type DiaryEntry, type TitleCard } from "@screenbuff/db";
 import { Body, Button, EmptyState, Heading, Poster, ReviewCard } from "@screenbuff/ui";
 import { useRouter } from "expo-router";
+import { useState } from "react";
 import { XStack, YStack } from "tamagui";
 import { titleLink } from "../../lib/titleLink";
+import { ReportFlow, useMutedWords, type ReportSubject } from "../safety";
 
 function FavoriteRow({ heading, titles }: { heading: string; titles: TitleCard[] }) {
   const router = useRouter();
@@ -34,15 +36,25 @@ function FavoriteRow({ heading, titles }: { heading: string; titles: TitleCard[]
 export function ProfileTab({
   isSelf,
   author,
+  username,
+  signedIn,
   favorites,
   reviews,
+  onChanged,
 }: {
   isSelf: boolean;
   author: string;
+  /** Whose profile this is, without the @. */
+  username: string;
+  signedIn: boolean;
   favorites: { movie: TitleCard[]; tv: TitleCard[] };
   reviews: DiaryEntry[];
+  /** Someone was muted or blocked: load the profile again. */
+  onChanged: () => void;
 }) {
   const router = useRouter();
+  const mutedWords = useMutedWords(signedIn);
+  const [reporting, setReporting] = useState<ReportSubject | null>(null);
   return (
     <YStack gap={32}>
       <YStack gap={20}>
@@ -81,11 +93,25 @@ export function ProfileTab({
                 onOpen={() => router.push(`/review/${r.id}`)}
                 likes={0}
                 canLike={false}
+                mutedPhrase={mutedMatch(r.review ?? "", mutedWords)}
+                onReport={
+                  signedIn && !isSelf
+                    ? () =>
+                        setReporting({
+                          target: { kind: "review", id: r.id },
+                          authorName: author,
+                          authorUsername: username,
+                        })
+                    : undefined
+                }
               />
             </YStack>
           ))
         )}
       </YStack>
+      {reporting ? (
+        <ReportFlow subject={reporting} onClose={() => setReporting(null)} onChanged={onChanged} />
+      ) : null}
     </YStack>
   );
 }

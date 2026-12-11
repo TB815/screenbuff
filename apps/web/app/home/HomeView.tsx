@@ -2,15 +2,27 @@
 
 import { imageUrl, titlePath } from "@screenbuff/catalog";
 import {
+  type AccountNotice,
   type DiaryEntry,
   type FeedItem,
   type TitleCard,
   diaryDay,
   homeEmpty,
+  markNoticesSeen,
 } from "@screenbuff/db";
-import { Body, DiaryRow, EmptyState, Heading, PosterRow, textLineHeight } from "@screenbuff/ui";
+import {
+  Body,
+  DiaryRow,
+  EmptyState,
+  Heading,
+  NoticeBanner,
+  PosterRow,
+  textLineHeight,
+} from "@screenbuff/ui";
 import { useRouter } from "next/navigation";
+import { useState } from "react";
 import { YStack } from "tamagui";
+import { createClient } from "../../lib/supabase/browser";
 import { Content } from "../components/Content";
 import { FriendsFeed } from "./FriendsFeed";
 
@@ -26,6 +38,7 @@ export function HomeView({
   recent,
   feed,
   failed,
+  notices,
 }: {
   username: string;
   rows: HomeRow[];
@@ -34,8 +47,11 @@ export function HomeView({
   feed: FeedItem[] | null;
   /** Some of the rows or the recent logs couldn't be loaded. */
   failed: boolean;
+  /** Notes from Screenbuff the person hasn't dismissed yet (a removal, a warning...). */
+  notices: AccountNotice[];
 }) {
   const router = useRouter();
+  const [shownNotices, setShownNotices] = useState(notices);
   const filled = rows.filter((row) => row.titles.length > 0);
 
   const empty = homeEmpty({
@@ -48,6 +64,21 @@ export function HomeView({
   return (
     <Content>
       <YStack gap={40}>
+        {shownNotices.length > 0 ? (
+          <YStack gap={8} maxWidth={640}>
+            {shownNotices.map((n) => (
+              <NoticeBanner
+                key={n.id}
+                message={n.message}
+                onDismiss={() => {
+                  setShownNotices((current) => current.filter((c) => c.id !== n.id));
+                  // Seen is for all of them at once; the rest come back next time if this fails.
+                  void markNoticesSeen(createClient()).catch(() => {});
+                }}
+              />
+            ))}
+          </YStack>
+        ) : null}
         <YStack gap={8}>
           <Heading render="h1" fontSize={56} lineHeight={textLineHeight(56)} letterSpacing={-1.7}>
             What did you watch?

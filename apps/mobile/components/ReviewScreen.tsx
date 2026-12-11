@@ -4,6 +4,7 @@ import {
   getComments,
   getReview,
   likeReview,
+  mutedMatch,
   parseReviewParam,
   seasonName,
   unlikeReview,
@@ -25,6 +26,7 @@ import { useReviewText } from "../lib/useReviewText";
 import { Comments } from "./Comments";
 import { ErrorText } from "./ErrorText";
 import { Loading, NotFound, Unavailable } from "./LoadStates";
+import { ReportFlow, useMutedWords } from "./safety";
 import { Scroller } from "./Scroller";
 import { TopBar } from "./TopBar";
 
@@ -127,6 +129,9 @@ function ReviewBody({
   const { text, onReveal, error } = useReviewText(review.logId, review.review);
   const like = useLike(review, viewerId !== null, onChanged);
   const profile = `/u/${author.username}`;
+  const authorName = author.display_name || `@${author.username}`;
+  const mutedWords = useMutedWords(viewerId !== null);
+  const [reporting, setReporting] = useState(false);
 
   return (
     <YStack gap={24}>
@@ -151,7 +156,7 @@ function ReviewBody({
         </YStack>
       </XStack>
       <ReviewCard
-        author={author.display_name || `@${author.username}`}
+        author={authorName}
         avatarUrl={author.avatar_url}
         date={watchedLabel(review.watchedOn)}
         rating={review.rating}
@@ -163,13 +168,28 @@ function ReviewBody({
         liked={like.liked}
         canLike={author.id !== viewerId}
         onLike={like.toggle}
+        mutedPhrase={mutedMatch(text, mutedWords)}
+        onReport={viewerId && author.id !== viewerId ? () => setReporting(true) : undefined}
       />
+      {reporting ? (
+        <ReportFlow
+          subject={{
+            target: { kind: "review", id: review.logId },
+            authorName,
+            authorUsername: author.username,
+          }}
+          onClose={() => setReporting(false)}
+          onChanged={onChanged}
+        />
+      ) : null}
       <ErrorText>{error}</ErrorText>
       <ErrorText>{like.error}</ErrorText>
       <Comments
         target={{ logId: review.logId }}
         comments={comments}
         signedIn={viewerId !== null}
+        viewerId={viewerId}
+        ownerName={authorName}
         onChanged={onChanged}
       />
     </YStack>

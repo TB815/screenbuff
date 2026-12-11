@@ -15,6 +15,7 @@ Name chosen 2026-11-19 (working name was "Marquee"); see `docs/naming.md`.
 - Logging core (piece 2) is done and live. Its plan: `docs/superpowers/plans/2026-11-25-logging-core.md`.
 - Lists & social (piece 3) is done and live (two-account live check waits for real sign-up emails; see `docs/runbook.md`). Its plan: `docs/superpowers/plans/2026-11-26-lists-and-social.md`.
 - Import & export (piece 4) is done and live (2026-12-10). Its plan: `docs/superpowers/plans/2026-12-09-import-export.md`. Its hands-on checks (big import, real Letterboxd/IMDb/Trakt files, phone) wait for the full app test before launch: step 6 of the going-live checklist in `docs/runbook.md`.
+- Safety tools (piece 5 part 1) are built but not live yet, on branches `claude/piece-5-backend` (PR #18) and `claude/piece-5-apps`. Its plan: `docs/superpowers/plans/2026-12-10-safety-tools.md`. Part 2 (automatic AI checks: OpenAI/Anthropic screening, spoiler detection, review-bomb alerts, Turnstile) needs OpenAI, Anthropic and Cloudflare accounts first.
 - Still to come: pieces 5–10 (listed below).
 
 ## Next steps

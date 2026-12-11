@@ -1,5 +1,6 @@
 import {
   AlignLeft,
+  Ban,
   BadgeCheck,
   Bell,
   BookmarkPlus,
@@ -9,6 +10,7 @@ import {
   ChevronLeft,
   ChevronUp,
   Download,
+  Ellipsis,
   EyeOff,
   Flag,
   GripVertical,
@@ -27,6 +29,7 @@ import {
   Tv,
   User,
   UserPlus,
+  VolumeX,
   X,
 } from "lucide-react-native";
 import { Platform } from "react-native";
@@ -62,6 +65,9 @@ const icons = {
   house: House, // Home tab
   user: User, // Profile tab
   bell: Bell, // notifications
+  ban: Ban, // block
+  "volume-x": VolumeX, // mute
+  ellipsis: Ellipsis, // more actions
   "grip-vertical": GripVertical, // drag handle (Top 5 reorder)
 } satisfies Record<string, LucideIcon>;
 

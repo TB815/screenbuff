@@ -79,6 +79,11 @@ export function safetyErrorCopy(
   return SAFETY_ERROR_COPY[error.reason] ?? fallback;
 }
 
+/** Supabase refuses sign-in for a suspended or banned account (the database sets banned_until). */
+export function isBannedAuthError(error: { code?: string; message: string }): boolean {
+  return error.code === "user_banned" || /banned/i.test(error.message);
+}
+
 /** What to say when sending a report fails. */
 export function reportErrorCopy(error: unknown): string {
   if (error instanceof SafetyError) {
@@ -92,17 +97,10 @@ export function reportErrorCopy(error: unknown): string {
 // ---------------------------------------------------------------- reporting
 
 export type ReportReason =
-  | "spoiler"
-  | "harassment"
-  | "spam"
-  | "sexual"
-  | "self_harm"
-  | "illegal"
-  | "other";
+  "spoiler" | "harassment" | "spam" | "sexual" | "self_harm" | "illegal" | "other";
 
 export type ReportTarget =
-  | { kind: "review" | "comment" | "list"; id: number }
-  | { kind: "profile"; username: string };
+  { kind: "review" | "comment" | "list"; id: number } | { kind: "profile"; username: string };
 
 export const REPORT_REASONS: { id: ReportReason; label: string }[] = [
   { id: "spoiler", label: "Spoilers without a warning" },
@@ -266,13 +264,18 @@ export async function hideComment(
 
 // ---------------------------------------------------------------- notices and standing
 
-export type AccountNotice = { id: number; message: string; createdAt: string };
+export type AccountNotice = { id: number; message: string; createdAt: string; seen: boolean };
 
 /** Notices from the last 30 days, unseen first. */
 export async function getNotices(client: ScreenbuffClient): Promise<AccountNotice[]> {
   const { data, error } = await client.rpc("my_notices");
   if (error) throw error;
-  return data.map((n) => ({ id: n.id, message: n.message, createdAt: n.created_at }));
+  return data.map((n) => ({
+    id: n.id,
+    message: n.message,
+    createdAt: n.created_at,
+    seen: n.seen_at !== null,
+  }));
 }
 
 export async function markNoticesSeen(client: ScreenbuffClient): Promise<void> {

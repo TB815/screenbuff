@@ -84,3 +84,16 @@ describe("REPORT_REASONS", () => {
     ]);
   });
 });
+
+describe("safetyErrorCopy for saving a review", () => {
+  it("shows the limit wording, and the save-failed text for anything else", () => {
+    const fallback = "We couldn't save that just now. Try again in a moment.";
+    expect(safetyErrorCopy(new SafetyError("links_not_allowed_yet"), { fallback })).toBe(
+      "Links unlock after you've been here a few days.",
+    );
+    expect(safetyErrorCopy(new SafetyError("account_limited"), { fallback })).toBe(
+      "Your account is limited right now, so you can't post this.",
+    );
+    expect(safetyErrorCopy(new Error("offline"), { fallback })).toBe(fallback);
+  });
+});

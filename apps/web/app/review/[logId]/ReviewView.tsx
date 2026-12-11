@@ -4,6 +4,7 @@ import { track } from "@screenbuff/analytics";
 import { imageUrl, titlePath } from "@screenbuff/catalog";
 import {
   likeReview,
+  mutedMatch,
   seasonName,
   unlikeReview,
   watchedLabel,
@@ -18,6 +19,7 @@ import { createClient } from "../../../lib/supabase/browser";
 import { Comments } from "../../components/Comments";
 import { Content } from "../../components/Content";
 import { BlockLink, TextLink } from "../../components/TextLink";
+import { ReportFlow, useMutedWords } from "../../components/safety";
 import { useReviewText } from "../../components/useReviewText";
 
 /** One review: the title it's of, the review with its likes, then comments. */
@@ -33,11 +35,14 @@ export function ReviewView({
 }) {
   const router = useRouter();
   const { title, author } = review;
+  const authorName = author.display_name || `@${author.username}`;
   const { text, onReveal, failed } = useReviewText(review.logId, review.review);
   const [liked, setLiked] = useState(review.likedByMe);
   const [likes, setLikes] = useState(review.likeCount);
   const [saving, setSaving] = useState(false);
   const [likeFailed, setLikeFailed] = useState(false);
+  const mutedWords = useMutedWords(!!viewerId);
+  const [reporting, setReporting] = useState(false);
 
   useEffect(() => {
     setLiked(review.likedByMe);
@@ -100,7 +105,7 @@ export function ReviewView({
           </YStack>
         </XStack>
         <ReviewCard
-          author={author.display_name || `@${author.username}`}
+          author={authorName}
           avatarUrl={author.avatar_url}
           date={watchedLabel(review.watchedOn)}
           rating={review.rating}
@@ -112,7 +117,19 @@ export function ReviewView({
           liked={liked}
           canLike={author.id !== viewerId}
           onLike={() => void toggleLike()}
+          mutedPhrase={mutedMatch(text, mutedWords)}
+          onReport={viewerId && author.id !== viewerId ? () => setReporting(true) : undefined}
         />
+        {reporting ? (
+          <ReportFlow
+            subject={{
+              target: { kind: "review", id: review.logId },
+              authorName: authorName,
+              authorUsername: author.username,
+            }}
+            onClose={() => setReporting(false)}
+          />
+        ) : null}
         {failed ? (
           <Body role="alert" color="$danger">
             We couldn&apos;t load this review. Try again.
@@ -123,7 +140,13 @@ export function ReviewView({
             We couldn&apos;t save that like. Try again.
           </Body>
         ) : null}
-        <Comments target={{ logId: review.logId }} comments={comments} signedIn={!!viewerId} />
+        <Comments
+          target={{ logId: review.logId }}
+          comments={comments}
+          signedIn={!!viewerId}
+          viewerId={viewerId}
+          ownerName={authorName}
+        />
       </YStack>
     </Content>
   );

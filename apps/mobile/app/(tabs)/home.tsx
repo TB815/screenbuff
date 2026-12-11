@@ -2,12 +2,23 @@ import { imageUrl, titlePath } from "@screenbuff/catalog";
 import {
   getCatalogList,
   getDiary,
+  getNotices,
   homeEmpty,
+  markNoticesSeen,
+  type AccountNotice,
   type DiaryEntry,
   type TitleCard,
   diaryDay,
 } from "@screenbuff/db";
-import { Body, DiaryRow, EmptyState, Heading, PosterRow, textLineHeight } from "@screenbuff/ui";
+import {
+  Body,
+  DiaryRow,
+  EmptyState,
+  Heading,
+  NoticeBanner,
+  PosterRow,
+  textLineHeight,
+} from "@screenbuff/ui";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useRef, useState } from "react";
 import { XStack, YStack } from "tamagui";
@@ -29,7 +40,7 @@ const ROWS: { key: string; title: string }[] = [
 ];
 
 type HomeRow = { key: string; title: string; titles: TitleCard[] };
-type HomeData = { rows: HomeRow[]; recent: DiaryEntry[] };
+type HomeData = { rows: HomeRow[]; recent: DiaryEntry[]; notices: AccountNotice[] };
 
 function asTitle(t: TitleCard) {
   return { media_type: t.media_type as "movie" | "tv", tmdb_id: t.tmdb_id, name: t.name };
@@ -39,7 +50,7 @@ async function loadHome(): Promise<HomeData> {
   const client = supabase();
   const { data } = await client.auth.getSession();
   const userId = data.session?.user.id;
-  const [rows, recent] = await Promise.all([
+  const [rows, recent, notices] = await Promise.all([
     Promise.all(
       ROWS.map(async (row): Promise<HomeRow> => ({
         ...row,
@@ -47,8 +58,14 @@ async function loadHome(): Promise<HomeData> {
       })),
     ),
     userId ? getDiary(client, userId, { limit: 5 }) : Promise.resolve<DiaryEntry[]>([]),
+    // A note from Screenbuff (a removal, a warning) never holds Home up.
+    userId
+      ? getNotices(client)
+          .then((all) => all.filter((n) => !n.seen))
+          .catch((): AccountNotice[] => [])
+      : Promise.resolve<AccountNotice[]>([]),
   ]);
-  return { rows, recent };
+  return { rows, recent, notices };
 }
 
 /** Home: your latest logs, the friends feed, then the trending and new-release rows (the same as the web). */
@@ -61,6 +78,7 @@ export default function Home() {
   const bell = useUnread(userId);
   const [data, setData] = useState<HomeData | null>(null);
   const [failed, setFailed] = useState(false);
+  const [dismissed, setDismissed] = useState<number[]>([]);
   const [refreshing, setRefreshing] = useState(false);
   // Only the newest load may update the screen, if an older one answers late.
   const latest = useRef(0);
@@ -91,6 +109,7 @@ export default function Home() {
 
   const filled = data ? data.rows.filter((row) => row.titles.length > 0) : [];
   const recent = data?.recent ?? [];
+  const notices = (data?.notices ?? []).filter((n) => !dismissed.includes(n.id));
 
   const feedCount = feed.loaded?.status === "ok" ? feed.loaded.data.length : 0;
   const empty =
@@ -108,6 +127,22 @@ export default function Home() {
         );
       }}
     >
+      {notices.length > 0 ? (
+        <YStack gap={8}>
+          {notices.map((n) => (
+            <NoticeBanner
+              key={n.id}
+              message={n.message}
+              onDismiss={() => {
+                setDismissed((current) => [...current, n.id]);
+                // Seen is for all of them at once; the rest come back next time if this fails.
+                void markNoticesSeen(supabase()).catch(() => {});
+              }}
+            />
+          ))}
+        </YStack>
+      ) : null}
+
       <XStack gap={8} alignItems="flex-start">
         <YStack flex={1} minWidth={0} gap={6}>
           <Heading fontSize={34} lineHeight={textLineHeight(36)} letterSpacing={-0.7}>
@@ -155,7 +190,11 @@ export default function Home() {
         </YStack>
       ) : null}
 
-      <FriendsFeed loaded={feed.loaded} onRetry={feed.retry} />
+      <FriendsFeed
+        loaded={feed.loaded}
+        onRetry={feed.retry}
+        onChanged={() => void Promise.all([feed.reload(), load()])}
+      />
 
       {filled.map((row) => (
         <PosterRow

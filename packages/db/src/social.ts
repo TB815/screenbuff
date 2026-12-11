@@ -1,6 +1,6 @@
 import type { ScreenbuffClient } from "./client";
 import { currentUserId, USER_ROW_COLUMNS, type UserRow } from "./current-user";
-import { safetyErrorFrom } from "./safety";
+import { SafetyError, safetyErrorCopy, safetyErrorFrom } from "./safety";
 
 export type { UserRow };
 export type FollowState = "self" | "none" | "pending" | "accepted";
@@ -89,6 +89,9 @@ export function canSeeProfile(followState: FollowState, isPrivate: boolean): boo
 
 /** What to say when following or unfollowing fails. */
 export function followErrorCopy(error: unknown): string {
+  if (error instanceof SafetyError) {
+    return safetyErrorCopy(error, { fallback: "We couldn't update that just now. Try again." });
+  }
   if (error instanceof FollowError && error.reason === "user_not_found") {
     return "This account no longer exists.";
   }

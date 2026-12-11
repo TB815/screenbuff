@@ -3,7 +3,7 @@ import { APP_NAME, APP_TAGLINE } from "@screenbuff/config";
 import { themes } from "@screenbuff/ui/tokens";
 import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
-import { loadUnreadCount, loadViewer } from "../lib/loaders";
+import { loadStaffOpenCount, loadUnreadCount, loadViewer } from "../lib/loaders";
 import { SiteFooter } from "./components/SiteFooter";
 import { TopNav } from "./components/TopNav";
 import { bagelFatOne, figtree, gabarito, jetbrainsMono, newsreader } from "./fonts";
@@ -29,12 +29,14 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
   // The nav bar only needs the username. If we can't check right now, show the signed-out bar
   // rather than failing every page; the page itself (Home, for one) says when it can't connect.
   const viewer = await loadViewer().catch(() => null);
-  const unread = viewer?.username ? await loadUnreadCount() : null;
+  const [unread, moderation] = viewer?.username
+    ? await Promise.all([loadUnreadCount(), loadStaffOpenCount()])
+    : [null, null];
   return (
     <html lang="en" className={fontClasses}>
       <body style={{ margin: 0, minHeight: "100vh", backgroundColor: themes.dark.bg }}>
         <Providers>
-          <TopNav username={viewer?.username ?? null} unread={unread} />
+          <TopNav username={viewer?.username ?? null} unread={unread} moderation={moderation} />
           {children}
           <SiteFooter />
         </Providers>

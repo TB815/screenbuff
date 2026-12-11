@@ -4,6 +4,7 @@ import { textLineHeight } from "../textLineHeight";
 import { fontSize, fontWeight, layout } from "../tokens";
 import { Avatar } from "./Avatar";
 import { Badge, type BadgeKind } from "./Badge";
+import { Button } from "./Button";
 import { focusRing } from "./focus";
 import { FollowButton, type FollowButtonProps } from "./FollowButton";
 import { Icon } from "./Icon";
@@ -29,6 +30,12 @@ export interface ProfileHeaderProps {
   onOpenFollowing(): void;
   /** A private profile you can't see (or counts that couldn't load): no follower numbers. */
   hideCounts?: boolean;
+  /**
+   * "blocked_by_me": you blocked them, so only their name and Unblock show.
+   * "unavailable": blocked you, suspended or gone: just "This account isn't available.".
+   */
+  state?: "blocked_by_me" | "unavailable";
+  onUnblock?(): void;
 }
 
 const count = (n: number) => n.toLocaleString("en-US");
@@ -107,7 +114,53 @@ export function ProfileHeader({
   onOpenFollowers,
   onOpenFollowing,
   hideCounts = false,
+  state,
+  onUnblock,
 }: ProfileHeaderProps) {
+  if (state === "unavailable") {
+    return (
+      <YStack role="banner" paddingVertical={24}>
+        <Text
+          color="$textMuted"
+          fontFamily={fontFamilies.ui}
+          fontSize={fontSize.body}
+          lineHeight={textLineHeight(22)}
+        >
+          This account isn't available.
+        </Text>
+      </YStack>
+    );
+  }
+  if (state === "blocked_by_me") {
+    return (
+      <YStack role="banner" gap={14}>
+        <XStack alignItems="center" gap={14}>
+          <Avatar name={name} url={avatarUrl} size={72} />
+          <YStack flex={1} minWidth={0}>
+            <Text
+              color="$text"
+              fontFamily={fontFamilies.display}
+              fontWeight={fontWeight.bold}
+              fontSize={24}
+              lineHeight={textLineHeight(27)}
+            >
+              {name}
+            </Text>
+            <Text
+              color="$textMuted"
+              fontFamily={fontFamilies.ui}
+              fontSize={14}
+              lineHeight={textLineHeight(18)}
+              marginTop={2}
+            >
+              {handle ? `You blocked @${handle}` : "You blocked this account"}
+            </Text>
+          </YStack>
+        </XStack>
+        {onUnblock ? <Button label="Unblock" variant="secondary" onPress={onUnblock} /> : null}
+      </YStack>
+    );
+  }
   return (
     <YStack role="banner" gap={14}>
       <XStack alignItems="center" gap={14}>

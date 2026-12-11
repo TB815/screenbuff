@@ -163,10 +163,13 @@ function AccountMenu({ username }: { username: string }) {
 export function TopNav({
   username,
   unread,
+  moderation,
 }: {
   username: string | null;
   /** Unread notifications, or null when we can't tell. */
   unread: number | null;
+  /** Staff only: open moderation cases (null for everyone else). */
+  moderation: number | null;
 }) {
   const path = usePathname();
   const router = useRouter();
@@ -202,6 +205,13 @@ export function TopNav({
                   href={profilePath}
                   label="Profile"
                   current={path.startsWith(profilePath)}
+                />
+              ) : null}
+              {moderation !== null ? (
+                <NavLink
+                  href="/admin"
+                  label={moderation > 0 ? `Moderation (${moderation})` : "Moderation"}
+                  current={path.startsWith("/admin")}
                 />
               ) : null}
             </XStack>

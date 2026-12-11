@@ -7,7 +7,7 @@ import {
   USER_ROW_COLUMNS,
   type UserRow,
 } from "./current-user";
-import { SafetyError, safetyErrorCopy, safetyErrorFrom } from "./safety";
+import { SafetyError, safetyErrorCopy, safetyErrorFrom, type SafetyReason } from "./safety";
 
 type PostCommentArgs = Omit<Database["public"]["Functions"]["post_comment"]["Args"], "p_body">;
 
@@ -82,6 +82,14 @@ export function commentErrorCopy(
   return "We couldn't post your comment. Try again.";
 }
 
+// The safety reasons posting a comment can run into (the rest belong to other actions).
+const POST_LIMITS: readonly SafetyReason[] = [
+  "comments_limited",
+  "account_limited",
+  "daily_limit_reached",
+  "links_not_allowed_yet",
+];
+
 /** Posts a comment and returns its id. Mentioned people are notified by the database. */
 export async function postComment(
   client: ScreenbuffClient,
@@ -94,7 +102,7 @@ export async function postComment(
   });
   if (error) {
     const limited = safetyErrorFrom(error);
-    if (limited) throw limited;
+    if (limited && POST_LIMITS.includes(limited.reason)) throw limited;
     if (isForbidden(error)) throw new CommentError("forbidden");
     if (error.message.includes("not_a_review")) throw new CommentError("not_a_review");
     if (error.message.includes("comments_body_length")) {
@@ -121,10 +129,23 @@ export type CommentRow = {
   createdAt: string;
   author: UserRow;
   canDelete: boolean;
+  /** True for the owner of the review or list: they may hide it (or unhide it). */
+  canHide: boolean;
+  /** The owner hid this comment (only they see that; its author sees nothing different). */
+  hidden: boolean;
+  /** Screenbuff removed it. Only its author still sees it, as a notice. */
+  removed: boolean;
 };
 
 /** Where the next page of comments starts: the last comment of the page before. */
 export type CommentCursor = { at: string; id: number };
+
+const NEW_COLUMNS = "id, body, created_at, hidden_at, removed_at";
+
+// Postgres 42703 (undefined column) or PostgREST PGRST204 (column not in the schema cache).
+function isMissingColumn(error: { code?: string }): boolean {
+  return error.code === "42703" || error.code === "PGRST204";
+}
 
 /** Comments on a review or list, newest first. Pass the last one of a page as `before` for more. */
 export async function getComments(
@@ -133,25 +154,36 @@ export async function getComments(
   options: { before?: CommentCursor; limit?: number } = {},
 ): Promise<CommentRow[]> {
   const me = await currentUserIdOrNull(client);
-  let query = client
-    .from("comments")
-    .select(`id, body, created_at, author:profiles!author_id(${USER_ROW_COLUMNS})`)
-    .order("created_at", { ascending: false })
-    .order("id", { ascending: false })
-    .limit(options.limit ?? COMMENTS_PAGE_SIZE);
-  query = "logId" in target ? query.eq("log_id", target.logId) : query.eq("list_id", target.listId);
-  if (options.before) {
-    const { at, id } = options.before;
-    if (!isIsoTimestamp(at) || !Number.isInteger(id)) throw new Error("invalid_comment_cursor");
-    query = query.or(`created_at.lt."${at}",and(created_at.eq."${at}",id.lt.${id})`);
-  }
+  const buildQuery = (columns: string) => {
+    let query = client
+      .from("comments")
+      .select(`${columns}, author:profiles!author_id(${USER_ROW_COLUMNS})`)
+      .order("created_at", { ascending: false })
+      .order("id", { ascending: false })
+      .limit(options.limit ?? COMMENTS_PAGE_SIZE);
+    query =
+      "logId" in target ? query.eq("log_id", target.logId) : query.eq("list_id", target.listId);
+    if (options.before) {
+      const { at, id } = options.before;
+      if (!isIsoTimestamp(at) || !Number.isInteger(id)) throw new Error("invalid_comment_cursor");
+      query = query.or(`created_at.lt."${at}",and(created_at.eq."${at}",id.lt.${id})`);
+    }
+    return query;
+  };
 
   // The owner of the review or list may delete any comment on it, so find the owner too.
   const ownerQuery =
     "logId" in target
       ? client.from("logs").select("owner:user_id").eq("id", target.logId).maybeSingle()
       : client.from("lists").select("owner:owner_id").eq("id", target.listId).maybeSingle();
-  const [comments, owner] = await Promise.all([query, ownerQuery]);
+  const [firstTry, owner] = await Promise.all([buildQuery(NEW_COLUMNS), ownerQuery]);
+  let comments = firstTry;
+  // Remove after piece 5 is live: for the few minutes between Vercel deploying this code and the
+  // database update (deploy-db) landing, comments has no hidden_at / removed_at yet. Read without
+  // them (nothing is hidden or removed in the old database).
+  if (comments.error && isMissingColumn(comments.error)) {
+    comments = await buildQuery("id, body, created_at");
+  }
   if (comments.error) throw comments.error;
   if (owner.error) throw owner.error;
   const ownerId = (owner.data as unknown as { owner: string } | null)?.owner ?? null;
@@ -161,6 +193,8 @@ export async function getComments(
       id: number;
       body: string;
       created_at: string;
+      hidden_at: string | null;
+      removed_at: string | null;
       author: UserRow;
     }[]
   ).map((c) => ({
@@ -169,5 +203,8 @@ export async function getComments(
     createdAt: c.created_at,
     author: c.author,
     canDelete: me !== null && (c.author.id === me || ownerId === me),
+    canHide: me !== null && ownerId === me,
+    hidden: (c.hidden_at ?? null) !== null && me !== null && ownerId === me,
+    removed: (c.removed_at ?? null) !== null,
   }));
 }

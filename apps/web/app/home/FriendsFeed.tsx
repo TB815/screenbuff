@@ -6,6 +6,7 @@ import {
   feedHref,
   firstPage,
   getFeed,
+  mutedMatch,
   nextPage,
   type FeedItem as Item,
 } from "@screenbuff/db";
@@ -15,7 +16,9 @@ import {
   EmptyState,
   FeedItem,
   Heading,
+  IconButton,
   MiniPoster,
+  MutedCollapse,
   ReviewText,
 } from "@screenbuff/ui";
 import { useRouter } from "next/navigation";
@@ -24,21 +27,30 @@ import { YStack } from "tamagui";
 import { createClient } from "../../lib/supabase/browser";
 import { RelativeTime } from "../components/RelativeTime";
 import { TextLink } from "../components/TextLink";
+import { ReportFlow, useMutedWords, type ReportSubject } from "../components/safety";
 import { useReviewText } from "../components/useReviewText";
 
 function FeedReview({
   logId,
   review,
   spoiler,
+  mutedWords,
+  onReport,
 }: {
   logId: number;
   review: string;
   spoiler: boolean;
+  mutedWords: string[];
+  /** Opens the report sheet; left out on your own review. */
+  onReport?: () => void;
 }) {
   const { text, onReveal, failed } = useReviewText(logId, review);
   return (
     <>
-      <ReviewText text={text} spoiler={spoiler} onReveal={onReveal} numberOfLines={4} />
+      <MutedCollapse phrase={mutedMatch(text, mutedWords)}>
+        <ReviewText text={text} spoiler={spoiler} onReveal={onReveal} numberOfLines={4} />
+      </MutedCollapse>
+      {onReport ? <IconButton icon="flag" label="Report" onPress={onReport} /> : null}
       {failed ? (
         <Body role="alert" color="$danger">
           We couldn&apos;t load this review. Try again.
@@ -60,6 +72,8 @@ export function FriendsFeed({
   const { items, hasMore } = list;
   const [loading, setLoading] = useState(false);
   const [failed, setFailed] = useState(false);
+  const mutedWords = useMutedWords(true);
+  const [reporting, setReporting] = useState<ReportSubject | null>(null);
 
   // A fresh first page from the server starts the feed over.
   useEffect(() => {
@@ -128,11 +142,23 @@ export function FriendsFeed({
                   logId={item.logId}
                   review={item.review ?? ""}
                   spoiler={item.containsSpoilers}
+                  mutedWords={mutedWords}
+                  onReport={
+                    item.actor.username
+                      ? () =>
+                          setReporting({
+                            target: { kind: "review", id: item.logId as number },
+                            authorName: item.actor.display_name || `@${item.actor.username}`,
+                            authorUsername: item.actor.username,
+                          })
+                      : undefined
+                  }
                 />
               ) : null}
             </FeedItem>
           ))}
         </YStack>
+        {reporting ? <ReportFlow subject={reporting} onClose={() => setReporting(null)} /> : null}
         {failed ? (
           <Body role="alert" color="$danger">
             We couldn&apos;t load more. Try again.

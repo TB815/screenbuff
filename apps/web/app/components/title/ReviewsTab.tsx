@@ -4,6 +4,7 @@ import { track } from "@screenbuff/analytics";
 import {
   getTitleReviews,
   likeReview,
+  mutedMatch,
   REVIEWS_PAGE_SIZE,
   unlikeReview,
   type TitleReview,
@@ -16,6 +17,7 @@ import { useEffect, useState } from "react";
 import { YStack } from "tamagui";
 import { createClient } from "../../../lib/supabase/browser";
 import { Grid } from "../Content";
+import { ReportFlow, useMutedWords, type ReportSubject } from "../safety";
 
 /**
  * Reviews for a title, most liked first, 20 at a time. You can like other people's reviews
@@ -38,6 +40,8 @@ export function ReviewsTab({
   const [loading, setLoading] = useState(false);
   const [failed, setFailed] = useState(false);
   const [likeFailed, setLikeFailed] = useState(false);
+  const mutedWords = useMutedWords(!!viewerId);
+  const [reporting, setReporting] = useState<ReportSubject | null>(null);
 
   // A fresh first page from the server (after you log or edit something) starts the list over.
   useEffect(() => {
@@ -107,9 +111,21 @@ export function ReviewsTab({
             liked={r.liked_by_me}
             canLike={r.user_id !== viewerId}
             onLike={() => void toggleLike(r)}
+            mutedPhrase={mutedMatch(r.review, mutedWords)}
+            onReport={
+              viewerId && r.user_id !== viewerId
+                ? () =>
+                    setReporting({
+                      target: { kind: "review", id: r.log_id },
+                      authorName: r.display_name || `@${r.username}`,
+                      authorUsername: r.username,
+                    })
+                : undefined
+            }
           />
         ))}
       </Grid>
+      {reporting ? <ReportFlow subject={reporting} onClose={() => setReporting(null)} /> : null}
       {likeFailed ? (
         <Body role="alert" color="$danger">
           We couldn&apos;t save that like. Try again.

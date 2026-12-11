@@ -15,6 +15,7 @@ import {
   type ListSummary,
   type Loaded,
   type Profile,
+  type ProfileRelationship,
   type ProfileTabName,
   type SharedList,
   type TitleCard,
@@ -33,12 +34,15 @@ import { DiaryTab } from "./profile/DiaryTab";
 import { ListsTab } from "./profile/ListsTab";
 import { ProfileTab } from "./profile/ProfileTab";
 import { WatchlistTab } from "./profile/WatchlistTab";
+import { BlockedProfile, ProfileMenu, UnavailableProfile } from "./profile/ProfileStates";
 import { UnfollowSheet } from "./UnfollowSheet";
 
 interface ProfileData {
   profile: Profile;
   username: string;
   isSelf: boolean;
+  /** "blocked_by_me" and "unavailable" show their own screens. */
+  relationship: ProfileRelationship;
   followState: FollowButtonState;
   /** Null when you can't see them (private) or they couldn't be loaded. */
   counts: FollowCounts | null;
@@ -75,7 +79,7 @@ async function loadProfile(
   const client = supabase();
   const access = await getProfileAccess(client, username, viewerId);
   if (!access) return { status: "not_found" };
-  const { profile, followState, canSee } = access;
+  const { profile, followState, canSee, relationship } = access;
   const [counts, content] = canSee
     ? await Promise.all([
         // If the counts fail to load, the header leaves them out rather than showing 0.
@@ -89,6 +93,7 @@ async function loadProfile(
       profile,
       username: access.username,
       isSelf: followState === "self",
+      relationship,
       followState: followState === "self" ? "none" : followState,
       counts,
       content,
@@ -124,7 +129,20 @@ export function ProfileView({
       {loaded === null ? <Loading /> : null}
       {loaded?.status === "not_found" ? <NotFound /> : null}
       {loaded?.status === "unavailable" ? <Unavailable onRetry={retry} /> : null}
-      {loaded?.status === "ok" ? (
+      {loaded?.status === "ok" && loaded.data.relationship === "unavailable" ? (
+        <UnavailableProfile />
+      ) : null}
+      {loaded?.status === "ok" && loaded.data.relationship === "blocked_by_me" ? (
+        <BlockedProfile
+          username={loaded.data.username}
+          displayName={loaded.data.profile.display_name}
+          avatarUrl={loaded.data.profile.avatar_url}
+          onChanged={() => void reload()}
+        />
+      ) : null}
+      {loaded?.status === "ok" &&
+      loaded.data.relationship !== "unavailable" &&
+      loaded.data.relationship !== "blocked_by_me" ? (
         <>
           <Header data={loaded.data} signedIn={viewerId !== null} onChanged={() => void reload()} />
           {loaded.data.content ? (
@@ -134,7 +152,13 @@ export function ProfileView({
                 value={tab}
                 onChange={(next) => setTab(next as ProfileTabName)}
               />
-              <TabBody tab={tab} data={loaded.data} content={loaded.data.content} />
+              <TabBody
+                tab={tab}
+                data={loaded.data}
+                content={loaded.data.content}
+                signedIn={viewerId !== null}
+                onChanged={() => void reload()}
+              />
             </YStack>
           ) : (
             <EmptyState title="This account is private." />
@@ -178,6 +202,9 @@ function Header({
         onOpenFollowers={() => router.push(`/u/${username}/followers`)}
         onOpenFollowing={() => router.push(`/u/${username}/following`)}
       />
+      {signedIn && !data.isSelf ? (
+        <ProfileMenu username={username} name={nameOf(data)} onChanged={onChanged} />
+      ) : null}
       <ErrorText>{follow.error}</ErrorText>
       <UnfollowSheet
         username={username}
@@ -193,7 +220,11 @@ function TabBody({
   tab,
   data,
   content,
+  signedIn,
+  onChanged,
 }: {
+  signedIn: boolean;
+  onChanged: () => void;
   tab: ProfileTabName;
   data: ProfileData;
   content: NonNullable<ProfileData["content"]>;
@@ -226,6 +257,9 @@ function TabBody({
         <ProfileTab
           isSelf={isSelf}
           author={nameOf(data)}
+          username={username}
+          signedIn={signedIn}
+          onChanged={onChanged}
           favorites={content.favorites}
           reviews={content.reviews}
         />
