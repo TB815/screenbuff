@@ -36,7 +36,8 @@ revoke execute on function public.is_new_account(uuid) from public, anon, authen
 
 -- ---------------------------------------------------------------- review text
 
--- Same as 20261211000001_moderation.sql, plus: new accounts can't put links in review text.
+-- Same as 20261211000001_moderation.sql, plus: new accounts can't put links in review text, except
+-- inside apply_import_item (below), which sets a transaction-local flag.
 create or replace function public.logs_moderation_rules() returns trigger
 language plpgsql
 security definer
@@ -52,6 +53,7 @@ begin
   if new.review is not null
      and (tg_op = 'INSERT' or new.review is distinct from old.review)
      and not public.is_staff()
+     and coalesce(pg_catalog.current_setting('screenbuff.importing', true), '') <> 'on'
      and public.contains_link(new.review)
      and public.is_new_account(new.user_id) then
     raise exception 'links_not_allowed_yet';
@@ -283,3 +285,30 @@ begin
   return v_id;
 end;
 $$;
+
+-- ---------------------------------------------------------------- imports
+
+-- An import carries over reviews the person already wrote elsewhere, so it skips the new-account
+-- link rule (the daily limits and account_limited still apply). Only the import path sets the flag:
+-- apply_import_item is service-role only, the flag lasts for the one transaction, and the API
+-- exposes no way to run set_config. logs.source can't be used for this (a client can set it).
+alter function public.apply_import_item(bigint, bigint) rename to apply_import_item_inner;
+revoke execute on function public.apply_import_item_inner(bigint, bigint) from public, anon, authenticated, service_role;
+
+create function public.apply_import_item(p_item bigint, p_title bigint) returns text
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_result text;
+begin
+  perform pg_catalog.set_config('screenbuff.importing', 'on', true);
+  v_result := public.apply_import_item_inner(p_item, p_title);
+  perform pg_catalog.set_config('screenbuff.importing', 'off', true);
+  return v_result;
+end;
+$$;
+
+revoke execute on function public.apply_import_item(bigint, bigint) from public, anon, authenticated;
+grant execute on function public.apply_import_item(bigint, bigint) to service_role;

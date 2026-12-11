@@ -957,6 +957,9 @@ isOneToOne: false
 "apply_import_item":
 { Args: { "p_item": number,"p_title": number }; Returns: string
                            },
+"apply_import_item_inner":
+{ Args: { "p_item": number,"p_title": number }; Returns: string
+                           },
 "are_friends":
 { Args: { "p_a": string,"p_b": string }; Returns: boolean
                            },

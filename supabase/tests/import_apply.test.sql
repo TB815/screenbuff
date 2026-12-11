@@ -1,5 +1,5 @@
 begin;
-select plan(94);
+select plan(98);
 
 -- The import worker's SQL side (20261210000002_import_apply.sql): apply_import_item's rules,
 -- finish_import_job, import_local_title, and the hardened claim/match functions.
@@ -386,6 +386,31 @@ select is(
   (select status || '/' || (finished_at is not null)::text || '/' || (locked_until is null)::text
      from public.import_jobs where id = (select id from jobs where n = 3)),
   'failed/true/true', 'runs: the stuck job is marked failed');
+
+
+-- ---------------------------------------------------------------- links in imported reviews
+
+-- A is a new account (just made). An import may carry a review with a link; a direct insert may not.
+update public.import_jobs set status = 'cancelled' where user_id = 'aaaaaaaa-0000-0000-0000-0000000000a5' and status in ('running', 'pending');
+insert into jobs select 4, pg_temp.start(
+  '[{"ref":"log:link","kind":"log","title":{"media":"movie","name":"Amélie Rêve","year":2025},
+     "watchedOn":"2026-04-01","dated":true,"rating":4,"review":"Reviewed at https://example.com/me","rewatch":false,"liked":false}]'::jsonb,
+  '[]'::jsonb);
+select public.claim_import_job((select id from jobs where n = 4), 60);
+select is(pg_temp.apply('log:link', (select movie2 from ids)), 'applied',
+  'import_links: a new account''s imported review with a link is applied');
+select is((select count(*) from public.logs where user_id = 'aaaaaaaa-0000-0000-0000-0000000000a5'
+             and review = 'Reviewed at https://example.com/me'), 1::bigint,
+  'import_links: the review is saved with its link');
+select is(coalesce(current_setting('screenbuff.importing', true), ''), 'off',
+  'import_links: the flag is switched off again after the item');
+
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"aaaaaaaa-0000-0000-0000-0000000000a5","role":"authenticated"}';
+select throws_ok($$insert into public.logs (user_id, title_id, kind, review, source)
+  select auth.uid(), (select movie from ids), 'movie', 'see https://spam.example', 'import'$$,
+  'P0001', 'links_not_allowed_yet', 'import_links: a direct insert with source=import and a link is still refused');
+reset role;
 
 select * from finish();
 rollback;

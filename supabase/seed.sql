@@ -71,3 +71,31 @@ insert into public.streaming_providers (id, name, display_priority, country_code
   (900001, 'Lantern+', 1, 'US'),
   (900002, 'Orbit', 2, 'US'),
   (900003, 'Reelhouse', 3, 'US');
+
+-- ---------------------------------------------------------------- established account for e2e
+-- Accounts under 3 days old, or with fewer than 3 logs, get 10 comments a day and no links
+-- (is_new_account). The comment-paging web test needs an established one: signs in by email code
+-- like everyone else, already onboarded, joined long ago, with 3 plain "watched" logs (no rating or
+-- review, so no title's community rating or review list changes).
+insert into auth.users (
+  id, instance_id, aud, role, email, encrypted_password, email_confirmed_at,
+  raw_app_meta_data, raw_user_meta_data, created_at, updated_at,
+  confirmation_token, recovery_token, email_change_token_new, email_change
+) values
+  ('33333333-3333-3333-3333-333333333333', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated',
+   'e2e_veteran@example.test', extensions.crypt('password123', extensions.gen_salt('bf')), now(),
+   '{"provider":"email","providers":["email"]}', '{}', now(), now(), '', '', '', '');
+
+insert into auth.identities (id, user_id, provider_id, provider, identity_data, last_sign_in_at, created_at, updated_at)
+values
+  ('33333333-3333-3333-3333-333333333333', '33333333-3333-3333-3333-333333333333', '33333333-3333-3333-3333-333333333333', 'email',
+   '{"sub":"33333333-3333-3333-3333-333333333333","email":"e2e_veteran@example.test","email_verified":true}', now(), now(), now());
+
+update public.profiles
+  set username = 'veteran', display_name = 'Veteran', created_at = '2026-01-01', onboarded_at = '2026-01-01'
+  where id = '33333333-3333-3333-3333-333333333333';
+
+insert into public.logs (user_id, title_id, kind, watched_on, source)
+select '33333333-3333-3333-3333-333333333333', t.id, 'movie', d, 'app'
+from public.titles t, (values (date '2026-01-02'), (date '2026-01-03'), (date '2026-01-04')) as v (d)
+where t.tmdb_id = 900000003 and t.media_type = 'movie';

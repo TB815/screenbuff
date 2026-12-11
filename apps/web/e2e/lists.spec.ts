@@ -1,5 +1,14 @@
 import { expect, test, type Page } from "@playwright/test";
-import { AMELIE, cleanUpAccounts, openLogDialog, openProfile, rate, waitForApp } from "./helpers";
+import {
+  AMELIE,
+  cleanUpAccounts,
+  openLogDialog,
+  openProfile,
+  rate,
+  requestCode,
+  waitForApp,
+} from "./helpers";
+import { waitForCode } from "./mailpit";
 
 const { userOn, otherUser } = cleanUpAccounts();
 
@@ -231,9 +240,29 @@ test("list-like-and-comment", async ({ page, browser }) => {
   );
 });
 
+// A new account gets 10 comments a day, so this one signs in as the seeded established account
+// (supabase/seed.sql, "veteran") and deletes its list afterwards: the comments go with the list,
+// so the daily count drops back for the next run.
 test("show-earlier-comments", async ({ page }) => {
-  await userOn(page);
+  const email = "e2e_veteran@example.test";
+  const seen = await requestCode(page, email);
+  await page.getByRole("textbox", { name: "6-digit code" }).fill(await waitForCode(email, seen));
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await expect(page).toHaveURL(/\/home$/);
   const path = await makeList(page, "Chatty");
+  try {
+    await showEarlierComments(page, path);
+  } finally {
+    await page.goto(path);
+    await waitForApp(page);
+    await page.getByRole("button", { name: "Delete list" }).click();
+    await expect(page.getByText("Delete this list?")).toBeVisible();
+    await page.getByRole("button", { name: "Delete list" }).last().click();
+    await expect(page).not.toHaveURL(/\/list\//);
+  }
+});
+
+async function showEarlierComments(page: Page, path: string) {
   const box = page.getByRole("textbox", { name: "Write a comment" });
   const sent = page.waitForRequest((r) => r.url().includes("/rpc/post_comment"));
   await box.fill("comment number 1.");
@@ -282,7 +311,7 @@ test("show-earlier-comments", async ({ page }) => {
     .click();
   await expect(articles).toHaveCount(52);
   await expect(articles.first()).toContainText("comment number 2.");
-});
+}
 
 test("edit-list-settings", async ({ page }) => {
   await userOn(page);
