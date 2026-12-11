@@ -739,6 +739,11 @@ $$;
 
 -- Same as in 20261205000000_feed_search.sql, plus: people who blocked you (or whom you blocked)
 -- are left out, and so are their lists.
+-- Load pg_trgm in this session first. Its settings (used in the SET lines below) are only
+-- known to Postgres once the extension's library is loaded; before that, the live database
+-- refuses to store them on a function ("permission denied to set parameter").
+select extensions.similarity('a', 'a');
+
 create or replace function public.search_people_lists(q text, max_results int default 10)
 returns table (
   kind text,
