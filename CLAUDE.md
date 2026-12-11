@@ -13,7 +13,7 @@ Name chosen 2026-11-19 (working name was "Marquee"); see `docs/naming.md`.
 - Foundation (piece 1) is done and live at https://screenbuff.vercel.app.
 - Logging core (piece 2) is done and live. Its plan: `docs/superpowers/plans/2026-11-25-logging-core.md`.
 - Lists & social (piece 3) is done and live (two-account live check waits for real sign-up emails; see `docs/runbook.md`). Its plan: `docs/superpowers/plans/2026-11-26-lists-and-social.md`.
-- Import & export (piece 4) is built on branch `claude/piece-4` but not live yet. Its plan: `docs/superpowers/plans/2026-12-09-import-export.md`; go-live steps: "Before piece 4 goes live" in `docs/runbook.md`.
+- Import & export (piece 4) is done and live (2026-12-10). Its plan: `docs/superpowers/plans/2026-12-09-import-export.md`. Its hands-on checks (big import, real Letterboxd/IMDb/Trakt files, phone) wait for the full app test before launch: step 6 of the going-live checklist in `docs/runbook.md`.
 - Still to come: pieces 5–10 (listed below).
 
 ## Next steps
