@@ -30,6 +30,19 @@ const nextConfig: NextConfig = {
   },
   // Supabase sends people back to 127.0.0.1:3000 locally, so dev tools must work there too.
   allowedDevOrigins: ["127.0.0.1"],
+  // No other site may show Screenbuff inside a frame. Otherwise a page could lay a hidden copy of
+  // Screenbuff over its own buttons and trick a signed-in person into clicking Follow or Delete.
+  async headers() {
+    return [
+      {
+        source: "/:path*",
+        headers: [
+          { key: "X-Frame-Options", value: "DENY" },
+          { key: "Content-Security-Policy", value: "frame-ancestors 'none'" },
+        ],
+      },
+    ];
+  },
 };
 
 export default withSentryConfig(nextConfig, {

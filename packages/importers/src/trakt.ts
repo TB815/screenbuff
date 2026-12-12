@@ -40,10 +40,17 @@ function classifyFile(data: unknown): { kind: Kind; entries: Json[] } | null {
   return family ? { kind: `${family}-${subject}` as Kind, entries } : null;
 }
 
-function utcDate(value: unknown): string | null {
+/**
+ * The calendar day of a Trakt timestamp where the person is. Trakt stores UTC, and a US evening
+ * is already the next day in UTC, so "2026-03-02T02:00Z" is 1 March in New York. This runs on the
+ * person's own device, whose time zone is theirs.
+ */
+function localDate(value: unknown): string | null {
   if (typeof value !== "string") return null;
   const t = new Date(value);
-  return Number.isNaN(t.getTime()) ? null : t.toISOString().slice(0, 10);
+  if (Number.isNaN(t.getTime())) return null;
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${t.getFullYear()}-${pad(t.getMonth() + 1)}-${pad(t.getDate())}`;
 }
 
 type Subject = { id: string; title: TitleRef };
@@ -92,7 +99,7 @@ export function parseTrakt(files: TextFiles): ImportBundle {
     for (const entry of found.get(kind) ?? []) {
       const s = subjectOf(entry, media);
       const stars = entry["rating"];
-      const on = utcDate(entry["rated_at"]);
+      const on = localDate(entry["rated_at"]);
       const isSub = entry["type"] === "episode" || entry["type"] === "season";
       if (isSub || !s || typeof stars !== "number" || stars < 1 || stars > 10 || !on) {
         skipped.add(ratingSkips(entry));
@@ -110,7 +117,7 @@ export function parseTrakt(files: TextFiles): ImportBundle {
     const media = kind === "watched-movies" ? "movie" : "tv";
     for (const entry of found.get(kind) ?? []) {
       const s = subjectOf(entry, media);
-      const watchedOn = utcDate(entry["last_watched_at"]);
+      const watchedOn = localDate(entry["last_watched_at"]);
       if (!s || !watchedOn) {
         skipped.add("bad_row");
         continue;
@@ -145,7 +152,7 @@ export function parseTrakt(files: TextFiles): ImportBundle {
             episodes.push({
               season: season["number"],
               episode: ep["number"],
-              watchedOn: utcDate(ep["last_watched_at"]) ?? watchedOn,
+              watchedOn: localDate(ep["last_watched_at"]) ?? watchedOn,
             });
           }
         }
@@ -181,7 +188,7 @@ export function parseTrakt(files: TextFiles): ImportBundle {
     const media = kind === "watchlist-movies" ? "movie" : "tv";
     for (const entry of found.get(kind) ?? []) {
       const s = subjectOf(entry, media);
-      const addedOn = utcDate(entry["listed_at"]);
+      const addedOn = localDate(entry["listed_at"]);
       if (!s || !addedOn) {
         skipped.add("bad_row");
         continue;

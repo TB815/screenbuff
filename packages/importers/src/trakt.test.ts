@@ -2,6 +2,9 @@ import { describe, expect, it } from "vitest";
 import { ImportFileError, parseExport, type ImportBundle, type ImportItem } from "./index.ts";
 import { readFixtureFolder, zipFiles } from "./test-helpers.ts";
 
+// Trakt days follow the device's time zone; these tests read them as if it were UTC.
+process.env.TZ = "UTC";
+
 type Log = Extract<ImportItem, { kind: "log" }>;
 const files = () => readFixtureFolder("trakt");
 const load = (f: Record<string, Uint8Array | string> = files()): ImportBundle =>
@@ -16,7 +19,7 @@ describe("trakt", () => {
     expect(movies).toHaveLength(2);
     expect(movies[0]).toMatchObject({
       ref: "trakt:watched-movies:1001",
-      watchedOn: "2026-03-01", // 23:30 UTC stays on the UTC date
+      watchedOn: "2026-03-01", // 23:30 UTC, read on a UTC device
       dated: true,
       title: {
         media: "movie",
@@ -136,5 +139,25 @@ describe("trakt", () => {
     expect(() => parseExport("trakt", "x.zip", zipFiles({ "a.json": "{}" }))).toThrow(
       ImportFileError,
     );
+  });
+});
+
+describe("trakt days in the person's time zone", () => {
+  it("puts a 9 pm New York watch on that evening's day, not the next UTC day", () => {
+    const watched = JSON.stringify([
+      {
+        plays: 1,
+        last_watched_at: "2026-03-02T02:00:00.000Z",
+        movie: { title: "Late Show", year: 2026, ids: { trakt: 7001, tmdb: 900000001 } },
+      },
+    ]);
+    const before = process.env.TZ;
+    process.env.TZ = "America/New_York";
+    try {
+      const bundle = parseExport("trakt", "watched-movies.json", new TextEncoder().encode(watched));
+      expect(logs(bundle)[0]?.watchedOn).toBe("2026-03-01");
+    } finally {
+      process.env.TZ = before;
+    }
   });
 });

@@ -4,6 +4,8 @@ import { currentUserId, isForbidden } from "./current-user";
 export type SafetyReason =
   | "comments_limited"
   | "account_limited"
+  | "account_suspended"
+  | "review_removed"
   | "daily_limit_reached"
   | "links_not_allowed_yet"
   | "report_limit_reached"
@@ -27,6 +29,8 @@ export class SafetyError extends Error {
 const MESSAGE_REASONS: readonly SafetyReason[] = [
   "comments_limited",
   "account_limited",
+  "account_suspended",
+  "review_removed",
   "daily_limit_reached",
   "links_not_allowed_yet",
   "report_limit_reached",
@@ -55,6 +59,9 @@ export function failSafety(error: { code?: string; message: string }): never {
 
 export const SAFETY_ERROR_COPY: Partial<Record<SafetyReason, string>> = {
   account_limited: "Your account is limited right now, so you can't post this.",
+  account_suspended: "Your account is suspended, so you can't do this right now.",
+  review_removed:
+    "A moderator removed this review, so it can't be written again. You can still change your rating.",
   daily_limit_reached: "That's the limit for today. Try again tomorrow.",
   links_not_allowed_yet: "Links unlock after you've been here a few days.",
   report_limit_reached: "You've sent a lot of reports today. We'll get to them.",
@@ -90,6 +97,7 @@ export function reportErrorCopy(error: unknown): string {
     if (error.reason === "cannot_report_own") return "You can't report your own things.";
     if (error.reason === "forbidden") return "This isn't available to report anymore.";
     if (error.reason === "report_limit_reached") return SAFETY_ERROR_COPY.report_limit_reached!;
+    if (error.reason === "account_suspended") return SAFETY_ERROR_COPY.account_suspended!;
   }
   return "We couldn't send your report. Try again.";
 }
