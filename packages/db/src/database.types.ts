@@ -691,14 +691,14 @@ isOneToOne: false
                   ]
                 },"profiles": {
                   Row: {
-                    "avatar_url": string | null,"bio": string | null,"comment_permission": string,"country_code": string,"created_at": string,"display_name": string | null,"id": string,"is_founding_member": boolean,"is_private": boolean,"onboarded_at": string | null,"updated_at": string,"username": string | null
+                    "avatar_url": string | null,"bio": string | null,"comment_permission": string,"country_code": string,"created_at": string,"display_name": string | null,"id": string,"is_founding_member": boolean,"is_private": boolean,"onboarded_at": string | null,"updated_at": string,"username": string | null,"username_changed_at": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "avatar_url"?: string | null,"bio"?: string | null,"comment_permission"?: string,"country_code"?: string,"created_at"?: string,"display_name"?: string | null,"id": string,"is_founding_member"?: boolean,"is_private"?: boolean,"onboarded_at"?: string | null,"updated_at"?: string,"username"?: string | null
+                    "avatar_url"?: string | null,"bio"?: string | null,"comment_permission"?: string,"country_code"?: string,"created_at"?: string,"display_name"?: string | null,"id": string,"is_founding_member"?: boolean,"is_private"?: boolean,"onboarded_at"?: string | null,"updated_at"?: string,"username"?: string | null,"username_changed_at"?: string | null
                   }
                   Update: {
-                    "avatar_url"?: string | null,"bio"?: string | null,"comment_permission"?: string,"country_code"?: string,"created_at"?: string,"display_name"?: string | null,"id"?: string,"is_founding_member"?: boolean,"is_private"?: boolean,"onboarded_at"?: string | null,"updated_at"?: string,"username"?: string | null
+                    "avatar_url"?: string | null,"bio"?: string | null,"comment_permission"?: string,"country_code"?: string,"created_at"?: string,"display_name"?: string | null,"id"?: string,"is_founding_member"?: boolean,"is_private"?: boolean,"onboarded_at"?: string | null,"updated_at"?: string,"username"?: string | null,"username_changed_at"?: string | null
                   }
                   Relationships: [
                     
@@ -907,6 +907,26 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"username_holds": {
+                  Row: {
+                    "held_until": string,"name": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "held_until": string,"name": string,"user_id": string
+                  }
+                  Update: {
+                    "held_until"?: string,"name"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "username_holds_user_id_fkey"
+      columns: ["user_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"watchlist": {
                   Row: {
                     "added_at": string,"title_id": number,"user_id": string
@@ -1020,7 +1040,8 @@ isOneToOne: false
 "is_private": boolean,
 "onboarded_at": string | null,
 "updated_at": string,
-"username": string | null
+"username": string | null,
+"username_changed_at": string | null
             }
                           SetofOptions: {
         from: "*"
@@ -1334,6 +1355,9 @@ isOneToOne: false
                            },
 "update_list":
 { Args: { "p_collaborative": boolean,"p_description": string,"p_list_id": number,"p_name": string,"p_ranked": boolean }; Returns: undefined
+                           },
+"username_redirect":
+{ Args: { "p_name": string }; Returns: string
                            },
 "wrapped_today":
 { Args: Record<PropertyKey, never>; Returns: string
