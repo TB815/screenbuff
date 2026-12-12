@@ -97,3 +97,22 @@ describe("safetyErrorCopy for saving a review", () => {
     expect(safetyErrorCopy(new Error("offline"), { fallback })).toBe(fallback);
   });
 });
+
+describe("suspended accounts and removed reviews", () => {
+  it("recognises both database errors", () => {
+    expect(safetyErrorFrom({ message: "account_suspended" })?.reason).toBe("account_suspended");
+    expect(safetyErrorFrom({ message: "review_removed" })?.reason).toBe("review_removed");
+  });
+
+  it("says why the save or report didn't go through", () => {
+    expect(safetyErrorCopy(new SafetyError("account_suspended"))).toBe(
+      "Your account is suspended, so you can't do this right now.",
+    );
+    expect(safetyErrorCopy(new SafetyError("review_removed"))).toBe(
+      "A moderator removed this review, so it can't be written again. You can still change your rating.",
+    );
+    expect(reportErrorCopy(new SafetyError("account_suspended"))).toBe(
+      "Your account is suspended, so you can't do this right now.",
+    );
+  });
+});

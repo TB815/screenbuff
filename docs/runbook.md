@@ -212,10 +212,10 @@ Every notice tells people to email `support@screenbuff.app`. If someone writes i
 
 ### What people see
 
-- **Removed review:** the text goes, the star rating stays. **Removed comment or list:** hidden from everyone except its author. **Removed profile:** loses its name, bio and username. The person picks a new username next time they open the app, and the old one is kept so nobody can take it.
+- **Removed review:** the text goes, the star rating stays. The author can't write that review again on the same log (they see "A moderator removed this review, so it can't be written again."). Undo puts the original back. **Removed comment or list:** hidden from everyone except its author. **Removed profile:** loses its name, bio and username. The person picks a new username next time they open the app, and the old one is kept so nobody can take it.
 - **A notice** appears across the top of their home screen the next time they open the app, for example "Your review of Heat was removed because it broke the community guidelines (harassment). If you think we got this wrong, email support@screenbuff.app."
 - **Limited (7 days):** they can still log, rate, like and follow, but can't write review text or comments, make or rename lists, or change their name or bio. They see "Your account is limited right now, so you can't post this."
-- **Suspended (14 days):** they can't sign in. The sign-in screen says "This account is suspended. If you think we got this wrong, email support@screenbuff.app." Their profile and everything they made is hidden from everyone. When the 14 days pass, everything comes back by itself.
+- **Suspended (14 days):** they can't sign in. If they were already signed in, they can't post, follow, report or notify anyone from that moment, even before the app signs them out. The sign-in screen says "This account is suspended. If you think we got this wrong, email support@screenbuff.app." Their profile and everything they made is hidden from everyone. When the 14 days pass, everything comes back by itself.
 - **Banned:** the same as suspended, but forever. A banned person can't sign in, so they can't delete their account themselves. If they want it gone, they can email `support@screenbuff.app`; tell Claude and it will be deleted for them.
 - Other people who open a suspended, banned or blocking person's profile see only "This account isn't available.", so nobody can tell the reasons apart.
 - **Reporters stay anonymous.** Only staff can see who reported something.
