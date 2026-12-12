@@ -17,6 +17,8 @@ export async function GET(
   if (!viewer?.viewerId) return signInNeeded();
   const { year, slide } = await params;
   if (!/^\d{4}$/.test(year) || !/^\d{1,2}$/.test(slide)) return hiddenCard();
+  // No Wrapped can exist outside these years; don't ask the database.
+  if (Number(year) < 2000 || Number(year) > 2100) return hiddenCard();
   let wrapped;
   try {
     wrapped = await getWrapped(viewer.client, Number(year));

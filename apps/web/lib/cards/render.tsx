@@ -1,11 +1,15 @@
 import "server-only";
-// The share-card layouts (docs/design/system/share_cards/), drawn to PNG with next/og.
-// next/og can't read CSS variables, so colours come from the design tokens directly.
+// The share-card layouts (docs/design/system/share_cards/), drawn with Satori (layout to SVG) and
+// resvg (SVG to PNG). These are what next/og uses inside, called directly so emoji come from the
+// bundled Twemoji files instead of being downloaded. Satori can't read CSS variables, so colours
+// come from the design tokens directly.
+import { Resvg } from "@resvg/resvg-js";
 import type { CardShape } from "@screenbuff/db";
 import { APP_NAME } from "@screenbuff/config";
 import { themes } from "@screenbuff/ui/tokens";
-import { ImageResponse } from "next/og";
 import type { CSSProperties, ReactNode } from "react";
+import satori from "satori";
+import { emojiDataUrl } from "./emoji";
 import { cardFonts } from "./fonts";
 import {
   CARD_SIZES,
@@ -24,12 +28,14 @@ const c = themes.dark;
 const BLOCK = { bg: "#E8DCC2", fg: "#171615" };
 const WORDMARK = APP_NAME.toLowerCase();
 
+// Each family's latin-ext file is loaded under its own "… Ext" name (Satori only uses one file
+// per name and weight), listed second so accented letters come from the same design.
 const FONT = {
-  fat: "Bagel Fat One",
-  display: "Gabarito",
-  ui: "Figtree",
-  review: "Newsreader",
-  mono: "JetBrains Mono",
+  fat: "Bagel Fat One, Bagel Fat One Ext",
+  display: "Gabarito, Gabarito Ext",
+  ui: "Figtree, Figtree Ext",
+  review: "Newsreader, Newsreader Ext",
+  mono: "JetBrains Mono, JetBrains Mono Ext",
 } as const;
 
 /** Text cut to `lines` lines with "…", and long words broken, so it never leaves its box. */
@@ -46,6 +52,32 @@ function mono(size: number, color: string = c.textMuted): CSSProperties {
     textTransform: "uppercase",
     color,
   };
+}
+
+/**
+ * A mono overline such as "@dana watched": the fixed words in capitals as in the design, the
+ * @username in its real case.
+ */
+function Overline({
+  text,
+  username,
+  size,
+  color = c.textMuted,
+}: {
+  text: string;
+  username: string;
+  size: number;
+  color?: string;
+}) {
+  const at = `@${username}`;
+  const handle = text.startsWith(`${at}'s`) ? `${at}'s` : at;
+  const rest = text.startsWith(handle) ? text.slice(handle.length) : text;
+  return (
+    <div style={{ ...mono(size, color), display: "flex", flexWrap: "wrap" }}>
+      {rest === text ? null : <span style={{ textTransform: "none" }}>{handle}</span>}
+      <span style={{ whiteSpace: "pre" }}>{rest}</span>
+    </div>
+  );
 }
 
 /** Scale for each shape: story is the design's own size. */
@@ -69,6 +101,7 @@ function Frame({
         height,
         display: "flex",
         flexDirection: "column",
+        boxSizing: "border-box",
         padding: pad,
         backgroundColor: bg,
         color: c.text,
@@ -191,6 +224,7 @@ function Poster({
         display: "flex",
         flexDirection: "column",
         justifyContent: "space-between",
+        boxSizing: "border-box",
         padding: pad,
         backgroundColor: BLOCK.bg,
         color: BLOCK.fg,
@@ -252,6 +286,7 @@ function Sticker({ text, size, tilt = 4 }: { text: string; size: number; tilt?: 
         fontSize: size,
         backgroundColor: c.sticker,
         color: c.onSticker,
+        boxSizing: "border-box",
         padding: `${size * 0.45}px ${size * 0.85}px`,
         borderRadius: 999,
         transform: `rotate(${tilt}deg)`,
@@ -310,6 +345,7 @@ function ReviewCard({
         marginTop: (link ? 32 : 72) * s,
         backgroundColor: c.surface1,
         borderRadius: 28 * s,
+        boxSizing: "border-box",
         padding: 48 * s,
       }}
     >
@@ -337,13 +373,14 @@ function ReviewCard({
         display: "flex",
         flexDirection: "column",
         gap: 28 * s,
+        boxSizing: "border-box",
         paddingTop: link ? 0 : 24 * s,
         flexGrow: link ? 0 : 1,
         flexShrink: 1,
         minWidth: 0,
       }}
     >
-      <div style={mono(24 * s)}>{p.heading}</div>
+      <Overline text={p.heading} username={p.username} size={24 * s} />
       <div
         style={{
           ...clamp(link ? 2 : 3),
@@ -410,6 +447,7 @@ function Top5Card({ p, shape }: { p: Top5CardProps; shape: CardShape }) {
         flexDirection: "column",
         backgroundColor: c.surface1,
         borderRadius: 28 * s,
+        boxSizing: "border-box",
         padding: `${(link ? 8 : 28) * s}px ${48 * s}px`,
         marginTop: link ? 0 : 56 * s,
         flexGrow: link ? 1 : 0,
@@ -423,6 +461,7 @@ function Top5Card({ p, shape }: { p: Top5CardProps; shape: CardShape }) {
             alignItems: "center",
             gap: 44 * s,
             height: rowHeight,
+            boxSizing: "border-box",
             borderTop: `${Math.max(1, 2 * s)}px solid ${i === 0 ? "transparent" : c.border}`,
           }}
         >
@@ -460,7 +499,7 @@ function Top5Card({ p, shape }: { p: Top5CardProps; shape: CardShape }) {
   );
   const title = (
     <div style={{ display: "flex", flexDirection: "column", gap: 16 * s }}>
-      <div style={mono(24 * s)}>{p.heading}</div>
+      <Overline text={p.heading} username={p.username} size={24 * s} />
       <div
         style={{
           ...clamp(link ? 3 : 2),
@@ -541,7 +580,11 @@ function ListCard({ p, shape, images }: { p: ListCardProps; shape: CardShape; im
         flexGrow: link ? 1 : 0,
       }}
     >
-      <div style={mono(24 * s)}>{`@${p.username}'s list · ${p.countLabel}`}</div>
+      <Overline
+        text={`@${p.username}'s list · ${p.countLabel}`}
+        username={p.username}
+        size={24 * s}
+      />
       <div
         style={{
           ...clamp(link ? 4 : 3),
@@ -596,7 +639,12 @@ function FavoritesCard({
 }) {
   const s = SCALE[shape];
   const link = shape === "link";
-  const posterWidth = shape === "link" ? 196 : 168;
+  // Fewer than five posters grow to fill the row (up to a size that still fits the height).
+  const gap = 20;
+  const inner = CARD_SIZES[shape].width - 2 * Math.round(80 * s);
+  const count = Math.max(1, p.posters.length);
+  const largest = shape === "story" ? 300 : shape === "square" ? 220 : 196;
+  const posterWidth = Math.min(largest, Math.floor((inner - gap * (count - 1)) / count));
   return (
     <Frame shape={shape}>
       <div
@@ -611,8 +659,15 @@ function FavoritesCard({
       >
         {p.heading}
       </div>
-      <div style={{ display: "flex", marginTop: "auto", marginBottom: link ? 24 : 72 * s }}>
-        <PosterRow posters={p.posters} images={images} width={posterWidth} gap={link ? 20 : 20} />
+      <div
+        style={{
+          display: "flex",
+          justifyContent: "center",
+          marginTop: "auto",
+          marginBottom: link ? 24 : 72 * s,
+        }}
+      >
+        <PosterRow posters={p.posters} images={images} width={posterWidth} gap={gap} />
       </div>
       <Footer shape={shape} username={p.username} host={p.host} />
     </Frame>
@@ -639,6 +694,7 @@ function WrappedSlideCard({ p, shape }: { p: WrappedCardProps; shape: CardShape 
               display: "flex",
               fontWeight: 700,
               fontSize: 40 * s,
+              boxSizing: "border-box",
               padding: `${18 * s}px ${34 * s}px`,
               borderRadius: 999,
               backgroundColor: p.tone === "sticker" ? c.accent : c.sticker,
@@ -741,8 +797,18 @@ function postersOf(p: CardProps): CardPoster[] {
   return [];
 }
 
+/**
+ * Satori asks for anything its fonts can't draw. Emoji come from the bundled Twemoji files;
+ * nothing else is ever looked up (props.ts has already left out characters the fonts lack), so
+ * drawing a card makes no network call.
+ */
+async function localAsset(code: string, segment: string): Promise<string | []> {
+  if (code !== "emoji") return [];
+  return emojiDataUrl(segment) ?? [];
+}
+
 /** Draws the card as a PNG. */
-export async function drawCard(p: CardProps, shape: CardShape): Promise<ArrayBuffer> {
+export async function drawCard(p: CardProps, shape: CardShape): Promise<Uint8Array> {
   const urls = [...new Set(postersOf(p).flatMap((poster) => (poster.path ? [poster.path] : [])))];
   const [fonts, fetched] = await Promise.all([
     cardFonts(),
@@ -750,12 +816,13 @@ export async function drawCard(p: CardProps, shape: CardShape): Promise<ArrayBuf
   ]);
   const images: Images = new Map(fetched.flatMap(([url, data]) => (data ? [[url, data]] : [])));
   const { width, height } = CARD_SIZES[shape];
-  // Drawn in full before answering, so a drawing error is a clean 500, not half an image.
-  return new ImageResponse(<Card p={p} shape={shape} images={images} />, {
+  const svg = await satori(<Card p={p} shape={shape} images={images} />, {
     width,
     height,
     fonts,
-  }).arrayBuffer();
+    loadAdditionalAsset: localAsset,
+  });
+  return new Resvg(svg, { fitTo: { mode: "width", value: width } }).render().asPng();
 }
 
 /** The card as a response. Cached only when drawn without anyone's sign-in. */
@@ -764,8 +831,12 @@ export async function cardResponse(
   shape: CardShape,
   signedIn: boolean,
 ): Promise<Response> {
+  // Drawn in full before answering, so a drawing error is a clean 500, not half an image.
   const png = await drawCard(p, shape);
-  return new Response(png, { status: 200, headers: cardHeaders(p.kind, signedIn) });
+  return new Response(new Uint8Array(png), {
+    status: 200,
+    headers: cardHeaders(p.kind, signedIn),
+  });
 }
 
 const NO_STORE = { "Cache-Control": "private, no-store" };

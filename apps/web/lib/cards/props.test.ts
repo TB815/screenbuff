@@ -2,6 +2,8 @@ import type { ListDetail, LogCard, TitleCard, WrappedSlide } from "@screenbuff/d
 import { describe, expect, it } from "vitest";
 import {
   cardHeaders,
+  cardReviewText,
+  cardSegments,
   cardText,
   favoritesCardProps,
   isCardSafe,
@@ -59,9 +61,42 @@ describe("cardText", () => {
     expect(cardText("Amélie Rêve — “quiet”…", 100)).toBe("Amélie Rêve — “quiet”…");
   });
 
-  it("turns glyphs the card fonts lack into one ? each, so nothing is fetched", () => {
-    expect(cardText("hi 😀 👩‍👩‍👧 مرحبا", 100)).toBe("hi ? ? ?????");
-    expect(isCardSafe(cardText("日本語 עברית ★ \u0000", 100))).toBe(true);
+  it("keeps Latin Extended letters (the latin-ext font files)", () => {
+    for (const name of ["Tōkyō Story", "Kieślowski", "Łódź", "Şahin Ağa", "Dvořák"]) {
+      expect(cardText(name, 100)).toBe(name);
+      expect(isCardSafe(name)).toBe(true);
+    }
+    // A non-breaking hyphen (missing from the fonts) becomes a plain one.
+    expect(cardText("Spider\u2011Man", 100)).toBe("Spider-Man");
+  });
+
+  it("keeps emoji as image pieces from the bundled Twemoji files", () => {
+    const segments = cardSegments("Loved it 😍👍🏽🇺🇸");
+    const emoji = segments.filter((s) => s.kind === "emoji");
+    expect(emoji.map((s) => s.text)).toEqual(["😍", "👍🏽", "🇺🇸"]);
+    expect(emoji.map((s) => (s.kind === "emoji" ? s.file : ""))).toEqual([
+      "1f60d",
+      "1f44d-1f3fd",
+      "1f1fa-1f1f8",
+    ]);
+    expect(cardText("Loved it 😍👍🏽🇺🇸", 100)).toBe("Loved it 😍👍🏽🇺🇸");
+    // A family (ZWJ sequence) too.
+    expect(cardSegments("👩\u200d👩\u200d👧")).toEqual([
+      { kind: "emoji", text: "👩\u200d👩\u200d👧", file: "1f469-200d-1f469-200d-1f467" },
+    ]);
+  });
+
+  it("leaves out what it can't draw, rather than showing ?", () => {
+    expect(cardText("hi مرحبا there", 100)).toBe("hi there");
+    expect(cardText("日本語 עברית \u0000", 100)).toBe("");
+    // A made-up emoji sequence with no file is dropped too.
+    expect(cardText("ok \u{1f600}\u200d\u{1f680}", 100)).toBe("ok");
+  });
+
+  it("makes a review rating-only when more than a third can't be drawn", () => {
+    expect(cardReviewText("هذا الفيلم رائع جدا", 300)).toBeNull();
+    expect(cardReviewText("Great film, شكرا", 300)).toBe("Great film,");
+    expect(cardReviewText("Lovely 😍", 300)).toBe("Lovely 😍");
   });
 
   it("puts everything on one line and cuts long text with an ellipsis", () => {
@@ -202,13 +237,55 @@ describe("listCardProps", () => {
 });
 
 describe("favoritesCardProps", () => {
-  it("uses the design's heading", () => {
-    expect(favoritesCardProps("dana", "movie", [title], host).heading).toBe(
+  const five = Array.from({ length: 5 }, (_, i) => ({ ...title, id: i + 1 }));
+
+  it("says five only when there are five", () => {
+    expect(favoritesCardProps("dana", "movie", five, host).heading).toBe(
       "@dana's five favorite films",
     );
-    expect(favoritesCardProps("dana", "tv", [title], host).heading).toBe(
+    expect(favoritesCardProps("dana", "tv", five, host).heading).toBe(
       "@dana's five favorite shows",
     );
+    expect(favoritesCardProps("dana", "movie", [title], host).heading).toBe(
+      "@dana's favorite films",
+    );
+    expect(favoritesCardProps("dana", "tv", five.slice(0, 3), host).heading).toBe(
+      "@dana's favorite shows",
+    );
+  });
+});
+
+describe("text the fonts can't draw, in names", () => {
+  it("drops it from titles, leaving the block without a title when nothing is left", () => {
+    const props = reviewCardProps(log({ title: { ...title, name: "東京物語" } }), host);
+    expect(props.title).toBe("");
+    expect(props.poster.name).toBe("");
+    expect(reviewCardProps(log({ title: { ...title, name: "Tōkyō Story" } }), host).title).toBe(
+      "Tōkyō Story",
+    );
+  });
+
+  it("gives an Arabic review a rating-only card", () => {
+    const props = reviewCardProps(log({ review: "هذا الفيلم رائع جدا حقا" }), host);
+    expect(props.text).toBeNull();
+    expect(props.spoiler).toBe(false);
+    expect(props.rating).toBe(4.5);
+  });
+
+  it("falls back for a list name or episode name with nothing drawable", () => {
+    const list = {
+      id: 3,
+      name: "قائمة",
+      owner: { id: "u1", username: "dana", display_name: null, avatar_url: null },
+      entries: [],
+    } as unknown as ListDetail;
+    expect(listCardProps(list, host).name).toBe("Untitled list");
+    const top5 = top5CardProps(
+      log({ kind: "show" }),
+      [{ rank: 1, seasonNumber: 1, episodeNumber: 3, name: "第三話" }],
+      host,
+    );
+    expect(top5.picks[0]?.name).toBe("Episode 3");
   });
 });
 

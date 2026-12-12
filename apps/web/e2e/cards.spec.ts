@@ -227,6 +227,8 @@ test("card_sizes", async ({ page, browser }) => {
     // Out of range, no such thing, or not that kind of log: 404.
     await expectHidden(await page.request.get(`/card/wrapped/${lastYear}/99`));
     await expectHidden(await page.request.get(`/card/wrapped/${lastYear + 5}/1`));
+    await expectHidden(await page.request.get(`/card/wrapped/1999/1`));
+    await expectHidden(await page.request.get(`/card/wrapped/2101/1`));
     await expectHidden(await visitor.request.get(`/card/review/999999999`));
     await expectHidden(await visitor.request.get(`/card/review/abc`));
     await expectHidden(await visitor.request.get(`/card/top5/${reviewLog}`));
@@ -360,21 +362,124 @@ test("card_text_fits", async ({ page, browser }) => {
     }),
   ) as number;
   must(await db.rpc("add_to_list", { p_list_id: listId, p_title_id: amelie }));
+  // Emoji (with a skin tone, a flag and a family) and Latin Extended letters, drawn from the
+  // bundled files with no network call.
+  const emojiLog = await logTitle(db, {
+    titleId: amelie,
+    kind: "movie",
+    review: "Like Tōkyō Story by way of Kieślowski, shot in Łódź. Loved it 😍👍🏽🇺🇸👩‍👩‍👧",
+  });
 
   const visitor = await signedOut(browser);
   try {
     // The seeded titles have no poster, so every card here draws the coloured title block.
-    for (const path of [
-      `/card/review/${longLog}`,
-      `/card/review/${arabicLog}`,
-      `/card/list/${listId}`,
-    ]) {
+    const cards = [
+      [`/card/review/${longLog}`, "fits-long-review"],
+      [`/card/review/${arabicLog}`, "fits-arabic-review"],
+      [`/card/list/${listId}`, "fits-long-list-name"],
+      [`/card/review/${emojiLog}`, "fits-emoji-latin-ext"],
+    ] as const;
+    for (const [path, sample] of cards) {
       for (const shape of SHAPES) {
-        const response = await visitor.request.get(`${path}?shape=${shape}`);
-        await expectCard(response, shape, `fits-${path.split("/")[2]}-${path.split("/")[3]}`);
+        await expectCard(await visitor.request.get(`${path}?shape=${shape}`), shape, sample);
       }
     }
   } finally {
     await visitor.close();
+  }
+});
+
+/** The seeded staff account (supabase/seed.sql), signed in with its seed password. */
+async function staffApi(): Promise<SupabaseClient> {
+  const { url, anonKey } = supabaseSettings();
+  const db = createClient(url, anonKey, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+  const { error } = await db.auth.signInWithPassword({
+    email: "e2e_staff@example.test",
+    password: "password123",
+  });
+  if (error) throw new Error(error.message);
+  return db;
+}
+
+test("cards_follow_moderation", async ({ page, browser }) => {
+  test.setTimeout(180_000);
+  const a = await userOn(page);
+  const owner = await apiAs(page.context());
+  const amelie = await titleId(owner.db, "movie", AMELIE_TMDB);
+  const intermission = await titleId(owner.db, "movie", INTERMISSION_TMDB);
+  const removedLog = await logTitle(owner.db, {
+    titleId: amelie,
+    kind: "movie",
+    review: `Rude words ${random()}`,
+  });
+  const keptLog = await logTitle(owner.db, {
+    titleId: intermission,
+    kind: "movie",
+    review: `Fine words ${random()}`,
+  });
+
+  const b = await otherUser(browser); // follows A, and reports
+  const follower = await apiAs(b.context);
+  must(await follower.db.rpc("follow_user", { p_username: a.username }));
+  const staff = await staffApi();
+
+  const visitor = await signedOut(browser);
+  let suspension: number | null = null;
+  try {
+    // A moderator removes one review's text: its card is still drawn, rating only.
+    must(
+      await follower.db.rpc("report_content", {
+        p_kind: "review",
+        p_id: String(removedLog),
+        p_reason: "harassment",
+        p_note: null,
+      }),
+    );
+    must(
+      await staff.rpc("mod_act", {
+        p_case_key: `review:${removedLog}`,
+        p_remove: true,
+        p_strike: null,
+        p_reason: "harassment",
+      }),
+    );
+    const removed = must(
+      await owner.db.from("logs").select("review").eq("id", removedLog).single(),
+    ) as { review: string | null };
+    expect(removed.review).toBeNull();
+    await expectCard(
+      await visitor.request.get(`/card/review/${removedLog}?shape=square`),
+      "square",
+      "review-removed",
+    );
+
+    // A is suspended: their cards are gone for signed-out visitors and for followers.
+    const keptPath = `/card/review/${keptLog}?shape=square`;
+    await expectCard(await b.page.request.get(keptPath), "square");
+    must(
+      await follower.db.rpc("report_content", {
+        p_kind: "review",
+        p_id: String(keptLog),
+        p_reason: "spam",
+        p_note: null,
+      }),
+    );
+    suspension = must(
+      await staff.rpc("mod_act", {
+        p_case_key: `review:${keptLog}`,
+        p_remove: false,
+        p_strike: "suspend",
+        p_reason: "spam",
+      }),
+    ) as number;
+    await expectHidden(await visitor.request.get(keptPath));
+    await expectHidden(await b.page.request.get(keptPath));
+    await expectHidden(await visitor.request.get(`/card/review/${removedLog}`));
+  } finally {
+    await visitor.close();
+    // Lift the suspension, so the clean-up after the test can sign in and delete the account.
+    if (suspension !== null) must(await staff.rpc("mod_undo", { p_action_id: suspension }));
   }
 });
