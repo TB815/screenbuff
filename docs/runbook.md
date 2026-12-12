@@ -380,22 +380,7 @@ Both `ci` and `mobile-e2e` must have run green at least once (GitHub → **Actio
 
 ### 6. Full app test before launch
 
-Do this near launch, once the app is close to finished, as one thorough pass over everything. You don't need your own Letterboxd, IMDb or Trakt history: Claude can make a pretend export file, and beta testers can bring the real ones.
-
-**Import and export (piece 4):**
-
-1. **A big import finishes on its own.** On the live site, import a file with a few thousand entries, including TV shows, and leave it. Ask Claude for a pretend Trakt or Letterboxd file of that size. It should finish without you touching anything. While it runs, watch the function's logs (Supabase dashboard, **Edge Functions**, `import`, **Logs**) for `WORKER_LIMIT` or CPU-time errors. If you see them, set `IMPORT_BUDGET_MS` lower (see "Import and export" above, try `60000`) and import again. This needs the real server: there the rounds start each other with the secret, and Supabase's time and CPU limits only apply there.
-2. **Real files from each site.** Import a real export from Letterboxd, IMDb and Trakt. The Trakt format and the "Favorite Films" part of Letterboxd's `profile.csv` were built from documentation only, so a real file is the only way to confirm them. Ask beta testers who already use those sites, or make free accounts and log a few movies.
-3. **Download your data.** In Settings, download your data and open `diary.csv` to see it looks right. If you are willing, also try importing that zip into Letterboxd's own importer.
-4. **On a phone.** The `import_and_export` test flow already runs in CI (the `mobile-e2e` check drives the app on an Android emulator). On a real phone, pick a file to import and share the download.
-
-**Stats, Wrapped and sharing (piece 7):**
-
-1. **Your own Stats tab.** Open your own profile's Stats tab on the live site and check the numbers look right.
-2. **Share a card on real phones.** On a real iPhone and a real Android phone, tap Share a card: the system share sheet should open, and Save Image should work from it. On Android, pressing Back should close the share sheet, then close Wrapped.
-3. **Share on the website.** On iPhone Safari and Android Chrome, tap the Share button on a card: the phone's share sheet should open. If the phone refuses, the card should download and the link should be copied instead.
-4. **Link previews.** Paste a public review's link into iMessage, Slack and X (Twitter) and check the card shows as the preview.
-5. **Cards on the real site.** Open a card address (for example `/card/review/{logId}?shape=story`) on the deployed site and check it is a tall 1080 by 1920 picture with the text and emoji drawn, not blank or missing letters.
+Near launch, once the app is close to finished, Tyler and Claude go through `docs/launch-test-checklist.md` together, one line at a time. It covers every feature on the website and both phones, including the hands-on checks left over from earlier pieces (big and real imports, real-phone sharing, link previews, the two-account checks). Add new checks to that file as each piece is finished.
 
 ### 7. Safety tools (piece 5)
 
