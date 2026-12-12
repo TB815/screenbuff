@@ -10,6 +10,7 @@ import {
   getWatchlist,
   getWrappedYears,
   tabFrom,
+  usernameRedirect,
   WATCHLIST_PAGE_SIZE,
   type DiaryEntry,
   type FollowCounts,
@@ -18,7 +19,7 @@ import {
   type WatchlistCard,
 } from "@screenbuff/db";
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import {
   notFoundMetadata,
   previewMetadata,
@@ -80,7 +81,12 @@ export default async function ProfilePage({ params, searchParams }: Params) {
     searchParams,
   ]);
   const access = await loadProfileAccess(username);
-  if (!access) notFound();
+  if (!access) {
+    // A username changed in the last 30 days forwards to the new one.
+    const current = await usernameRedirect(await createClient(), username).catch(() => null);
+    if (current) redirect(`/u/${current}${tabParam ? `?tab=${encodeURIComponent(tabParam)}` : ""}`);
+    notFound();
+  }
   const { profile, viewer, followState, canSee, relationship } = access;
   // Nothing else about them is sent to the page (it would tell a blocked person who they are).
   if (relationship === "unavailable") return <UnavailableProfile />;

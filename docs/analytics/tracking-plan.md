@@ -38,7 +38,9 @@ Each chart has a one-line description. Charts for features that aren't built yet
 |---|---|---|
 | `signed_up` | Someone picks their first username, which is when they've truly joined | — |
 | `signed_in` | Someone enters a correct sign-in code (or finishes Google/Apple sign-in) | `method`: `email_code`, `google`, `apple` |
-| `username_claimed` | Someone picks or changes their username | — |
+| `username_claimed` | Someone picks their first username | — |
+| `username_changed` | Someone changes their username in Edit profile | — |
+| `profile_edited` | Someone saves a new name or bio in Edit profile | — |
 | `signed_out` | Someone signs out | — |
 | `account_deleted` | Someone deletes their account | — |
 
