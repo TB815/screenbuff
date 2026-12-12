@@ -17,8 +17,9 @@ import {
 } from "@screenbuff/db";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { decodeParam } from "../../../lib/loaders";
+import { notFoundMetadata, previewMetadata, profileLd, profilePreview, siteUrl } from "../../../lib/seo";
 import { createClient } from "../../../lib/supabase/server";
+import { JsonLd } from "../../components/JsonLd";
 import { loadProfileAccess } from "./access";
 import { BlockedProfile, UnavailableProfile } from "./ProfileStates";
 import { ProfileView } from "./ProfileView";
@@ -26,8 +27,29 @@ import { ProfileView } from "./ProfileView";
 type Params = { params: Promise<{ username: string }>; searchParams: Promise<{ tab?: string }> };
 
 export async function generateMetadata({ params }: Params): Promise<Metadata> {
-  const { username } = await params;
-  return { title: `@${decodeParam(username)}` };
+  const access = await loadProfileAccess((await params).username);
+  if (!access) return notFoundMetadata();
+  const { profile, canSee, relationship } = access;
+  // Only a public profile the visitor can see is indexed and gets a card. Blocked, suspended and
+  // private accounts never are, whoever is looking.
+  const visible = canSee && (relationship === "ok" || relationship === "self");
+  const open = visible && !profile.is_private;
+  let favoritesMedia: "movie" | "tv" | null = null;
+  if (open) {
+    // The favorites card only exists when there is something on it.
+    const favorites = await getFavorites(await createClient(), profile.id).catch(() => null);
+    favoritesMedia = favorites?.movie.length ? "movie" : favorites?.tv.length ? "tv" : null;
+  }
+  return previewMetadata(
+    profilePreview(siteUrl(), {
+      username: access.username,
+      displayName: open ? profile.display_name : null,
+      bio: open ? profile.bio : null,
+      isPrivate: profile.is_private,
+      visible,
+      favoritesMedia,
+    }),
+  );
 }
 
 export default async function ProfilePage({ params, searchParams }: Params) {
@@ -87,15 +109,22 @@ export default async function ProfilePage({ params, searchParams }: Params) {
       : Promise.resolve<WatchlistCard[]>([]),
   ]);
   return (
-    <ProfileView
-      {...shared}
-      tab={tab}
-      favorites={favorites ?? { movie: [], tv: [] }}
-      reviews={reviews}
-      diary={diary}
-      lists={lists}
-      sharedLists={sharedLists}
-      watchlist={watchlist}
-    />
+    <>
+      {profile.is_private ? null : (
+        <JsonLd
+          data={profileLd(siteUrl(), { username: access.username, displayName: profile.display_name })}
+        />
+      )}
+      <ProfileView
+        {...shared}
+        tab={tab}
+        favorites={favorites ?? { movie: [], tv: [] }}
+        reviews={reviews}
+        diary={diary}
+        lists={lists}
+        sharedLists={sharedLists}
+        watchlist={watchlist}
+      />
+    </>
   );
 }
