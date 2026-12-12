@@ -1206,6 +1206,12 @@ isOneToOne: false
               "limited_until": string,"standing": string,"suspended_until": string
             }[]
                            },
+"my_wrapped":
+{ Args: { "p_year": number }; Returns: Json
+                           },
+"my_wrapped_years":
+{ Args: Record<PropertyKey, never>; Returns: (number)[]
+                           },
 "person_unavailable":
 { Args: { "p_user": string }; Returns: boolean
                            },
@@ -1310,6 +1316,9 @@ isOneToOne: false
                            },
 "update_list":
 { Args: { "p_collaborative": boolean,"p_description": string,"p_list_id": number,"p_name": string,"p_ranked": boolean }; Returns: undefined
+                           },
+"wrapped_today":
+{ Args: Record<PropertyKey, never>; Returns: string
                            }
           }
           Enums: {
