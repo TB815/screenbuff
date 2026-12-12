@@ -237,7 +237,7 @@ The six safety events (`report_sent`, `user_muted`, `muted_word_added`, `comment
 
 ## Stats, Wrapped and sharing (piece 7)
 
-Piece 7 adds a Stats tab on every profile, a year-end "Wrapped" recap, picture cards people can share (reviews, Top 5s, lists, favorites, Wrapped slides), a Best Episodes page for each show, and the search-engine basics (page titles, link previews, `robots.txt`, sitemaps). Plan: `docs/superpowers/plans/2026-12-12-stats-wrapped-sharing-seo.md`. It shipped as two pull requests: #22 (the database and shared code, merged 2026-12-12) and the screens pull request (web and phone, still to merge).
+Piece 7 adds a Stats tab on every profile, a year-end "Wrapped" recap, picture cards people can share (reviews, Top 5s, lists, favorites, Wrapped slides), a Best Episodes page for each show, and the search-engine basics (page titles, link previews, and the files that tell Google what to list; see "Search engines" below). Plan: `docs/superpowers/plans/2026-12-12-stats-wrapped-sharing-seo.md`. It is split into two pull requests: #22 (the database and shared code, merged 2026-12-12) and the screens pull request (web and phone, still to merge).
 
 ### How hours are counted
 
@@ -250,9 +250,9 @@ Piece 7 adds a Stats tab on every profile, a year-end "Wrapped" recap, picture c
 
 ### Wrapped
 
-- Wrapped opens for everyone on **1 December** (US Eastern time). Before that, only staff (you, as `tylerb`) can open it, so you can look at it early.
+- This year's Wrapped opens for everyone on **1 December** (US Eastern time). Past years' Wrapped can be opened any time. Before 1 December, only staff (you, as `tylerb`) can open this year's: go to your profile's Stats tab, then tap the Wrapped card.
 - There is no setting to switch on; it appears on the Stats tab and has its own screen.
-- A testing aid for Claude only: the database has a setting called `screenbuff.today` that makes Wrapped think it is a different date (read by `public.wrapped_today()`). It is never set on the live database.
+- A testing aid for Claude only: the database has a setting called `screenbuff.today` that makes Wrapped think it is a different date. It is never set on the live database.
 
 **Each 1 December:**
 
@@ -261,11 +261,13 @@ Piece 7 adds a Stats tab on every profile, a year-end "Wrapped" recap, picture c
 
 ### Looking at a share card in a browser
 
-Every card is just a picture at an address starting with `/card/`. Paste the address into a browser to see it. For example, a public review's card is `https://screenbuff.vercel.app/card/review/{logId}?shape=story` (a tall 1080 by 1920 picture; use `?shape=square` for the square one). Cards for private accounts don't draw.
+Every card is just a picture at an address starting with `/card/`. Paste the address into a browser to see it. For example, a public review's card is `https://screenbuff.vercel.app/card/review/{logId}?shape=story` (a tall 1080 by 1920 picture; use `?shape=square` for the square one). Cards for private accounts only show to the owner and to people who follow that account.
 
 Cards are drawn on the server from fonts and emoji pictures that ship with the app. Writing systems without a bundled font (Arabic, Hebrew, Chinese, Japanese, Korean and a few others) are left out of the picture; a review that is mostly in one of those shows the star rating only. The emoji pictures are Twemoji, credited in `docs/credits.md`.
 
 ### Search engines (SEO)
+
+SEO ("search engine optimization") just means making the site easy for Google and others to find and list. Two plain files help: `robots.txt` tells search engines which pages they may look at, and the sitemap is a list of all the public pages, so they don't miss any.
 
 - The website reads `NEXT_PUBLIC_SITE_URL` (default `https://screenbuff.vercel.app`) and `NEXT_PUBLIC_SITE_INDEXING` (default off). The phone app reads `EXPO_PUBLIC_SITE_URL` and `EXPO_PUBLIC_SITE_INDEXING` for the links it shares.
 - While indexing is off, every page tells search engines to stay away. Preview deployments (the test copies Vercel makes for pull requests) are always kept out, whatever the setting.
@@ -274,6 +276,7 @@ Cards are drawn on the server from fonts and emoji pictures that ship with the a
 
 ### For Claude / developers
 
+- **Wrapped date:** the date comes from `public.wrapped_today()`, which reads the `screenbuff.today` setting if it is set.
 - **Migrations:** `20261213000000_stats` and `20261213000001_wrapped` are live (PR #22). `20261213000002` (sitemap helpers, and `best_episodes` with fans) ships with the screens pull request. The website deploys about ten minutes before `deploy-db` applies it, so the code has fallbacks for that gap, marked "remove later" (the missing `fans` column and the missing sitemap functions). **Follow-up:** once the screens pull request's migration is live, remove those fallbacks.
 - **Share cards** use `satori` and `@resvg/resvg-js` (a native add-on; Vercel runs its Linux build). Fonts are `@fontsource` latin and latin-ext only.
 - **Phone gaps:** the phone share sheet has no "Copy link" or "Save image" buttons (`expo-clipboard` and `expo-media-library` aren't installed). The system share sheet offers Save Image instead.
@@ -377,10 +380,11 @@ Do this near launch, once the app is close to finished, as one thorough pass ove
 
 **Stats, Wrapped and sharing (piece 7):**
 
-1. **Share a card on real phones.** On a real iPhone and a real Android phone, tap Share a card: the system share sheet should open, and Save Image should work from it. On Android, pressing Back should close the share sheet, then close Wrapped.
-2. **Share on the website.** On iPhone Safari and Android Chrome, tap the Share button on a card: the phone's share sheet should open. If the phone refuses, the card should download and the link should be copied instead.
-3. **Link previews.** Paste a public review's link into iMessage, Slack and X (Twitter) and check the card shows as the preview.
-4. **Cards on the real site.** Open a card address (for example `/card/review/{logId}?shape=story`) on the deployed site and check it is a tall 1080 by 1920 picture with the text and emoji drawn, not blank or missing letters.
+1. **Your own Stats tab.** Open your own profile's Stats tab on the live site and check the numbers look right.
+2. **Share a card on real phones.** On a real iPhone and a real Android phone, tap Share a card: the system share sheet should open, and Save Image should work from it. On Android, pressing Back should close the share sheet, then close Wrapped.
+3. **Share on the website.** On iPhone Safari and Android Chrome, tap the Share button on a card: the phone's share sheet should open. If the phone refuses, the card should download and the link should be copied instead.
+4. **Link previews.** Paste a public review's link into iMessage, Slack and X (Twitter) and check the card shows as the preview.
+5. **Cards on the real site.** Open a card address (for example `/card/review/{logId}?shape=story`) on the deployed site and check it is a tall 1080 by 1920 picture with the text and emoji drawn, not blank or missing letters.
 
 ### 7. Safety tools (piece 5)
 
