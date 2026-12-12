@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   BarList,
+  Chip,
   ShareSheet,
   StatTile,
   StatsView,
@@ -84,6 +85,23 @@ describe("StatTile and BarList", () => {
   });
   it("copes with an empty list", () => {
     wrap(<BarList items={[]} />);
+  });
+});
+
+describe("Chip layout", () => {
+  it("keeps a 44pt tap target but lays out at the pill height, with the focus ring on the pill", () => {
+    wrap(<Chip>Story</Chip>);
+    const button = screen.getByRole("button", { name: "Story" });
+    expect(getComputedStyle(button).marginTop).toBe("-4px");
+    expect(getComputedStyle(button).marginBottom).toBe("-4px");
+    expect(getComputedStyle(button).height).toBe("44px");
+    const pill = screen.getByTestId("chip-pill");
+    expect(getComputedStyle(pill).height).toBe("36px");
+    expect(pill.getAttribute("data-focused")).toBeNull();
+    fireEvent.focus(button);
+    expect(pill.getAttribute("data-focused")).toBe("true");
+    expect(getComputedStyle(pill).outlineWidth).toBe("2px");
+    expect(getComputedStyle(button).outlineWidth).not.toBe("2px");
   });
 });
 
