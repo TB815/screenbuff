@@ -101,6 +101,10 @@ Each chart has a one-line description. Charts for features that aren't built yet
 |---|---|---|
 | `share_card_shared` | Shares a card | `kind`: `review`, `top5`, `list`, `favorites`, `wrapped` |
 | `wrapped_viewed` | Opens their year-in-review | `year` |
+| `stats_viewed` | Opens a profile's Stats tab | `own`: true or false |
+| `wrapped_opened` | Plays their Wrapped | `year` |
+| `wrapped_slide_shared` | Shares a Wrapped slide | `slide`: 1 to 5 |
+| `share_card_created` | Shares, downloads or copies the link for a card | `kind`: `review`, `top5`, `list`, `favorites`, `wrapped`; `shape`: `story`, `square`; `method`: `share`, `download`, `copy_link` |
 
 ### Watching (piece 8)
 

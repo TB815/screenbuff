@@ -108,9 +108,16 @@ describe("Chip layout", () => {
 describe("WrappedCard", () => {
   it("shows overline, value, label and sticker", () => {
     wrap(
-      <WrappedCard tone="accent" overline="Your 2026" value="245" label="logged" sticker="top 4%" />,
+      <WrappedCard
+        tone="accent"
+        overline="Your 2026"
+        value="245"
+        label="logged"
+        sticker="top 4%"
+      />,
     );
-    for (const t of ["Your 2026", "245", "logged", "top 4%"]) expect(screen.getByText(t)).toBeTruthy();
+    for (const t of ["Your 2026", "245", "logged", "top 4%"])
+      expect(screen.getByText(t)).toBeTruthy();
   });
 });
 
@@ -137,7 +144,17 @@ describe("StatsView", () => {
     expect(screen.queryByText("How you rate")).toBeNull();
   });
   it("leaves out sections with nothing in them", () => {
-    wrap(view({ stats: { ...full, genres: [], actors: [], directors: [], ratingCounts: new Array(10).fill(0) } }));
+    wrap(
+      view({
+        stats: {
+          ...full,
+          genres: [],
+          actors: [],
+          directors: [],
+          ratingCounts: new Array(10).fill(0),
+        },
+      }),
+    );
     for (const t of ["Top genres", "Favorite actors", "Favorite directors", "How you rate"])
       expect(screen.queryByText(t)).toBeNull();
     expect(screen.getByText("Movies vs TV")).toBeTruthy();
@@ -159,7 +176,9 @@ describe("StatsView", () => {
   it("picks a year, or all time", () => {
     const onYearChange = vi.fn();
     wrap(view({ year: 2026, onYearChange }));
-    expect(screen.getByRole("button", { name: "All time" }).getAttribute("aria-pressed")).toBe("false");
+    expect(screen.getByRole("button", { name: "All time" }).getAttribute("aria-pressed")).toBe(
+      "false",
+    );
     expect(screen.getByRole("button", { name: "2026" }).getAttribute("aria-pressed")).toBe("true");
     fireEvent.click(screen.getByRole("button", { name: "2025" }));
     expect(onYearChange).toHaveBeenCalledWith(2025);
@@ -181,9 +200,21 @@ describe("StatsView", () => {
 });
 
 const slides: WrappedSlideData[] = [
-  { tone: "accent", overline: "Your 2026", value: "245", label: "movies and shows logged", sticker: "top 4%" },
+  {
+    tone: "accent",
+    overline: "Your 2026",
+    value: "245",
+    label: "movies and shows logged",
+    sticker: "top 4%",
+  },
   { tone: "surface", overline: "Time in the dark", value: "412h", label: "No notes." },
-  { tone: "accent", overline: "That was your year", value: "encore", label: "Go watch something.", last: true },
+  {
+    tone: "accent",
+    overline: "That was your year",
+    value: "encore",
+    label: "Go watch something.",
+    last: true,
+  },
 ];
 
 describe("WrappedPlayer", () => {
@@ -233,7 +264,9 @@ describe("WrappedPlayer", () => {
     expect(next.compareDocumentPosition(share) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
   it("answers the arrow keys on the web, and stops listening when it closes", () => {
-    const { unmount } = wrap(<WrappedPlayer slides={slides} onClose={() => {}} onShare={() => {}} />);
+    const { unmount } = wrap(
+      <WrappedPlayer slides={slides} onClose={() => {}} onShare={() => {}} />,
+    );
     act(() => {
       document.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight" }));
     });
@@ -245,6 +278,35 @@ describe("WrappedPlayer", () => {
     const remove = vi.spyOn(document, "removeEventListener");
     unmount();
     expect(remove).toHaveBeenCalledWith("keydown", expect.any(Function));
+  });
+});
+
+describe("WrappedPlayer keyboard", () => {
+  const press = (key: string, target: EventTarget = document) =>
+    act(() => {
+      target.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+    });
+  it("closes with Escape", () => {
+    const onClose = vi.fn();
+    wrap(<WrappedPlayer slides={slides} onClose={onClose} onShare={() => {}} />);
+    press("Escape");
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+  it("leaves the keys to a dialog opened on top of it (the share sheet)", () => {
+    const onClose = vi.fn();
+    wrap(
+      <>
+        <WrappedPlayer slides={slides} onClose={onClose} onShare={() => {}} />
+        <div role="dialog" aria-label="Share card">
+          <button type="button">Story</button>
+        </div>
+      </>,
+    );
+    const inside = screen.getByRole("button", { name: "Story" });
+    press("Escape", inside);
+    press("ArrowRight", inside);
+    expect(onClose).not.toHaveBeenCalled();
+    expect(screen.getByText("245")).toBeTruthy();
   });
 });
 
@@ -285,6 +347,17 @@ describe("ShareSheet", () => {
     expect(onDownload).toHaveBeenCalledTimes(1);
     expect(onCopyLink).toHaveBeenCalledTimes(1);
   });
+  it("says how sharing went", () => {
+    wrap(sheet({ message: "Saved the image and copied the link." }));
+    expect(screen.getByRole("status").textContent).toBe("Saved the image and copied the link.");
+    cleanup();
+    wrap(sheet({ message: "We couldn't make that card. Try again.", error: true }));
+    expect(screen.getByRole("alert").textContent).toBe("We couldn't make that card. Try again.");
+    cleanup();
+    wrap(sheet());
+    expect(screen.queryByRole("status")).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
   it("disables everything while busy", () => {
     const onShare = vi.fn();
     const onShapeChange = vi.fn();
@@ -308,7 +381,13 @@ describe("stats components", () => {
       <UIProvider>
         <StatTile value="214" label="Films" />
         <BarList items={[{ label: "Comedy", value: 64 }]} />
-        <WrappedCard tone="sticker" overline="Your top genre" value="comedy" label="64 of them." sticker="x" />
+        <WrappedCard
+          tone="sticker"
+          overline="Your top genre"
+          value="comedy"
+          label="64 of them."
+          sticker="x"
+        />
         {view({ year: 2026, wrappedEntry: { year: 2026, onPlay: () => {} } })}
         {view({ stats: empty, years: [] })}
         <WrappedPlayer slides={slides} onClose={() => {}} onShare={() => {}} />

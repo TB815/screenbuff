@@ -5,8 +5,10 @@ import {
   getFollowCounts,
   getRecentReviews,
   getSharedLists,
+  getProfileStats,
   getUserLists,
   getWatchlist,
+  getWrappedYears,
   tabFrom,
   WATCHLIST_PAGE_SIZE,
   type DiaryEntry,
@@ -17,14 +19,34 @@ import {
 } from "@screenbuff/db";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { notFoundMetadata, previewMetadata, profileLd, profilePreview, siteUrl } from "../../../lib/seo";
+import {
+  notFoundMetadata,
+  previewMetadata,
+  profileLd,
+  profilePreview,
+  siteUrl,
+} from "../../../lib/seo";
 import { createClient } from "../../../lib/supabase/server";
 import { JsonLd } from "../../components/JsonLd";
 import { loadProfileAccess } from "./access";
 import { BlockedProfile, UnavailableProfile } from "./ProfileStates";
-import { ProfileView } from "./ProfileView";
+import { ProfileView, type StatsPage } from "./ProfileView";
 
-type Params = { params: Promise<{ username: string }>; searchParams: Promise<{ tab?: string }> };
+type Params = {
+  params: Promise<{ username: string }>;
+  searchParams: Promise<{ tab?: string; year?: string }>;
+};
+
+/** ?year= as a year, or undefined for all time (or anything that is not a year). */
+function yearFrom(param: string | undefined): number | undefined {
+  if (!param || !/^\d{4}$/.test(param)) return undefined;
+  return Number(param);
+}
+
+/** "Dana Okafor" is "Dana"; no display name falls back to the username. */
+function firstNameOf(displayName: string | null, username: string): string {
+  return displayName?.trim().split(/\s+/)[0] || username;
+}
 
 export async function generateMetadata({ params }: Params): Promise<Metadata> {
   const access = await loadProfileAccess((await params).username);
@@ -53,7 +75,10 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
 }
 
 export default async function ProfilePage({ params, searchParams }: Params) {
-  const [{ username }, { tab: tabParam }] = await Promise.all([params, searchParams]);
+  const [{ username }, { tab: tabParam, year: yearParam }] = await Promise.all([
+    params,
+    searchParams,
+  ]);
   const access = await loadProfileAccess(username);
   if (!access) notFound();
   const { profile, viewer, followState, canSee, relationship } = access;
@@ -108,11 +133,30 @@ export default async function ProfilePage({ params, searchParams }: Params) {
       ? getWatchlist(client, profile.id, { limit: WATCHLIST_PAGE_SIZE })
       : Promise.resolve<WatchlistCard[]>([]),
   ]);
+  // The database decides who may see stats (can_see_user); a hidden answer is the private state.
+  let stats: StatsPage | null = null;
+  if (tab === "Stats") {
+    const year = yearFrom(yearParam);
+    const [data, wrappedYears] = await Promise.all([
+      getProfileStats(client, access.username, year),
+      isSelf ? getWrappedYears(client).catch(() => [] as number[]) : Promise.resolve<number[]>([]),
+    ]);
+    if (!data) return <ProfileView {...shared} hidden />;
+    stats = {
+      data,
+      year: year ?? null,
+      firstName: firstNameOf(profile.display_name, access.username),
+      wrappedYear: wrappedYears[0] ?? null,
+    };
+  }
   return (
     <>
       {profile.is_private ? null : (
         <JsonLd
-          data={profileLd(siteUrl(), { username: access.username, displayName: profile.display_name })}
+          data={profileLd(siteUrl(), {
+            username: access.username,
+            displayName: profile.display_name,
+          })}
         />
       )}
       <ProfileView
@@ -124,6 +168,7 @@ export default async function ProfilePage({ params, searchParams }: Params) {
         lists={lists}
         sharedLists={sharedLists}
         watchlist={watchlist}
+        stats={stats}
       />
     </>
   );

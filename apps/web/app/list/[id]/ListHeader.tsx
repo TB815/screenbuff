@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { Fragment, useEffect, useState } from "react";
 import { XStack, YStack } from "tamagui";
 import { createClient } from "../../../lib/supabase/browser";
+import { ShareButton } from "../../components/ShareButton";
 import { TextLink } from "../../components/TextLink";
 
 const profileHref = (username: string) => `/u/${encodeURIComponent(username)}`;
@@ -112,6 +113,9 @@ export function ListHeader({
         ) : null}
         <Body color="$textMuted">{likeCountLabel(count)}</Body>
         {onReport ? <IconButton icon="flag" label="Report" onPress={onReport} /> : null}
+      </XStack>
+      <XStack>
+        <ShareButton card={{ kind: "list", listId }} path={`/list/${listId}`} />
       </XStack>
       {error ? (
         <Body role="alert" color="$danger">

@@ -60,7 +60,14 @@ export const HARBOR_TMDB = 900000002;
 /** Logs a title as the signed-in person and returns the log's id. */
 export async function logTitle(
   db: SupabaseClient,
-  input: { titleId: number; kind: "movie" | "show"; review: string | null; spoilers?: boolean },
+  input: {
+    titleId: number;
+    kind: "movie" | "show";
+    review: string | null;
+    spoilers?: boolean;
+    /** YYYY-MM-DD; today when left out. */
+    watchedOn?: string;
+  },
 ): Promise<number> {
   const { data: auth } = await db.auth.getUser();
   const row = must(
@@ -73,6 +80,7 @@ export async function logTitle(
         rating: 4.5,
         review: input.review,
         contains_spoilers: input.spoilers ?? false,
+        ...(input.watchedOn ? { watched_on: input.watchedOn } : {}),
       })
       .select("id")
       .single(),
@@ -94,7 +102,8 @@ export async function createList(db: SupabaseClient, name: string, titleIds: num
   const listId = must(
     await db.rpc("create_list", { p_name: name, p_ranked: false, p_collaborative: false }),
   ) as number;
-  for (const id of titleIds) must(await db.rpc("add_to_list", { p_list_id: listId, p_title_id: id }));
+  for (const id of titleIds)
+    must(await db.rpc("add_to_list", { p_list_id: listId, p_title_id: id }));
   return listId;
 }
 
@@ -109,4 +118,22 @@ export async function saveTop5(db: SupabaseClient, harbor: number, episodeIndexe
       p_picks: episodeIndexes.map((i) => ({ episode_id: episodes[i]?.id, note: null })),
     }),
   );
+}
+
+export const INTERMISSION_TMDB = 900000001;
+
+/** Sets the signed-in person's display name. */
+export async function setDisplayName(db: SupabaseClient, displayName: string) {
+  const { data: auth } = await db.auth.getUser();
+  must(
+    await db
+      .from("profiles")
+      .update({ display_name: displayName })
+      .eq("id", auth.user?.id ?? ""),
+  );
+}
+
+/** Deletes one of the signed-in person's logs (for a shared account like the staff one). */
+export async function deleteLog(db: SupabaseClient, logId: number) {
+  must(await db.from("logs").delete().eq("id", logId));
 }

@@ -1,6 +1,8 @@
 import { Image } from "react-native";
-import { View, XStack, YStack } from "tamagui";
-import { radius } from "../tokens";
+import { Text, View, XStack, YStack } from "tamagui";
+import { fontFamilies } from "../fonts";
+import { textLineHeight } from "../textLineHeight";
+import { fontSize, radius } from "../tokens";
 import { Button } from "./Button";
 import { Chip } from "./Chip";
 import { Sheet } from "./Sheet";
@@ -19,6 +21,10 @@ export interface ShareSheetProps {
   onCopyLink?: () => void;
   /** Making or sending the card; every control is off until it is done. */
   busy: boolean;
+  /** How sharing went, shown under the buttons. */
+  message?: string;
+  /** The message is a problem rather than a confirmation. */
+  error?: boolean;
   open?: boolean;
   onClose?: () => void;
 }
@@ -34,6 +40,8 @@ export function ShareSheet({
   onDownload,
   onCopyLink,
   busy,
+  message,
+  error = false,
   open = true,
   onClose = () => {},
 }: ShareSheetProps) {
@@ -74,6 +82,18 @@ export function ShareSheet({
         ) : null}
         {onCopyLink ? (
           <Button label="Copy link" variant="secondary" disabled={busy} onPress={onCopyLink} />
+        ) : null}
+        {message ? (
+          <Text
+            role={error ? "alert" : "status"}
+            textAlign="center"
+            color={error ? "$danger" : "$textMuted"}
+            fontFamily={fontFamilies.ui}
+            fontSize={fontSize.bodySm}
+            lineHeight={textLineHeight(18)}
+          >
+            {message}
+          </Text>
         ) : null}
       </YStack>
     </Sheet>

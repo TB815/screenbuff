@@ -121,7 +121,7 @@ export function ProfileView({
   const { loaded, reload, retry } = useLoaded(
     useCallback(() => loadProfile(username, viewerId), [username, viewerId]),
   );
-  const [tab, setTab] = useState<ProfileTabName>(initialTab);
+  const [tab, setTab] = useState<ProfileTabName>(initialTab === "Stats" ? "Profile" : initialTab);
 
   // The footer (settings, sign out) shows whatever happens, so it works offline too.
   return (
@@ -148,7 +148,7 @@ export function ProfileView({
           {loaded.data.content ? (
             <YStack gap={20}>
               <Tabs
-                items={[...PROFILE_TABS]}
+                items={MOBILE_TABS}
                 value={tab}
                 onChange={(next) => setTab(next as ProfileTabName)}
               />
@@ -169,6 +169,9 @@ export function ProfileView({
     </YStack>
   );
 }
+
+// The app gets its Stats tab with the mobile stats screens; until then it shows the other four.
+const MOBILE_TABS: string[] = PROFILE_TABS.filter((t) => t !== "Stats");
 
 const nameOf = (data: ProfileData) => data.profile.display_name || `@${data.username}`;
 

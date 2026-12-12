@@ -17,6 +17,7 @@ import { useEffect, useState } from "react";
 import { XStack, YStack } from "tamagui";
 import { createClient } from "../../../lib/supabase/browser";
 import { Comments } from "../../components/Comments";
+import { ShareButton } from "../../components/ShareButton";
 import { Content } from "../../components/Content";
 import { BlockLink, TextLink } from "../../components/TextLink";
 import { ReportFlow, useMutedWords } from "../../components/safety";
@@ -120,6 +121,12 @@ export function ReviewView({
           mutedPhrase={mutedMatch(text, mutedWords)}
           onReport={viewerId && author.id !== viewerId ? () => setReporting(true) : undefined}
         />
+        <XStack>
+          <ShareButton
+            card={{ kind: "review", logId: review.logId }}
+            path={`/review/${review.logId}`}
+          />
+        </XStack>
         {reporting ? (
           <ReportFlow
             subject={{

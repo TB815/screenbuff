@@ -46,6 +46,10 @@ export type AnalyticsEvent =
   // Sharing and Wrapped (piece 7)
   | "share_card_shared"
   | "wrapped_viewed"
+  | "stats_viewed"
+  | "wrapped_opened"
+  | "wrapped_slide_shared"
+  | "share_card_created"
   // Watching (piece 8)
   | "streaming_link_opened"
   | "ticket_link_opened"

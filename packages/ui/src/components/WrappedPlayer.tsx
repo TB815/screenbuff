@@ -28,7 +28,7 @@ export interface WrappedPlayerProps {
 
 /**
  * The year-in-review story: tap the right 65% to go on, the left 35% to go back, the arrow keys
- * on the web. Going on from the last slide closes it.
+ * (and Escape to close) on the web. Going on from the last slide closes it.
  */
 export function WrappedPlayer({ slides, onClose, onShare }: WrappedPlayerProps) {
   const [index, setIndex] = useState(0);
@@ -41,10 +41,16 @@ export function WrappedPlayer({ slides, onClose, onShare }: WrappedPlayerProps) 
     next: () => (index >= last ? onClose() : setIndex(index + 1)),
   };
 
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+
   useEffect(() => {
     if (Platform.OS !== "web" || typeof document === "undefined") return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "ArrowRight") go.current.next();
+      // A dialog opened on top of the player (the share sheet) keeps its own keys.
+      if ((e.target as Element | null)?.closest?.('[role="dialog"]')) return;
+      if (e.key === "Escape") onCloseRef.current();
+      else if (e.key === "ArrowRight") go.current.next();
       else if (e.key === "ArrowLeft") go.current.prev();
     };
     document.addEventListener("keydown", onKeyDown);
@@ -79,12 +85,7 @@ export function WrappedPlayer({ slides, onClose, onShare }: WrappedPlayerProps) 
       paddingBottom={20}
     >
       <XStack alignItems="center" gap={8} paddingHorizontal={4} paddingBottom={12}>
-        <XStack
-          flex={1}
-          gap={4}
-          role="img"
-          aria-label={`Slide ${at + 1} of ${count}`}
-        >
+        <XStack flex={1} gap={4} role="img" aria-label={`Slide ${at + 1} of ${count}`}>
           {slides.map((_, k) => (
             <View
               key={k}
@@ -142,20 +143,12 @@ export function WrappedPlayer({ slides, onClose, onShare }: WrappedPlayerProps) 
         {slide.last ? (
           // A later sibling with a higher zIndex than the tap zones, so it stays tappable on a phone.
           <View position="absolute" left={32} bottom={32} zIndex={2}>
-            <Button
-              label="Share your Wrapped"
-              variant="secondary"
-              onPress={() => onShare(at)}
-            />
+            <Button label="Share your Wrapped" variant="secondary" onPress={() => onShare(at)} />
           </View>
         ) : null}
       </View>
       <YStack alignItems="center" gap={4} paddingTop={12}>
-        <Button
-          label="Share this slide"
-          variant="ghost"
-          onPress={() => onShare(at)}
-        />
+        <Button label="Share this slide" variant="ghost" onPress={() => onShare(at)} />
         <Text
           color="$textMuted"
           fontFamily={fontFamilies.ui}

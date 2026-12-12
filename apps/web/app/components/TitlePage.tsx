@@ -213,6 +213,10 @@ export function TitlePage({
                 markCoachSeen();
                 setCoach(false);
               }}
+              share={{
+                logId: showLog.id,
+                path: titlePath({ media_type: "tv", tmdb_id: title.tmdb_id, name: title.name }),
+              }}
               onEdit={() => {
                 if (coach) {
                   markCoachSeen();

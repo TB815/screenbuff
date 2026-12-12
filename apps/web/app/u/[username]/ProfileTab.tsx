@@ -6,6 +6,7 @@ import { Body, EmptyState, Heading, Poster, ReviewCard } from "@screenbuff/ui";
 import { useState } from "react";
 import { XStack, YStack } from "tamagui";
 import { Grid } from "../../components/Content";
+import { ShareButton } from "../../components/ShareButton";
 import { ReportFlow, useMutedWords, type ReportSubject } from "../../components/safety";
 import { BlockLink, TextLink } from "../../components/TextLink";
 
@@ -15,7 +16,17 @@ const asTitle = (t: TitleCard) => ({
   name: t.name,
 });
 
-function FavoriteRow({ heading, titles }: { heading: string; titles: TitleCard[] }) {
+function FavoriteRow({
+  heading,
+  titles,
+  username,
+  media,
+}: {
+  heading: string;
+  titles: TitleCard[];
+  username: string;
+  media: "movie" | "tv";
+}) {
   return (
     <section aria-label={heading}>
       <YStack gap={12}>
@@ -38,6 +49,15 @@ function FavoriteRow({ heading, titles }: { heading: string; titles: TitleCard[]
             ))}
           </XStack>
         )}
+        {titles.length > 0 ? (
+          <XStack>
+            <ShareButton
+              card={{ kind: "favorites", username, media }}
+              path={`/u/${encodeURIComponent(username)}`}
+              label={`Share favorite ${media === "movie" ? "movies" : "shows"}`}
+            />
+          </XStack>
+        ) : null}
       </YStack>
     </section>
   );
@@ -70,8 +90,18 @@ export function ProfileTab({
             <TextLink href="/welcome/favorites">Edit</TextLink>
           </XStack>
         ) : null}
-        <FavoriteRow heading="Five favorite movies" titles={favorites.movie} />
-        <FavoriteRow heading="Five favorite shows" titles={favorites.tv} />
+        <FavoriteRow
+          heading="Five favorite movies"
+          titles={favorites.movie}
+          username={username}
+          media="movie"
+        />
+        <FavoriteRow
+          heading="Five favorite shows"
+          titles={favorites.tv}
+          username={username}
+          media="tv"
+        />
       </YStack>
 
       <section aria-label="Recent reviews">
