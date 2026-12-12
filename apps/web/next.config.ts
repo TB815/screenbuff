@@ -56,6 +56,16 @@ const nextConfig: NextConfig = {
           { key: "Content-Security-Policy", value: "frame-ancestors 'none'" },
         ],
       },
+      // The sitemap files and their list are read from the database when asked for (never at
+      // build time), so let Vercel and crawlers keep a copy for an hour.
+      {
+        source: "/sitemap/:path*",
+        headers: [{ key: "Cache-Control", value: "public, max-age=3600, s-maxage=3600" }],
+      },
+      {
+        source: "/sitemap-index.xml",
+        headers: [{ key: "Cache-Control", value: "public, max-age=3600, s-maxage=3600" }],
+      },
     ];
   },
 };

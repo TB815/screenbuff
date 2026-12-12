@@ -1,6 +1,13 @@
 import type { ScreenbuffClient } from "@screenbuff/db";
-import { describe, expect, it } from "vitest";
-import { chunkCount, parseSitemapId, SITEMAP_PAGE, sitemapEntries, sitemapId } from "./sitemap";
+import { describe, expect, it, vi } from "vitest";
+import {
+  chunkCount,
+  parseSitemapId,
+  safeSitemapEntries,
+  SITEMAP_PAGE,
+  sitemapEntries,
+  sitemapId,
+} from "./sitemap";
 
 describe("sitemap ids", () => {
   it("round-trips a kind and a page", () => {
@@ -43,5 +50,21 @@ describe("sitemap before the database update lands", () => {
     await expect(sitemapEntries(broken, sitemapId("profiles", 0), "https://x.test")).rejects.toThrow(
       "boom",
     );
+  });
+});
+
+describe("safeSitemapEntries", () => {
+  it("gives an empty file, and logs, when the database fails", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const broken = {
+      rpc: async () => ({ data: null, error: { code: "XX000", message: "boom" } }),
+    } as unknown as ScreenbuffClient;
+    expect(await safeSitemapEntries(broken, sitemapId("profiles", 0), "https://x.test")).toEqual([]);
+    expect(log).toHaveBeenCalled();
+    log.mockRestore();
+  });
+
+  it("gives an empty file for an id it never made", async () => {
+    expect(await safeSitemapEntries({} as ScreenbuffClient, 99_000, "https://x.test")).toEqual([]);
   });
 });

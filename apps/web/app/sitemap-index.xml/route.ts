@@ -2,8 +2,9 @@ import { siteUrl } from "../../lib/seo";
 import { sitemapIds } from "../../lib/sitemap";
 import { createAnonClient } from "../../lib/supabase/anon";
 
-// The list of sitemap files that robots.txt points at. Rebuilt at most hourly.
-export const revalidate = 3600;
+// The list of sitemap files that robots.txt points at. Read when asked, never while building;
+// cached for an hour by the Cache-Control header in next.config.ts.
+export const dynamic = "force-dynamic";
 
 export async function GET(): Promise<Response> {
   const site = siteUrl();

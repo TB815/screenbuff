@@ -1,10 +1,11 @@
 import type { MetadataRoute } from "next";
 import { siteUrl } from "../lib/seo";
-import { sitemapEntries, sitemapIds } from "../lib/sitemap";
+import { safeSitemapEntries, sitemapIds } from "../lib/sitemap";
 import { createAnonClient } from "../lib/supabase/anon";
 
-// Signed-out reads only, so one cached copy for everyone is safe. Rebuilt at most hourly.
-export const revalidate = 3600;
+// Read from the database when asked, never while building (the build, and CI's build, have no
+// database). The hour of caching comes from the Cache-Control header in next.config.ts.
+export const dynamic = "force-dynamic";
 
 export async function generateSitemaps(): Promise<{ id: number }[]> {
   // If the list can't be read right now (say, during a build with no database), start with the
@@ -15,6 +16,5 @@ export async function generateSitemaps(): Promise<{ id: number }[]> {
 export default async function sitemap(props: {
   id: Promise<string>;
 }): Promise<MetadataRoute.Sitemap> {
-  const entries = await sitemapEntries(createAnonClient(), Number(await props.id), siteUrl());
-  return entries ?? [];
+  return safeSitemapEntries(createAnonClient(), Number(await props.id), siteUrl());
 }

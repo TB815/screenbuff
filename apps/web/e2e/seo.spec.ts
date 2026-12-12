@@ -59,6 +59,7 @@ test("sitemap_index_lists_files", async ({ request }) => {
   expect(response.status()).toBe(200);
   const text = await response.text();
   expect(text).toContain("<sitemapindex");
+  expect(response.headers()["cache-control"]).toContain("s-maxage=3600");
   for (let kind = 0; kind < 6; kind++) {
     expect(text).toContain(`${SITE_URL}/sitemap/${kind * 1000}.xml`);
   }

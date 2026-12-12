@@ -211,3 +211,17 @@ export async function sitemapEntries(
     }
   }
 }
+
+/** Like sitemapEntries, but a bad database moment gives an empty file (and a log line), not a 500. */
+export async function safeSitemapEntries(
+  client: ScreenbuffClient,
+  id: number,
+  site: string,
+): Promise<Entry[]> {
+  try {
+    return (await sitemapEntries(client, id, site)) ?? [];
+  } catch (error) {
+    console.error("sitemap: could not read file", id, error);
+    return [];
+  }
+}
