@@ -32,7 +32,8 @@ export type WrappedSlide = {
   last?: true;
 };
 
-const TONES: WrappedSlide["tone"][] = ["accent", "surface", "sticker", "surface", "accent"];
+// The last slide is always accent; the others take these in order, so neighbours never match.
+const TONES: WrappedSlide["tone"][] = ["accent", "surface", "sticker", "surface"];
 
 /** The slides to play, in order. A slide with nothing to say is left out. */
 export function wrappedSlides(w: Wrapped): WrappedSlide[] {
@@ -75,11 +76,11 @@ export function wrappedSlides(w: Wrapped): WrappedSlide[] {
       label: "Share it, then go watch something.",
     },
   ];
-  // Tones follow each slide's place in the full set of five, so a skipped slide keeps its neighbours' colours.
-  const slides: WrappedSlide[] = [];
-  drafts.forEach((draft, i) => {
-    if (draft) slides.push({ tone: TONES[i] ?? "surface", ...draft });
-  });
+  const kept = drafts.filter((d): d is Draft => d !== null);
+  const slides: WrappedSlide[] = kept.map((draft, i) => ({
+    tone: i === kept.length - 1 ? "accent" : (TONES[i] ?? "surface"),
+    ...draft,
+  }));
   const last = slides[slides.length - 1];
   if (last) last.last = true;
   return slides;
@@ -91,6 +92,7 @@ export function wrappedSlides(w: Wrapped): WrappedSlide[] {
  * future years never.
  */
 export function wrappedAvailable(year: number, todayEastern: string, isStaff: boolean): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(todayEastern)) return false; // fail closed
   const thisYear = Number(todayEastern.slice(0, 4));
   if (year > thisYear) return false;
   if (year < thisYear) return true;

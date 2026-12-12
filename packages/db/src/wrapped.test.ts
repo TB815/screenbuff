@@ -95,9 +95,21 @@ describe("wrappedSlides", () => {
     ]);
     expect(slides.at(-1)?.last).toBe(true);
   });
-  it("keeps the tone pattern by position", () => {
-    const tones = wrappedSlides(full).map((s) => s.tone);
-    expect(tones).toEqual(["accent", "surface", "sticker", "surface", "accent"]);
+  it("alternates tones among the slides that remain", () => {
+    const tonesOf = (w: Wrapped) => wrappedSlides(w).map((s) => s.tone);
+    const noNeighboursMatch = (tones: string[]) =>
+      tones.every((tone, i) => i === 0 || tone !== tones[i - 1]);
+    const full5 = tonesOf(full);
+    expect(full5).toEqual(["accent", "surface", "sticker", "surface", "accent"]);
+    const noGenre = tonesOf({ ...full, top_genre: null });
+    expect(noGenre).toEqual(["accent", "surface", "sticker", "accent"]);
+    const noFourth = tonesOf({ ...full, top_episode: null, top_rated: null });
+    expect(noFourth).toEqual(["accent", "surface", "sticker", "accent"]);
+    const neither = tonesOf({ ...full, top_genre: null, top_episode: null, top_rated: null });
+    expect(neither).toEqual(["accent", "surface", "accent"]);
+    for (const tones of [full5, noGenre, noFourth, neither]) {
+      expect(noNeighboursMatch(tones)).toBe(true);
+    }
   });
 });
 
@@ -110,6 +122,11 @@ describe("wrappedAvailable", () => {
     expect(wrappedAvailable(2026, "2026-11-30", true)).toBe(true);
     expect(wrappedAvailable(2027, "2026-12-31", true)).toBe(false);
     expect(wrappedAvailable(2027, "2026-12-31", false)).toBe(false);
+  });
+  it("fails closed on a malformed date", () => {
+    expect(wrappedAvailable(2026, "", false)).toBe(false);
+    expect(wrappedAvailable(2025, "garbage", true)).toBe(false);
+    expect(wrappedAvailable(2026, "2026-12", false)).toBe(false);
   });
   it("past years are always open", () => {
     expect(wrappedAvailable(2025, "2026-01-02", false)).toBe(true);

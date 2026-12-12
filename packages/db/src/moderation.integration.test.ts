@@ -6,16 +6,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createScreenbuffClient, type ScreenbuffClient } from "./client";
 import { deleteComment, getComments, postComment } from "./comments";
 import { deleteLog, saveLog } from "./logs";
-import {
-  act,
-  dismiss,
-  getCase,
-  getOpenCount,
-  getQueue,
-  getRecent,
-  isStaff,
-  undo,
-} from "./moderation";
+import { act, dismiss, getCase, getOpenCount, getQueue, getRecent, isStaff, undo } from "./moderation";
 import { getProfileAccess } from "./profile-access";
 import { claimUsername, getMyProfile } from "./profile";
 import { getReview } from "./reviews";
@@ -123,9 +114,9 @@ describe("safety tools and moderation (local stack)", () => {
     expect(await isStaff(bob)).toBe(false);
     await expect(getQueue(bob)).rejects.toMatchObject({ name: "SafetyError", reason: "forbidden" });
     await expect(getOpenCount(bob)).rejects.toBeInstanceOf(SafetyError);
-    await expect(
-      act(bob, `review:${logId}`, { remove: true, strike: null, reason: "x" }),
-    ).rejects.toBeInstanceOf(SafetyError);
+    await expect(act(bob, `review:${logId}`, { remove: true, strike: null, reason: "x" })).rejects.toBeInstanceOf(
+      SafetyError,
+    );
   });
 
   it("mutes and blocks people and lists them", async () => {
@@ -137,9 +128,9 @@ describe("safety tools and moderation (local stack)", () => {
     await expect(blockUser(bob, bobName)).rejects.toMatchObject({ reason: "cannot_block_self" });
     await expect(blockUser(bob, "nobody_here")).rejects.toMatchObject({ reason: "user_not_found" });
 
-    expect(
-      (await getProfileAccess(bob, "alice", (await getMyProfile(bob))!.id))?.relationship,
-    ).toBe("ok");
+    expect((await getProfileAccess(bob, "alice", (await getMyProfile(bob))!.id))?.relationship).toBe(
+      "ok",
+    );
     await blockUser(bob, "alice");
     expect((await listBlocked(bob)).map((p) => p.username)).toContain("alice");
     const mine = await getProfileAccess(bob, "alice", (await getMyProfile(bob))!.id);
@@ -174,9 +165,7 @@ describe("safety tools and moderation (local stack)", () => {
   it("lets the owner hide a comment from everyone but its author", async () => {
     const commentId = await postComment(bob, { logId }, "a comment to hide");
     try {
-      await expect(hideComment(bob, commentId, true)).rejects.toMatchObject({
-        reason: "forbidden",
-      });
+      await expect(hideComment(bob, commentId, true)).rejects.toMatchObject({ reason: "forbidden" });
       await hideComment(alice, commentId, true);
       expect((await getComments(veteran, { logId })).map((c) => c.id)).not.toContain(commentId);
       expect((await getComments(bob, { logId })).map((c) => c.id)).toContain(commentId);
@@ -188,9 +177,7 @@ describe("safety tools and moderation (local stack)", () => {
   });
 
   it("report -> queue -> act -> notice -> undo", async () => {
-    await expect(
-      reportContent(alice, { kind: "review", id: logId }, "spam", null),
-    ).rejects.toMatchObject({
+    await expect(reportContent(alice, { kind: "review", id: logId }, "spam", null)).rejects.toMatchObject({
       reason: "cannot_report_own",
     });
     await reportContent(bob, { kind: "review", id: logId }, "harassment", "  rude  ");
@@ -235,9 +222,7 @@ describe("safety tools and moderation (local stack)", () => {
     for (const a of actions) await undo(staff, a.id);
 
     expect((await getReview(bob, logId))?.review).toBe(REVIEW);
-    await expect(undo(staff, actions[0]!.id)).rejects.toMatchObject({
-      message: expect.stringContaining("already_undone"),
-    });
+    await expect(undo(staff, actions[0]!.id)).rejects.toMatchObject({ message: expect.stringContaining("already_undone") });
   });
 
   it("dismisses a case without touching the review", async () => {
@@ -251,9 +236,7 @@ describe("safety tools and moderation (local stack)", () => {
 
   it("reports a profile by username", async () => {
     await reportContent(bob, { kind: "profile", username: "alice" }, "other", null);
-    const card = (await getQueue(staff)).find(
-      (q) => q.kind === "profile" && q.authorUsername === "alice",
-    );
+    const card = (await getQueue(staff)).find((q) => q.kind === "profile" && q.authorUsername === "alice");
     expect(card?.key).toMatch(/^profile:[0-9a-f-]{36}$/);
     await dismiss(staff, card!.key);
   });
