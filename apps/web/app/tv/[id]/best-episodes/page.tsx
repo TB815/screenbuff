@@ -3,6 +3,7 @@ import { getBestEpisodes } from "@screenbuff/db";
 import type { Metadata } from "next";
 import { notFound, permanentRedirect } from "next/navigation";
 import { cache } from "react";
+import { rankedRows } from "../../../../lib/best-episodes";
 import { decodeParam, loadTitle } from "../../../../lib/loaders";
 import {
   BEST_EPISODES_MIN_LISTS,
@@ -73,13 +74,7 @@ export default async function BestEpisodesPage({ params }: Props) {
   // Only the id matters; an old or mistyped name in the address moves to the right one for good.
   if (`/tv/${decodeParam(id)}` !== showPath) permanentRedirect(`${showPath}/best-episodes`);
 
-  const rows = episodes.map((e) => ({
-    // Same wording as the show page (episodeCode in the UI package, which a server page can't import).
-    code: `S${e.season_number} E${e.episode_number}`,
-    name: e.name,
-    share: Number(e.share),
-    fans: Math.round((Number(e.share) / 100) * total),
-  }));
+  const rows = rankedRows(episodes);
   return (
     <>
       {ranked ? <JsonLd data={bestEpisodesLd(siteUrl(), show.name, showPath, rows)} /> : null}

@@ -4,10 +4,9 @@ import { APP_NAME } from "@screenbuff/config";
 import { Body, Button, Heading, textLineHeight } from "@screenbuff/ui";
 import { useRouter } from "next/navigation";
 import { XStack, YStack } from "tamagui";
+import { rowDetail, type RankedEpisode } from "../../../../lib/best-episodes";
 import { Content } from "../../../components/Content";
 import { TextLink } from "../../../components/TextLink";
-
-export type RankedEpisode = { code: string; name: string; share: number; fans: number };
 
 /** The fan-ranked best episodes of one show, or a gentle note until enough people have picked. */
 export function BestEpisodesView({
@@ -59,7 +58,7 @@ export function BestEpisodesView({
                     <YStack flex={1} minWidth={0} gap={2}>
                       <Body fontWeight="600">{`${ep.code} ${ep.name}`}</Body>
                       <Body color="$textMuted">
-                        {`${ep.fans.toLocaleString("en-US")} of ${total.toLocaleString("en-US")} fans · ${ep.share}% of Top 5s`}
+                        {rowDetail(ep, total)}
                       </Body>
                     </YStack>
                   </XStack>

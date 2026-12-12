@@ -4,6 +4,7 @@ import {
   bestEpisodesLd,
   bestEpisodesTitle,
   indexable,
+  jsonLdIfIndexable,
   jsonLdText,
   listPreview,
   pageRobots,
@@ -58,6 +59,14 @@ describe("jsonLdText", () => {
       name: '</script><script>alert("x")</script>',
       other: "a\u2028b",
     });
+  });
+});
+
+describe("jsonLdIfIndexable", () => {
+  it("gives text only when search engines are allowed in", () => {
+    expect(jsonLdIfIndexable({ a: 1 }, { SITE_INDEXING: true }, undefined)).toBe('{"a":1}');
+    expect(jsonLdIfIndexable({ a: 1 }, { SITE_INDEXING: false }, undefined)).toBeNull();
+    expect(jsonLdIfIndexable({ a: 1 }, { SITE_INDEXING: true }, "preview")).toBeNull();
   });
 });
 

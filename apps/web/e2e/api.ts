@@ -98,7 +98,7 @@ export async function createList(db: SupabaseClient, name: string, titleIds: num
   return listId;
 }
 
-/** The first `count` Harbor Lights episode ids, in the order given by `order` (indexes). */
+/** Saves the person's Top 5 for Harbor Lights: `episodeIndexes` pick from its first six episodes (0 = first), in rank order. */
 export async function saveTop5(db: SupabaseClient, harbor: number, episodeIndexes: number[]) {
   const episodes = must(
     await db.from("episodes").select("id").eq("title_id", harbor).order("id").limit(6),

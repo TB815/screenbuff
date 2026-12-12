@@ -968,7 +968,7 @@ isOneToOne: false
                            },
 "best_episodes":
 { Args: { "p_limit"?: number,"p_title_id": number }; Returns: {
-              "episode_id": number,"episode_number": number,"lists_total": number,"name": string,"points": number,"season_number": number,"share": number,"still_path": string
+              "episode_id": number,"episode_number": number,"fans": number,"lists_total": number,"name": string,"points": number,"season_number": number,"share": number,"still_path": string
             }[]
                            },
 "block_user":
@@ -1272,6 +1272,19 @@ isOneToOne: false
                            },
 "set_streaming_services":
 { Args: { "p_provider_ids": (number)[] }; Returns: undefined
+                           },
+"sitemap_best_episode_shows":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "media_type": string,"name": string,"tmdb_id": number,"updated_at": string
+            }[]
+                           },
+"sitemap_profiles":
+{ Args: { "p_limit": number,"p_offset": number }; Returns: {
+              "updated_at": string,"username": string
+            }[]
+                           },
+"sitemap_profiles_count":
+{ Args: Record<PropertyKey, never>; Returns: number
                            },
 "skip_import_item":
 { Args: { "p_item": number }; Returns: undefined

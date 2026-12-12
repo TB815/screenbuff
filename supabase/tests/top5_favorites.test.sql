@@ -1,5 +1,5 @@
 begin;
-select plan(73);
+select plan(75);
 
 -- Users: A and B are public, C is private. Fixtures come from supabase/seed.sql:
 -- show "Harbor Lights" (tmdb 900000002, S1 and S2 with 6 episodes each), movie 900000001, movie 900000003.
@@ -135,6 +135,10 @@ select results_eq(
   $$select episode_id, points, share, lists_total from public.best_episodes(public.t5_show())$$,
   $$select * from (values (public.t5_ep(2), 9, 100::numeric, 2), (public.t5_ep(1), 5, 50::numeric, 2)) as v(e, p, s, t)$$,
   'best_episodes_scores_and_shares');
+select results_eq(
+  $$select episode_id, fans from public.best_episodes(public.t5_show())$$,
+  $$select * from (values (public.t5_ep(2), 2), (public.t5_ep(1), 1)) as v(e, f)$$,
+  'best_episodes_fans');
 select is((select count(*) from public.best_episodes(public.t5_show(), 1)), 1::bigint, 'best_episodes_limit');
 
 -- top5 visibility: B sees A's picks (public)
@@ -155,6 +159,10 @@ select results_eq(
   $$select episode_id, points, share, lists_total from public.best_episodes(public.t5_show())$$,
   $$select * from (values (public.t5_ep(2), 13, 100::numeric, 3), (public.t5_ep(1), 10, 67::numeric, 3)) as v(e, p, s, t)$$,
   'best_episodes_counts_private_users');
+select results_eq(
+  $$select episode_id, fans from public.best_episodes(public.t5_show())$$,
+  $$select * from (values (public.t5_ep(2), 3), (public.t5_ep(1), 2)) as v(e, f)$$,
+  'best_episodes_fans_count_private_users');
 
 -- ---------------------------------------------------------------- as user B again
 set local request.jwt.claims = '{"sub":"bbbbbbbb-0000-0000-0000-00000000000b","role":"authenticated"}';

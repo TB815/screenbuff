@@ -54,6 +54,16 @@ async function sitemapUrls(page: Page): Promise<string[]> {
   return urls;
 }
 
+test("sitemap_index_lists_files", async ({ request }) => {
+  const response = await request.get("/sitemap-index.xml");
+  expect(response.status()).toBe(200);
+  const text = await response.text();
+  expect(text).toContain("<sitemapindex");
+  for (let kind = 0; kind < 6; kind++) {
+    expect(text).toContain(`${SITE_URL}/sitemap/${kind * 1000}.xml`);
+  }
+});
+
 test("robots_follows_setting", async ({ request }) => {
   const response = await request.get("/robots.txt");
   expect(response.status()).toBe(200);
@@ -141,7 +151,7 @@ test("spoiler_preview_hidden", async ({ page, browser }) => {
   }
 });
 
-test("private_never_indexed", async ({ page, browser }) => {
+test("private_never_indexed", async ({ page }) => {
   test.setTimeout(180_000);
   const hidden = await userOn(page);
   const db = await apiAs(page.context());
@@ -161,22 +171,16 @@ test("private_never_indexed", async ({ page, browser }) => {
     await expect(page.locator('script[type="application/ld+json"]'), path).toHaveCount(0);
   }
 
-  // A public person next to them, as a control.
-  const open = await otherUser(browser);
-  const urls = await sitemapUrls(open.page);
+  // The sitemap is cached for an hour, so it may not hold anyone made during this test: the
+  // positive checks use the seeded public profile and title, and the database rules that keep
+  // private, suspended and banned accounts out are tested in supabase/tests/seo_sitemap.test.sql.
+  const urls = await sitemapUrls(page);
+  expect(urls.some((u) => u.endsWith("/u/alice"))).toBe(true);
+  expect(urls.some((u) => u.endsWith("/movie/900000003-amelie-reve"))).toBe(true);
+  for (const url of urls) expect(url.startsWith(`${SITE_URL}/`), url).toBe(true);
   expect(urls.some((u) => u.endsWith(`/u/${hidden.username}`))).toBe(false);
   expect(urls.some((u) => u.endsWith(`/review/${reviewLog}`))).toBe(false);
   expect(urls.some((u) => u.includes(`/list/${listId}-`))).toBe(false);
-
-  const publicDb = await apiAs(open.page.context());
-  const publicLog = await logTitle(publicDb, { titleId: amelie, kind: "movie", review: "Hello." });
-  const publicList = await createList(publicDb, `Open ${open.username}`, [amelie]);
-  const after = await sitemapUrls(open.page);
-  expect(after.some((u) => u.endsWith(`/u/${open.username}`))).toBe(true);
-  expect(after.some((u) => u.endsWith(`/review/${publicLog}`))).toBe(true);
-  expect(after.some((u) => u.includes(`/list/${publicList}-`))).toBe(true);
-  expect(after.some((u) => u.endsWith("/movie/900000003-amelie-reve"))).toBe(true);
-  for (const url of after) expect(url.startsWith(`${SITE_URL}/`), url).toBe(true);
 });
 
 test("best_episodes_page", async ({ page, browser }) => {
@@ -209,6 +213,7 @@ test("best_episodes_page", async ({ page, browser }) => {
     season_number: number;
     episode_number: number;
     lists_total: number;
+    fans: number;
   }[];
   expect(expected[0]?.lists_total).toBe(3);
   await page.goto(`${showPath}/best-episodes`);
@@ -223,12 +228,13 @@ test("best_episodes_page", async ({ page, browser }) => {
   await expect(rows).toHaveCount(expected.length);
   const codes = (await rows.allInnerTexts()).map((t) => /S\d+ E\d+/.exec(t)?.[0]);
   expect(codes).toEqual(expected.map((e) => `S${e.season_number} E${e.episode_number}`));
+  // Each row says how many of the 3 fans picked it (the real count, not a rounded share).
+  const texts = await rows.allInnerTexts();
+  expected.forEach((e, i) => expect(texts[i]).toContain(`${e.fans} of 3 fans`));
 
-  const ld = JSON.parse(
-    (await page.locator('script[type="application/ld+json"]').first().textContent()) ?? "{}",
-  ) as { "@type": string; itemListElement: { position: number; name: string }[] };
-  expect(ld["@type"]).toBe("ItemList");
-  expect(ld.itemListElement.map((e) => e.position)).toEqual(expected.map((_, i) => i + 1));
+  // Structured data is only written once indexing is on (it is off here); the ItemList itself is
+  // covered by lib/seo.test.ts.
+  await expect(page.locator('script[type="application/ld+json"]')).toHaveCount(0);
 
   // The show page links here, and a wrong name in the address moves to the right one for good.
   await page.goto(showPath);

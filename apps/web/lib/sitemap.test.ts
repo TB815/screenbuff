@@ -1,5 +1,6 @@
+import type { ScreenbuffClient } from "@screenbuff/db";
 import { describe, expect, it } from "vitest";
-import { chunkCount, parseSitemapId, SITEMAP_PAGE, sitemapId } from "./sitemap";
+import { chunkCount, parseSitemapId, SITEMAP_PAGE, sitemapEntries, sitemapId } from "./sitemap";
 
 describe("sitemap ids", () => {
   it("round-trips a kind and a page", () => {
@@ -19,5 +20,28 @@ describe("sitemap ids", () => {
     expect(chunkCount(1)).toBe(1);
     expect(chunkCount(45_000)).toBe(1);
     expect(chunkCount(45_001)).toBe(2);
+  });
+});
+
+describe("sitemap before the database update lands", () => {
+  // Deploy-gap fallback (remove later): the sitemap functions don't exist yet in the old database.
+  const missing = {
+    rpc: async () => ({ data: null, error: { code: "PGRST202", message: "not in schema cache" } }),
+  } as unknown as ScreenbuffClient;
+
+  it("lists nothing, instead of failing, when the profile and show functions are missing", async () => {
+    expect(await sitemapEntries(missing, sitemapId("profiles", 0), "https://x.test")).toEqual([]);
+    expect(await sitemapEntries(missing, sitemapId("best-episodes", 0), "https://x.test")).toEqual(
+      [],
+    );
+  });
+
+  it("still fails on a real database error", async () => {
+    const broken = {
+      rpc: async () => ({ data: null, error: { code: "XX000", message: "boom" } }),
+    } as unknown as ScreenbuffClient;
+    await expect(sitemapEntries(broken, sitemapId("profiles", 0), "https://x.test")).rejects.toThrow(
+      "boom",
+    );
   });
 });

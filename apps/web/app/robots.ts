@@ -1,25 +1,21 @@
 import type { MetadataRoute } from "next";
 import { indexable, siteUrl } from "../lib/seo";
-import { sitemapIds } from "../lib/sitemap";
-import { createAnonClient } from "../lib/supabase/anon";
 
-// Answered per request: the sitemap list changes as the catalog grows, and the setting is read
-// when the page is asked for.
-export const dynamic = "force-dynamic";
+// Rebuilt at most once an hour. It reads no database: the sitemap list is /sitemap.xml.
+export const revalidate = 3600;
 
 /** What crawlers may fetch. Everything is closed until SITE_INDEXING is turned on. */
-export default async function robots(): Promise<MetadataRoute.Robots> {
+export default function robots(): MetadataRoute.Robots {
   if (!indexable()) return { rules: { userAgent: "*", disallow: "/" } };
 
-  const site = siteUrl();
-  // If the list can't be read right now, point at the first file rather than failing the page.
-  const ids = await sitemapIds(createAnonClient()).catch(() => [{ id: 0 }]);
   return {
+    // /card is left open on purpose: link-preview robots (Slack, X, iMessage) must fetch the
+    // share-card images named in og:image. The card pages themselves are images, not pages.
     rules: {
       userAgent: "*",
       allow: "/",
-      disallow: ["/admin", "/settings", "/home", "/notifications", "/card", "/welcome"],
+      disallow: ["/admin", "/settings", "/home", "/notifications", "/welcome"],
     },
-    sitemap: ids.map(({ id }) => `${site}/sitemap/${id}.xml`),
+    sitemap: `${siteUrl()}/sitemap-index.xml`,
   };
 }

@@ -251,6 +251,18 @@ export function bestEpisodesTitle(n: number, show: string): string {
 export type JsonLd = Record<string, unknown>;
 
 /**
+ * The JSON-LD to put on a page, or null when search engines aren't allowed in yet (indexing off,
+ * or a preview deployment): no point describing pages nobody may list.
+ */
+export function jsonLdIfIndexable(
+  data: JsonLd,
+  env: IndexingEnv = publicEnv(),
+  vercelEnv: string | undefined = process.env.VERCEL_ENV,
+): string | null {
+  return indexable(env, vercelEnv) ? jsonLdText(data) : null;
+}
+
+/**
  * JSON-LD as text that is safe inside a <script> tag: "<" is written as \u003c (so nothing can
  * close the tag early) and the two line-separator characters are escaped too.
  */

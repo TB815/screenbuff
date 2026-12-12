@@ -3,7 +3,6 @@
 import { personPath, titlePath } from "@screenbuff/catalog";
 import { listPath, type ScreenbuffClient } from "@screenbuff/db";
 import type { MetadataRoute } from "next";
-import { BEST_EPISODES_MIN_LISTS } from "./seo";
 
 /** Google's limit is 50,000 addresses per file; this stays under it. */
 export const SITEMAP_PAGE = 45_000;
@@ -57,30 +56,30 @@ async function count(query: PromiseLike<{ count: number | null; error: { message
   return n ?? 0;
 }
 
-/**
- * Shows that at least BEST_EPISODES_MIN_LISTS different people have a Top 5 for (as far as a
- * stranger can see: private accounts' Top 5s don't count here).
- */
-async function qualifyingShows(client: ScreenbuffClient): Promise<number[]> {
-  const picks = await readRange(0, Number.MAX_SAFE_INTEGER, (start, end) =>
-    client
-      .from("top5_picks")
-      .select("log_id, logs!inner(title_id, user_id)")
-      .eq("rank", 1)
-      .order("log_id")
-      .range(start, end),
-  );
-  const people = new Map<number, Set<string>>();
-  for (const pick of picks) {
-    const log = pick.logs as { title_id: number; user_id: string };
-    const set = people.get(log.title_id) ?? new Set<string>();
-    set.add(log.user_id);
-    people.set(log.title_id, set);
+// Deploy-gap fallbacks (remove later): the website goes live about 10 minutes before the database
+// update that adds the sitemap functions. Until then a missing function (PostgREST PGRST202,
+// Postgres 42883) counts as "nothing to list" instead of failing the sitemap.
+function isMissingFunction(error: { code?: string }): boolean {
+  return error.code === "PGRST202" || error.code === "42883";
+}
+
+/** Public, good-standing shows with at least 3 different people's Top 5s (decided in the database). */
+async function qualifyingShows(client: ScreenbuffClient): Promise<Row[]> {
+  const { data, error } = await client.rpc("sitemap_best_episode_shows");
+  if (error) {
+    if (isMissingFunction(error)) return [];
+    throw new Error(error.message);
   }
-  return [...people]
-    .filter(([, set]) => set.size >= BEST_EPISODES_MIN_LISTS)
-    .map(([titleId]) => titleId)
-    .sort((a, b) => a - b);
+  return data as Row[];
+}
+
+async function profileCount(client: ScreenbuffClient): Promise<number> {
+  const { data, error } = await client.rpc("sitemap_profiles_count");
+  if (error) {
+    if (isMissingFunction(error)) return 0;
+    throw new Error(error.message);
+  }
+  return data;
 }
 
 /** The ids of the sitemap files, always at least one per kind (an empty one is a valid file). */
@@ -92,17 +91,11 @@ export async function sitemapIds(client: ScreenbuffClient): Promise<{ id: number
         .select("id", { count: "exact", head: true })
         .not("details_synced_at", "is", null),
     ),
-    qualifyingShows(client).then((ids) => ids.length),
+    qualifyingShows(client).then((shows) => shows.length),
     count(
       client.from("people").select("id, credits!inner(person_id)", { count: "exact", head: true }),
     ),
-    count(
-      client
-        .from("profiles")
-        .select("id", { count: "exact", head: true })
-        .not("username", "is", null)
-        .eq("is_private", false),
-    ),
+    profileCount(client),
     count(client.from("lists").select("id", { count: "exact", head: true })),
     count(
       client
@@ -160,20 +153,7 @@ export async function sitemapEntries(
       );
     }
     case "best-episodes": {
-      const ids = (await qualifyingShows(client)).slice(from, to);
-      const shows: Row[] = [];
-      for (let i = 0; i < ids.length; i += READ_PAGE) {
-        shows.push(
-          ...(must(
-            await client
-              .from("titles")
-              .select("tmdb_id, name, updated_at")
-              .eq("media_type", "tv")
-              .in("id", ids.slice(i, i + READ_PAGE))
-              .order("id"),
-          ) as Row[]),
-        );
-      }
+      const shows = (await qualifyingShows(client)).slice(from, to);
       return shows.map((r) =>
         entry(
           site,
@@ -195,15 +175,20 @@ export async function sitemapEntries(
       );
     }
     case "profiles": {
-      const rows = await readRange(from, to, (start, end) =>
-        client
-          .from("profiles")
-          .select("username, updated_at")
-          .not("username", "is", null)
-          .eq("is_private", false)
-          .order("id")
-          .range(start, end),
-      );
+      // Through a database function, so suspended, banned and limited accounts stay out.
+      const rows: Row[] = [];
+      for (let start = from; start < to; start += READ_PAGE) {
+        const { data, error } = await client.rpc("sitemap_profiles", {
+          p_offset: start,
+          p_limit: Math.min(READ_PAGE, to - start),
+        });
+        if (error) {
+          if (isMissingFunction(error)) break;
+          throw new Error(error.message);
+        }
+        rows.push(...(data as Row[]));
+        if (data.length < Math.min(READ_PAGE, to - start)) break;
+      }
       return rows.map((r) => entry(site, `/u/${r.username as string}`, r.updated_at));
     }
     case "lists": {
