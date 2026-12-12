@@ -89,8 +89,45 @@ as $$
   select coalesce(sum(s.minutes), 0)::int from public.stats_episode_set(p_user, p_title, p_year) s
 $$;
 
+-- The one place that adds up a person's minutes (movies by runtime for each log, TV from the episode
+-- set), for a year or all time (p_year null). Used by profile_stats and my_wrapped so they can't drift.
+-- Internal (not granted).
+create function public.stats_minutes(p_user uuid, p_year int)
+returns table (movie_minutes int, tv_minutes int, episodes int)
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  with tvset as (
+    select s.episode_id, s.minutes
+    from (
+    -- Shows to add up: logged ones, and ones with check-offs in range.
+    select l.title_id
+    from public.logs l
+    where l.user_id = p_user and l.kind in ('show', 'season')
+      and (p_year is null or extract(year from l.watched_on) = p_year)
+    union
+    select e.title_id
+    from public.episode_watches ew
+    join public.episodes e on e.id = ew.episode_id
+    where ew.user_id = p_user and (p_year is null or extract(year from ew.watched_on) = p_year)
+  ) shows
+  cross join lateral public.stats_episode_set(p_user, shows.title_id, p_year) s
+  )
+  select
+    (select coalesce(sum(coalesce(t.runtime_minutes, 0)), 0)::int
+     from public.logs l
+     join public.titles t on t.id = l.title_id
+     where l.user_id = p_user and l.kind = 'movie'
+       and (p_year is null or extract(year from l.watched_on) = p_year)) as movie_minutes,
+    (select coalesce(sum(s.minutes), 0)::int from tvset s) as tv_minutes,
+    (select count(s.episode_id)::int from tvset s) as episodes
+$$;
+
 revoke execute on function public.stats_episode_set(uuid, bigint, int) from public, anon, authenticated;
 revoke execute on function public.stats_minutes_for_show(uuid, bigint, int) from public, anon, authenticated;
+revoke execute on function public.stats_minutes(uuid, int) from public, anon, authenticated;
 
 -- ---------------------------------------------------------------- the stats
 
@@ -121,22 +158,11 @@ begin
   ),
   counts as (
     select count(distinct title_id) filter (where kind = 'movie')::int as films,
-           count(distinct title_id) filter (where kind in ('show', 'season'))::int as shows,
-           coalesce(sum(coalesce(runtime_minutes, 0)) filter (where kind = 'movie'), 0)::int as movie_minutes
+           count(distinct title_id) filter (where kind in ('show', 'season'))::int as shows
     from lg
   ),
   tv as (
-    -- Shows to add up: logged ones, and ones with check-offs in range.
-    select count(s.episode_id)::int as episodes, coalesce(sum(s.minutes), 0)::int as minutes
-    from (
-      select title_id from lg where kind in ('show', 'season')
-      union
-      select e.title_id
-      from public.episode_watches ew
-      join public.episodes e on e.id = ew.episode_id
-      where ew.user_id = v_user and (p_year is null or extract(year from ew.watched_on) = p_year)
-    ) shows
-    cross join lateral public.stats_episode_set(v_user, shows.title_id, p_year) s
+    select m.movie_minutes, m.tv_minutes as minutes, m.episodes from public.stats_minutes(v_user, p_year) m
   ),
   ratings as (
     select jsonb_agg(coalesce(c.n, 0) order by b.i) as v
@@ -204,7 +230,7 @@ begin
     'films', counts.films,
     'shows', counts.shows,
     'episodes', tv.episodes,
-    'minutes', jsonb_build_object('movies', counts.movie_minutes, 'tv', tv.minutes),
+    'minutes', jsonb_build_object('movies', tv.movie_minutes, 'tv', tv.minutes),
     'ratings', ratings.v,
     'genres', genres.v,
     'actors', actors.v,

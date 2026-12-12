@@ -1,5 +1,5 @@
 begin;
-select plan(33);
+select plan(36);
 
 -- People: ann (the main account), sam (staff), zed (no logs at all). Plus 200 busy people for the
 -- percentile tests. Everything the tests count is made here, so the seed data doesn't matter.
@@ -156,9 +156,32 @@ select is((select w->'percentile' from ann_w), 'null'::jsonb, 'wrapped_values: n
 select is((select count(*)::int from jsonb_object_keys((select w from ann_w))), 7, 'wrapped_values: the shape has seven keys');
 reset role;
 
+-- Parity on the harder cases: kim has a season log (show Two, season 2: two aired 50-minute
+-- episodes), an episode check-off with no show log (show One, one episode) and a 120-minute movie.
+select public.wr_user('dddddddd-0000-0000-0000-0000000000f8', 'wr_kim');
+select public.wr_log('dddddddd-0000-0000-0000-0000000000f8', (select m1 from wr), 'movie', date '2026-02-02');
+insert into public.logs (user_id, title_id, season_id, kind, watched_on)
+select 'dddddddd-0000-0000-0000-0000000000f8', s.title_id, s.id, 'season', date '2026-03-03'
+from public.seasons s where s.title_id = (select sh2 from wr) and s.season_number = 2;
+insert into public.episode_watches (user_id, episode_id, watched_on)
+select 'dddddddd-0000-0000-0000-0000000000f8', e.id, date '2026-04-04'
+from public.episodes e where e.title_id = (select sh1 from wr) and e.episode_number = 1;
+create temp table kim_stats as select public.profile_stats('wr_kim', 2026) as s;
+grant select on kim_stats to authenticated;
+set local role authenticated;
+select public.wr_as('dddddddd-0000-0000-0000-0000000000f8');
+select is((select (s->'minutes'->>'tv')::int from kim_stats), 150,
+  'wrapped_values: a season log plus a check-off give 150 TV minutes in profile_stats');
+select is((public.my_wrapped(2026)->>'minutes')::int, 270, 'wrapped_values: my_wrapped counts the same 150 plus the 120-minute movie');
+select is((public.my_wrapped(2026)->>'minutes')::int,
+  (select (s->'minutes'->>'movies')::int + (s->'minutes'->>'tv')::int from kim_stats),
+  'wrapped_values: and that equals profile_stats');
+reset role;
+
 -- ---------------------------------------------------------------- wrapped_percentile
 
--- 200 people with logs in 2020: 19 with 50, ann-like "A" with 30, 80 with 10, "M" with 5, 99 with 1.
+-- 200 people with logs in 2020: 19 with 50 logs, person 20 ("A") with 30, 80 with 10, person 101 ("M") with 5,
+-- and 99 with 1.
 -- All inserted in one go. The last person (200) gets their log later, so there are 199 for a moment.
 insert into auth.users (id, instance_id, aud, role, email, raw_app_meta_data, raw_user_meta_data, created_at, updated_at)
 select ('cafe0000-0000-0000-0000-' || lpad(i::text, 12, '0'))::uuid, '00000000-0000-0000-0000-000000000000',

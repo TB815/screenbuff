@@ -1284,6 +1284,11 @@ isOneToOne: false
               "episode_id": number,"minutes": number
             }[]
                            },
+"stats_minutes":
+{ Args: { "p_user": string,"p_year": number }; Returns: {
+              "episodes": number,"movie_minutes": number,"tv_minutes": number
+            }[]
+                           },
 "stats_minutes_for_show":
 { Args: { "p_title": number,"p_user": string,"p_year": number }; Returns: number
                            },

@@ -90,24 +90,8 @@ begin
     raise exception 'no_logs';
   end if;
 
-  -- Hours: the same sums as profile_stats (movies by runtime for each log, TV by the shared helper).
-  select coalesce(sum(coalesce(t.runtime_minutes, 0)), 0)::int into v_minutes
-  from public.logs l
-  join public.titles t on t.id = l.title_id
-  where l.user_id = v_user and l.kind = 'movie' and extract(year from l.watched_on) = p_year;
-
-  select v_minutes + coalesce(sum(s.minutes), 0)::int into v_minutes
-  from (
-    select l.title_id
-    from public.logs l
-    where l.user_id = v_user and l.kind in ('show', 'season') and extract(year from l.watched_on) = p_year
-    union
-    select e.title_id
-    from public.episode_watches ew
-    join public.episodes e on e.id = ew.episode_id
-    where ew.user_id = v_user and extract(year from ew.watched_on) = p_year
-  ) shows
-  cross join lateral public.stats_episode_set(v_user, shows.title_id, p_year) s;
+  -- Hours: the same helper profile_stats uses.
+  select m.movie_minutes + m.tv_minutes into v_minutes from public.stats_minutes(v_user, p_year) m;
 
   -- Percentile: how many people logged more than this person, among everyone with a log that year.
   -- Only shown with at least 200 people and inside the top 25%; rounded up, never below 1.
