@@ -10,25 +10,41 @@ import { publicEnv } from "./env";
 type IndexingEnv = { SITE_INDEXING: boolean };
 
 /**
+ * The settings, or null when they are missing or invalid. CI builds the site with no settings at
+ * all, and the root layout's metadata runs during that build, so these SEO helpers must not throw
+ * there. Missing settings mean "not indexable" and the default site address; the Supabase
+ * clients still fail loudly on their own.
+ */
+function settingsOrNull(): ReturnType<typeof publicEnv> | null {
+  try {
+    return publicEnv();
+  } catch {
+    return null;
+  }
+}
+
+const DEFAULT_SITE_URL = "https://screenbuff.vercel.app";
+
+/**
  * Whether search engines may index this deployment: only when SITE_INDEXING is on, and never on
  * a Vercel preview deployment. Off until the real domain is connected (see docs/runbook.md).
  */
 export function indexable(
-  env: IndexingEnv = publicEnv(),
+  env: IndexingEnv | null = settingsOrNull(),
   vercelEnv: string | undefined = process.env.VERCEL_ENV,
 ): boolean {
-  return env.SITE_INDEXING && vercelEnv !== "preview";
+  return (env?.SITE_INDEXING ?? false) && vercelEnv !== "preview";
 }
 
 /** The site's own address with no trailing slash (the SITE_URL setting). */
 export function siteUrl(): string {
-  return publicEnv().SITE_URL.replace(/\/+$/, "");
+  return (settingsOrNull()?.SITE_URL ?? DEFAULT_SITE_URL).replace(/\/+$/, "");
 }
 
 /** The robots tag for a page. `noindex` is for pages that must never be listed. */
 export function pageRobots(
   noindex = false,
-  env: IndexingEnv = publicEnv(),
+  env: IndexingEnv | null = settingsOrNull(),
   vercelEnv: string | undefined = process.env.VERCEL_ENV,
 ): { index: boolean; follow: boolean } {
   const allowed = !noindex && indexable(env, vercelEnv);
@@ -51,7 +67,7 @@ export type Preview = {
 /** Title, description, canonical link, Open Graph, Twitter and robots tags for one page. */
 export function previewMetadata(
   preview: Preview,
-  env: IndexingEnv = publicEnv(),
+  env: IndexingEnv | null = settingsOrNull(),
   vercelEnv: string | undefined = process.env.VERCEL_ENV,
 ): Metadata {
   const fullTitle = `${preview.title} · ${APP_NAME}`;
@@ -94,7 +110,12 @@ function cardImage(url: string): PreviewImage {
 
 function oneLine(text: string, max: number): string {
   const chars = Array.from(text.replace(/\s+/g, " ").trim());
-  return chars.length <= max ? chars.join("") : `${chars.slice(0, max - 1).join("").trimEnd()}…`;
+  return chars.length <= max
+    ? chars.join("")
+    : `${chars
+        .slice(0, max - 1)
+        .join("")
+        .trimEnd()}…`;
 }
 
 // ---------------------------------------------------------------- per-page previews
@@ -216,7 +237,9 @@ export function profilePreview(
   },
 ): Preview {
   const open = profile.visible && !profile.isPrivate;
-  const name = profile.displayName ? `${profile.displayName} (@${profile.username})` : `@${profile.username}`;
+  const name = profile.displayName
+    ? `${profile.displayName} (@${profile.username})`
+    : `@${profile.username}`;
   return {
     title: name,
     description:
@@ -256,7 +279,7 @@ export type JsonLd = Record<string, unknown>;
  */
 export function jsonLdIfIndexable(
   data: JsonLd,
-  env: IndexingEnv = publicEnv(),
+  env: IndexingEnv | null = settingsOrNull(),
   vercelEnv: string | undefined = process.env.VERCEL_ENV,
 ): string | null {
   return indexable(env, vercelEnv) ? jsonLdText(data) : null;
