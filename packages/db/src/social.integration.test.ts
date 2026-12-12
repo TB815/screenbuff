@@ -63,6 +63,8 @@ async function signedIn(email: string): Promise<ScreenbuffClient> {
     SUPABASE_ANON_KEY: anonKey!,
     AUTH_APPLE_ENABLED: false,
     AUTH_GOOGLE_ENABLED: false,
+    SITE_URL: "https://screenbuff.vercel.app",
+    SITE_INDEXING: false,
   });
   const { error } = await client.auth.signInWithPassword({ email, password: "password123" });
   if (error) throw error;
@@ -368,6 +370,8 @@ describe("follows, watchlist, lists, comments, notifications and feed (local sta
       SUPABASE_ANON_KEY: anonKey!,
       AUTH_APPLE_ENABLED: false,
       AUTH_GOOGLE_ENABLED: false,
+      SITE_URL: "https://screenbuff.vercel.app",
+      SITE_INDEXING: false,
     });
     const sharedId = await createList(alice, {
       name: "Shared shelf",

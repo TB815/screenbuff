@@ -20,6 +20,8 @@ function newClient(): ScreenbuffClient {
     SUPABASE_ANON_KEY: anonKey!,
     AUTH_APPLE_ENABLED: false,
     AUTH_GOOGLE_ENABLED: false,
+    SITE_URL: "https://screenbuff.vercel.app",
+    SITE_INDEXING: false,
   });
 }
 

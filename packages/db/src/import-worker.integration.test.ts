@@ -25,6 +25,8 @@ async function newUser(): Promise<{ client: ScreenbuffClient; id: string; userna
     SUPABASE_ANON_KEY: anonKey!,
     AUTH_APPLE_ENABLED: false,
     AUTH_GOOGLE_ENABLED: false,
+    SITE_URL: "https://screenbuff.vercel.app",
+    SITE_INDEXING: false,
   });
   const tag = Math.random().toString(36).slice(2, 10);
   const { data, error } = await client.auth.signUp({
