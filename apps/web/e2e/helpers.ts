@@ -60,9 +60,11 @@ export async function skipSetup(page: Page) {
 }
 
 /** A brand-new user with a username who skipped setup, sitting on Home. */
-export async function newUserAtHome(page: Page): Promise<{ email: string; username: string }> {
+export async function newUserAtHome(
+  page: Page,
+  username = `e2e_${random()}`,
+): Promise<{ email: string; username: string }> {
   const email = newEmail();
-  const username = `e2e_${random()}`;
   await signInWithCode(page, email);
   await claim(page, username);
   await skipSetup(page);
@@ -152,10 +154,10 @@ export function cleanUpAccounts() {
   });
 
   return {
-    /** A new user on this page. */
-    userOn(page: Page) {
+    /** A new user on this page (with a random username unless one is given). */
+    userOn(page: Page, username?: string) {
       made.push({ page });
-      return newUserAtHome(page);
+      return newUserAtHome(page, username);
     },
     /** A second person in their own browser window. */
     async otherUser(browser: Browser) {

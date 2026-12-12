@@ -28,6 +28,16 @@ const nextConfig: NextConfig = {
     unoptimized: true,
     remotePatterns: [{ protocol: "https", hostname: "image.tmdb.org", pathname: "/t/p/**" }],
   },
+  // The share-card fonts are read from disk (lib/cards/fonts.ts), so copy them into those functions.
+  outputFileTracingIncludes: {
+    "/card/**": [
+      "./node_modules/@fontsource/bagel-fat-one/files/bagel-fat-one-latin-400-normal.woff",
+      "./node_modules/@fontsource/gabarito/files/gabarito-latin-800-normal.woff",
+      "./node_modules/@fontsource/figtree/files/figtree-latin-{500,700}-normal.woff",
+      "./node_modules/@fontsource/newsreader/files/newsreader-latin-400-normal.woff",
+      "./node_modules/@fontsource/jetbrains-mono/files/jetbrains-mono-latin-500-normal.woff",
+    ],
+  },
   // Supabase sends people back to 127.0.0.1:3000 locally, so dev tools must work there too.
   allowedDevOrigins: ["127.0.0.1"],
   // No other site may show Screenbuff inside a frame. Otherwise a page could lay a hidden copy of
