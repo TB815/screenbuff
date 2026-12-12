@@ -963,6 +963,9 @@ isOneToOne: false
 "are_friends":
 { Args: { "p_a": string,"p_b": string }; Returns: boolean
                            },
+"assert_can_post":
+{ Args: { "p_user": string }; Returns: undefined
+                           },
 "best_episodes":
 { Args: { "p_limit"?: number,"p_title_id": number }; Returns: {
               "episode_id": number,"episode_number": number,"lists_total": number,"name": string,"points": number,"season_number": number,"share": number,"still_path": string
@@ -1212,6 +1215,9 @@ isOneToOne: false
 "profile_relationship":
 { Args: { "p_username": string }; Returns: string
                            },
+"profile_stats":
+{ Args: { "p_username": string,"p_year"?: number }; Returns: Json
+                           },
 "remove_collaborator":
 { Args: { "p_list_id": number,"p_username": string }; Returns: undefined
                            },
@@ -1266,6 +1272,14 @@ isOneToOne: false
                            },
 "start_import":
 { Args: { "p_items": Json,"p_lists": Json,"p_source": string }; Returns: number
+                           },
+"stats_episode_set":
+{ Args: { "p_title": number,"p_user": string,"p_year": number }; Returns: {
+              "episode_id": number,"minutes": number
+            }[]
+                           },
+"stats_minutes_for_show":
+{ Args: { "p_title": number,"p_user": string,"p_year": number }; Returns: number
                            },
 "title_rating_summary":
 { Args: { "p_title_id": number }; Returns: {
