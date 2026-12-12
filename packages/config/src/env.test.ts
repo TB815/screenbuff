@@ -64,3 +64,25 @@ describe("parseServerEnv", () => {
     expect(env.SUPABASE_SERVICE_ROLE_KEY).toBe("test-service-role-key");
   });
 });
+
+describe("site settings", () => {
+  test("SITE_URL defaults to the vercel address and SITE_INDEXING to false", () => {
+    const env = parsePublicEnv(validSource);
+    expect(env.SITE_URL).toBe("https://screenbuff.vercel.app");
+    expect(env.SITE_INDEXING).toBe(false);
+  });
+
+  test("SITE_URL blank counts as unset, and a real value is kept", () => {
+    expect(parsePublicEnv({ ...validSource, SITE_URL: "" }).SITE_URL).toBe(
+      "https://screenbuff.vercel.app",
+    );
+    expect(parsePublicEnv({ ...validSource, SITE_URL: "https://screenbuff.app" }).SITE_URL).toBe(
+      "https://screenbuff.app",
+    );
+  });
+
+  test('SITE_INDEXING "true" parses to true, and a bad SITE_URL is rejected', () => {
+    expect(parsePublicEnv({ ...validSource, SITE_INDEXING: "true" }).SITE_INDEXING).toBe(true);
+    expect(() => parsePublicEnv({ ...validSource, SITE_URL: "nope" })).toThrow(/SITE_URL/);
+  });
+});

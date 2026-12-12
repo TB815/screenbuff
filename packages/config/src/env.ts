@@ -22,6 +22,10 @@ const publicSchema = z.object({
   SENTRY_DSN: optionalText,
   AUTH_APPLE_ENABLED: flag,
   AUTH_GOOGLE_ENABLED: flag,
+  // The site's own address, used for every absolute link and share card.
+  SITE_URL: z.preprocess(blankAsUnset, z.url().default("https://screenbuff.vercel.app")),
+  // Whether search engines may index the site. Off until the real domain is connected.
+  SITE_INDEXING: flag,
 });
 
 const serverSchema = publicSchema.extend({
