@@ -235,6 +235,64 @@ These stop bots without getting in a normal person's way: 100 comments, 200 foll
 
 The six safety events (`report_sent`, `user_muted`, `muted_word_added`, `comment_hidden`, `mod_action`, `user_blocked`) are listed in `docs/analytics/tracking-plan.md`. None of them carries a username, a muted word or the text of a report.
 
+## Stats, Wrapped and sharing (piece 7)
+
+Piece 7 adds a Stats tab on every profile, a year-end "Wrapped" recap, picture cards people can share (reviews, Top 5s, lists, favorites, Wrapped slides), a Best Episodes page for each show, and the search-engine basics (page titles, link previews, and the files that tell Google what to list; see "Search engines" below). Plan: `docs/superpowers/plans/2026-12-12-stats-wrapped-sharing-seo.md`. It is split into two pull requests: #22 (the database and shared code, merged 2026-12-12) and the screens pull request (web and phone, still to merge).
+
+### How hours are counted
+
+- **Films and shows** count different titles, so watching the same movie twice adds one film, but it does add its hours twice.
+- **A movie's hours** are its running time for every log.
+- **A show's hours** come from what the person told us, in this order: the episodes they checked off (each counted once, in the year it was checked); otherwise "watched through season N" (every aired episode of seasons 1 to N); otherwise every aired episode of the show; otherwise, if they only logged seasons, the episodes of those seasons.
+- An episode with no running time uses the show's usual episode length. If that isn't known either, it counts as zero.
+- Imported history counts too.
+- Hours are rounded down ("412h"). Under one hour shows "<1h".
+
+### Wrapped
+
+- This year's Wrapped opens for everyone on **1 December** (US Eastern time). Past years' Wrapped can be opened any time. Before 1 December, only staff (you, as `tylerb`) can open this year's: go to your profile's Stats tab, then tap the Wrapped card.
+- There is no setting to switch on; it appears on the Stats tab and has its own screen.
+- A testing aid for Claude only: the database has a setting called `screenbuff.today` that makes Wrapped think it is a different date. It is never set on the live database.
+
+**Each 1 December:**
+
+1. Open your own Wrapped on the website and check the slides play through with sensible numbers.
+2. On your phone, share one slide (Share a card) and check it arrives looking right.
+
+### Looking at a share card in a browser
+
+Every card is just a picture at an address starting with `/card/`. Paste the address into a browser to see it. For example, a public review's card is `https://screenbuff.vercel.app/card/review/{logId}?shape=story` (a tall 1080 by 1920 picture; use `?shape=square` for the square one). Cards for private accounts only show to the owner and to people who follow that account.
+
+Cards are drawn on the server from fonts and emoji pictures that ship with the app. Writing systems without a bundled font (Arabic, Hebrew, Chinese, Japanese, Korean and a few others) are left out of the picture; a review that is mostly in one of those shows the star rating only. The emoji pictures are Twemoji, credited in `docs/credits.md`.
+
+### Search engines (SEO)
+
+SEO ("search engine optimization") just means making the site easy for Google and others to find and list. Two plain files help: `robots.txt` tells search engines which pages they may look at, and the sitemap is a list of all the public pages, so they don't miss any.
+
+- The website reads `NEXT_PUBLIC_SITE_URL` (default `https://screenbuff.vercel.app`) and `NEXT_PUBLIC_SITE_INDEXING` (default off). The phone app reads `EXPO_PUBLIC_SITE_URL` and `EXPO_PUBLIC_SITE_INDEXING` for the links it shares.
+- While indexing is off, every page tells search engines to stay away. Preview deployments (the test copies Vercel makes for pull requests) are always kept out, whatever the setting.
+- The sitemap list is at `/sitemap-index.xml`, not `/sitemap.xml`, because Next.js uses `/sitemap.xml` itself. `robots.txt` points to it. Suspended and private accounts are left out.
+- A show's Best Episodes page (`/tv/{slug}/best-episodes`, with real fan counts) is only offered to search engines once at least 3 people have a Top 5 for the show.
+
+### For Claude / developers
+
+- **Wrapped date:** the date comes from `public.wrapped_today()`, which reads the `screenbuff.today` setting if it is set.
+- **Migrations:** `20261213000000_stats` and `20261213000001_wrapped` are live (PR #22). `20261213000002` (sitemap helpers, and `best_episodes` with fans) ships with the screens pull request. The website deploys about ten minutes before `deploy-db` applies it, so the code has fallbacks for that gap, marked "remove later" (the missing `fans` column and the missing sitemap functions). **Follow-up:** once the screens pull request's migration is live, remove those fallbacks.
+- **Share cards** use `satori` and `@resvg/resvg-js` (a native add-on; Vercel runs its Linux build). Fonts are `@fontsource` latin and latin-ext only.
+- **Phone gaps:** the phone share sheet has no "Copy link" or "Save image" buttons (`expo-clipboard` and `expo-media-library` aren't installed). The system share sheet offers Save Image instead.
+- **Tests:** the Maestro flow `stats_and_share.yaml` was written but not run on a local machine; CI's `mobile-e2e` runs it. It doesn't cover Wrapped, because its fresh test user has no logs.
+
+## Piece 7 go-live
+
+Right after the screens pull request goes live (once `deploy-db` has gone green), check these on the live site and your phone:
+
+1. Open your own **Stats** tab (your profile, then **Stats**). Your numbers should show, with no error message.
+2. Share a card to your phone: open one of your reviews, press **Share**, wait for the picture, and send it to yourself (on the phone app, use the share sheet; on the website, **Download image**). The picture should look right and not be blank.
+3. Paste a link to one of your public reviews into a messaging app (iMessage, WhatsApp, Slack). A small preview with the card picture should appear.
+4. Open a card address on the live site in your browser, for example `/card/review/<number>` for one of your own reviews. A picture should load, not an error page.
+
+If any of these fails, tell Claude what you saw. Nothing here needs undoing: the website can be rolled back (see the top of this file).
+
 ## Piece 5 go-live
 
 Do these in order once both pull requests are ready:
@@ -331,8 +389,25 @@ Do this near launch, once the app is close to finished, as one thorough pass ove
 3. **Download your data.** In Settings, download your data and open `diary.csv` to see it looks right. If you are willing, also try importing that zip into Letterboxd's own importer.
 4. **On a phone.** The `import_and_export` test flow already runs in CI (the `mobile-e2e` check drives the app on an Android emulator). On a real phone, pick a file to import and share the download.
 
+**Stats, Wrapped and sharing (piece 7):**
+
+1. **Your own Stats tab.** Open your own profile's Stats tab on the live site and check the numbers look right.
+2. **Share a card on real phones.** On a real iPhone and a real Android phone, tap Share a card: the system share sheet should open, and Save Image should work from it. On Android, pressing Back should close the share sheet, then close Wrapped.
+3. **Share on the website.** On iPhone Safari and Android Chrome, tap the Share button on a card: the phone's share sheet should open. If the phone refuses, the card should download and the link should be copied instead.
+4. **Link previews.** Paste a public review's link into iMessage, Slack and X (Twitter) and check the card shows as the preview.
+5. **Cards on the real site.** Open a card address (for example `/card/review/{logId}?shape=story`) on the deployed site and check it is a tall 1080 by 1920 picture with the text and emoji drawn, not blank or missing letters.
+
 ### 7. Safety tools (piece 5)
 
 1. **Support email.** Once the screenbuff.app domain is bought, set up email forwarding so `support@screenbuff.app` reaches your inbox. Every removal notice and the suspended sign-in message point people there.
 2. **DMCA agent.** Register a designated agent with the US Copyright Office (copyright.gov, a small fee). You do this yourself. It protects the app when someone posts copyrighted material.
 3. **Make yourself staff on the live site** (see "Moderation (piece 5)" above), and try one report end to end with a second account.
+
+### 8. Search engines (piece 7)
+
+Do this once the screenbuff.app domain is connected to the website. Until then the site stays hidden from search engines on purpose.
+
+1. In Vercel (**Production** only), set `NEXT_PUBLIC_SITE_URL` to `https://screenbuff.app` and `NEXT_PUBLIC_SITE_INDEXING` to `true`. For the phone app build, set `EXPO_PUBLIC_SITE_URL` to the same address (and `EXPO_PUBLIC_SITE_INDEXING` to `true`).
+2. Redeploy the website, so the new settings take effect.
+3. Open `https://screenbuff.app/robots.txt` and `https://screenbuff.app/sitemap-index.xml` and check both load. `robots.txt` should allow crawling and point to the sitemap list.
+4. Add the site to Google Search Console and submit `https://screenbuff.app/sitemap-index.xml`. You do this yourself, signed in with your own Google account.

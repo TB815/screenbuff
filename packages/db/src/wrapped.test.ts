@@ -20,6 +20,11 @@ const full: Wrapped = {
 };
 
 describe("wrappedSlides", () => {
+  it('says "1 movie or show logged" for a single log', () => {
+    const [first] = wrappedSlides({ ...full, logged: 1 });
+    expect(first?.value).toBe("1");
+    expect(first?.label).toBe("movie or show logged");
+  });
   it("builds the five slides with exact copy", () => {
     const slides = wrappedSlides(full);
     expect(slides).toEqual([

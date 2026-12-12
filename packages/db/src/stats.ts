@@ -39,12 +39,27 @@ export function genreBars(stats: ProfileStats): BarItem[] {
   return stats.genres.map((g) => ({ label: g.name, value: g.count }));
 }
 
-/** Hours watched, movies against TV. */
+/** Hours watched, movies against TV. Rounded up, so a light watcher never sees 0 next to "<1h". */
 export function movieTvBars(stats: ProfileStats): BarItem[] {
   return [
-    { label: "Movies", value: Math.floor(stats.minutes.movies / 60) },
-    { label: "TV", value: Math.floor(stats.minutes.tv / 60) },
+    { label: "Movies", value: Math.ceil(stats.minutes.movies / 60) },
+    { label: "TV", value: Math.ceil(stats.minutes.tv / 60) },
   ];
+}
+
+/** Everything the Stats screen draws (shape-compatible with StatsViewData in @screenbuff/ui). */
+export function statsViewData(stats: ProfileStats) {
+  return {
+    films: stats.films,
+    shows: stats.shows,
+    hours: formatHours(stats.minutes.movies + stats.minutes.tv),
+    ratingCounts: ratingBuckets(stats),
+    genres: genreBars(stats),
+    actors: stats.actors.map((a) => ({ label: a.name, value: a.count })),
+    directors: stats.directors.map((d) => ({ label: d.name, value: d.count })),
+    movieTv: movieTvBars(stats),
+    months: stats.months,
+  };
 }
 
 /** A person's stats, or null when the profile is missing or hidden from the viewer. */

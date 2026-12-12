@@ -43,7 +43,7 @@ export function wrappedSlides(w: Wrapped): WrappedSlide[] {
     {
       overline: `Your ${w.year}`,
       value: String(w.logged),
-      label: "movies and shows logged",
+      label: w.logged === 1 ? "movie or show logged" : "movies and shows logged",
       ...(w.percentile !== null ? { sticker: `top ${w.percentile}%` } : {}),
     },
     {

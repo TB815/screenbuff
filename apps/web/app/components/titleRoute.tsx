@@ -1,6 +1,5 @@
 // Server side of /movie/[id] and /tv/[id]: load the title, fix the URL, fetch what the page shows.
 import { titlePath } from "@screenbuff/catalog";
-import { APP_NAME } from "@screenbuff/config";
 import {
   getBestEpisodes,
   getMyEpisodeWatches,
@@ -17,7 +16,9 @@ import {
 import type { Metadata } from "next";
 import { notFound, permanentRedirect } from "next/navigation";
 import { decodeParam, loadTitle, loadViewer } from "../../lib/loaders";
+import { notFoundMetadata, previewMetadata, siteUrl, titleLd, titlePreview } from "../../lib/seo";
 import { createClient } from "../../lib/supabase/server";
+import { JsonLd } from "./JsonLd";
 import { TitlePage } from "./TitlePage";
 import { Unavailable } from "./Unavailable";
 
@@ -25,13 +26,8 @@ type MediaType = "movie" | "tv";
 
 export async function titleMetadata(mediaType: MediaType, param: string): Promise<Metadata> {
   const loaded = await loadTitle(mediaType, param);
-  if (loaded.status !== "ok") return { title: "Not found" };
-  const { name, release_date, overview } = loaded.data;
-  const year = yearOf(release_date);
-  return {
-    title: { absolute: `${year ? `${name} (${year})` : name} · ${APP_NAME}` },
-    description: overview ?? undefined,
-  };
+  if (loaded.status !== "ok") return notFoundMetadata();
+  return previewMetadata(titlePreview(loaded.data, yearOf(loaded.data.release_date)));
 }
 
 export async function TitleRoute({ mediaType, param }: { mediaType: MediaType; param: string }) {
@@ -62,16 +58,19 @@ export async function TitleRoute({ mediaType, param }: { mediaType: MediaType; p
   ]);
 
   return (
-    <TitlePage
-      title={title}
-      rating={rating}
-      reviews={reviews}
-      bestEpisodes={bestEpisodes}
-      viewerId={viewer?.id ?? null}
-      myLogs={myLogs}
-      myTop5={myTop5}
-      watchedEpisodeIds={[...watched]}
-      onWatchlist={onWatchlist}
-    />
+    <>
+      <JsonLd data={titleLd(siteUrl(), title, rating)} />
+      <TitlePage
+        title={title}
+        rating={rating}
+        reviews={reviews}
+        bestEpisodes={bestEpisodes}
+        viewerId={viewer?.id ?? null}
+        myLogs={myLogs}
+        myTop5={myTop5}
+        watchedEpisodeIds={[...watched]}
+        onWatchlist={onWatchlist}
+      />
+    </>
   );
 }

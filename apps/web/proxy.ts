@@ -7,6 +7,7 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  // Every page, but not API routes, Next.js internals (build files, dev reloading) or images.
-  matcher: ["/((?!api/|_next/|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).*)"],
+  // Every page, but not API routes, share-card images (/card/..., which must work signed out and
+  // never be redirected), Next.js internals (build files, dev reloading) or images.
+  matcher: ["/((?!api/|card/|_next/|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).*)"],
 };

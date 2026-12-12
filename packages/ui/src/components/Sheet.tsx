@@ -169,7 +169,8 @@ function WebDialog({ title, onClose, children }: Body) {
       left={0}
       right={0}
       bottom={0}
-      zIndex={200}
+      // Above the Wrapped player (250), which opens the share sheet.
+      zIndex={300}
       alignItems="center"
       justifyContent="center"
       padding={24}

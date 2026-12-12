@@ -33,6 +33,7 @@ import { Loading, NotFound, Unavailable } from "./LoadStates";
 import { DiaryTab } from "./profile/DiaryTab";
 import { ListsTab } from "./profile/ListsTab";
 import { ProfileTab } from "./profile/ProfileTab";
+import { StatsTab } from "./profile/StatsTab";
 import { WatchlistTab } from "./profile/WatchlistTab";
 import { BlockedProfile, ProfileMenu, UnavailableProfile } from "./profile/ProfileStates";
 import { UnfollowSheet } from "./UnfollowSheet";
@@ -148,7 +149,7 @@ export function ProfileView({
           {loaded.data.content ? (
             <YStack gap={20}>
               <Tabs
-                items={[...PROFILE_TABS]}
+                items={MOBILE_TABS}
                 value={tab}
                 onChange={(next) => setTab(next as ProfileTabName)}
               />
@@ -168,6 +169,13 @@ export function ProfileView({
       {footer}
     </YStack>
   );
+}
+
+const MOBILE_TABS: string[] = [...PROFILE_TABS];
+
+/** "Dana Okafor" is "Dana"; no display name falls back to the username. */
+function firstNameOf(data: ProfileData): string {
+  return data.profile.display_name?.trim().split(/\s+/)[0] || data.username;
 }
 
 const nameOf = (data: ProfileData) => data.profile.display_name || `@${data.username}`;
@@ -243,6 +251,8 @@ function TabBody({
           sharedLists={content.sharedLists}
         />
       );
+    case "Stats":
+      return <StatsTab username={username} isOwn={isSelf} ownerFirstName={firstNameOf(data)} />;
     case "Watchlist":
       return (
         <WatchlistTab

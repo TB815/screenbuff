@@ -6,6 +6,7 @@ import {
   getProfileStats,
   movieTvBars,
   ratingBuckets,
+  statsViewData,
   type ProfileStats,
 } from "./stats";
 
@@ -58,7 +59,11 @@ describe("chart helpers", () => {
       { label: "Comedy", value: 2 },
     ]);
   });
-  it("movieTvBars uses hours", () => {
+  it("movieTvBars uses hours, rounded up so a little time is never 0", () => {
+    expect(movieTvBars({ ...stats, minutes: { movies: 30, tv: 0 } })).toEqual([
+      { label: "Movies", value: 1 },
+      { label: "TV", value: 0 },
+    ]);
     expect(movieTvBars(stats)).toEqual([
       { label: "Movies", value: 10 },
       { label: "TV", value: 5 },
@@ -87,5 +92,29 @@ describe("getProfileStats", () => {
   it("throws other errors", async () => {
     const { client } = clientReturning({ data: null, error: { code: "XX000", message: "boom" } });
     await expect(getProfileStats(client, "ann")).rejects.toBeTruthy();
+  });
+});
+
+describe("statsViewData", () => {
+  it("turns the stats into what the Stats screen draws, the same on the website and the phone", () => {
+    const data = statsViewData({
+      ...stats,
+      actors: [{ id: 1, name: "Ana Reyes", count: 3 }],
+      directors: [{ id: 2, name: "Lee Park", count: 2 }],
+    });
+    expect(data).toEqual({
+      films: 3,
+      shows: 2,
+      hours: "15h",
+      ratingCounts: ratingBuckets(stats),
+      genres: [
+        { label: "Drama", value: 5 },
+        { label: "Comedy", value: 2 },
+      ],
+      actors: [{ label: "Ana Reyes", value: 3 }],
+      directors: [{ label: "Lee Park", value: 2 }],
+      movieTv: movieTvBars(stats),
+      months: null,
+    });
   });
 });

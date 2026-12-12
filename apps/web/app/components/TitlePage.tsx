@@ -1,7 +1,7 @@
 "use client";
 
 import { track } from "@screenbuff/analytics";
-import { imageUrl } from "@screenbuff/catalog";
+import { imageUrl, titlePath } from "@screenbuff/catalog";
 import {
   formatRating,
   myTitleLogs,
@@ -185,15 +185,22 @@ export function TitlePage({
 
           {tv && bestEpisodes.length > 0 ? (
             <Grid>
-              <BestEpisodesList
-                show={title.name}
-                total={bestEpisodes[0]?.lists_total ?? 0}
-                episodes={bestEpisodes.map((e) => ({
-                  title: e.name,
-                  code: episodeCode(e.season_number, e.episode_number),
-                  share: Number(e.share),
-                }))}
-              />
+              <YStack gap={12}>
+                <BestEpisodesList
+                  show={title.name}
+                  total={bestEpisodes[0]?.lists_total ?? 0}
+                  episodes={bestEpisodes.map((e) => ({
+                    title: e.name,
+                    code: episodeCode(e.season_number, e.episode_number),
+                    share: Number(e.share),
+                  }))}
+                />
+                <TextLink
+                  href={`${titlePath({ media_type: "tv", tmdb_id: title.tmdb_id, name: title.name })}/best-episodes`}
+                >
+                  See the full fan ranking
+                </TextLink>
+              </YStack>
             </Grid>
           ) : null}
 
@@ -205,6 +212,10 @@ export function TitlePage({
               onDismissCoach={() => {
                 markCoachSeen();
                 setCoach(false);
+              }}
+              share={{
+                logId: showLog.id,
+                path: titlePath({ media_type: "tv", tmdb_id: title.tmdb_id, name: title.name }),
               }}
               onEdit={() => {
                 if (coach) {

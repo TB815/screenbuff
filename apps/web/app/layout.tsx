@@ -4,6 +4,7 @@ import { themes } from "@screenbuff/ui/tokens";
 import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
 import { loadStaffOpenCount, loadUnreadCount, loadViewer } from "../lib/loaders";
+import { pageRobots, siteUrl } from "../lib/seo";
 import { SiteFooter } from "./components/SiteFooter";
 import { TopNav } from "./components/TopNav";
 import { bagelFatOne, figtree, gabarito, jetbrainsMono, newsreader } from "./fonts";
@@ -11,8 +12,16 @@ import { Providers } from "./providers";
 
 export function generateMetadata(): Metadata {
   return {
+    // Every address in the page tags (canonical links, preview images) is built from SITE_URL.
+    metadataBase: new URL(siteUrl()),
     title: { default: APP_NAME, template: `%s · ${APP_NAME}` },
     description: APP_TAGLINE,
+    // Not listed unless a page opts in. Public pages (profiles, titles, reviews, lists, the home
+    // page, guidelines) set their own robots tag with previewMetadata() or pageRobots(); the rest
+    // (search, sign-in, followers lists, settings...) stay out even when SITE_INDEXING is on.
+    robots: pageRobots(true),
+    openGraph: { type: "website", siteName: APP_NAME, title: APP_NAME, description: APP_TAGLINE },
+    twitter: { card: "summary", title: APP_NAME, description: APP_TAGLINE },
   };
 }
 

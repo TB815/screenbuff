@@ -52,6 +52,12 @@ jobs:
     env:
       # 10.0.2.2 is how the Android emulator reaches the computer it runs on.
       EXPO_PUBLIC_SUPABASE_URL: http://10.0.2.2:54321
+      # The share sheet fetches its card picture from the website, which isn't running in this
+      # job. Point it at a closed local port so the fetch fails at once instead of sending the
+      # test user's sign-in token to the real site. (EXPO_PUBLIC_ values are inlined into the app
+      # when it is built below, so this job-level setting reaches it.) The flow never taps Share,
+      # so a failed picture doesn't matter: the sheet still opens and closes.
+      EXPO_PUBLIC_SITE_URL: http://127.0.0.1:9
       # No SENTRY_AUTH_TOKEN yet, so skip uploading source maps to Sentry (it would fail the
       # build). Remove once the SENTRY_AUTH_TOKEN secret exists.
       SENTRY_DISABLE_AUTO_UPLOAD: "true"

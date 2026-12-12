@@ -28,6 +28,21 @@ const nextConfig: NextConfig = {
     unoptimized: true,
     remotePatterns: [{ protocol: "https", hostname: "image.tmdb.org", pathname: "/t/p/**" }],
   },
+  // The share-card fonts and emoji are read from disk (lib/cards/fonts.ts and emoji.ts), so copy
+  // them into those functions.
+  outputFileTracingIncludes: {
+    "/card/**": [
+      "./node_modules/@fontsource/bagel-fat-one/files/bagel-fat-one-latin{,-ext}-400-normal.woff",
+      "./node_modules/@fontsource/gabarito/files/gabarito-latin{,-ext}-800-normal.woff",
+      "./node_modules/@fontsource/figtree/files/figtree-latin{,-ext}-{500,700}-normal.woff",
+      "./node_modules/@fontsource/newsreader/files/newsreader-latin{,-ext}-400-normal.woff",
+      "./node_modules/@fontsource/jetbrains-mono/files/jetbrains-mono-latin{,-ext}-500-normal.woff",
+      "./node_modules/@twemoji/svg/*.svg",
+    ],
+  },
+  // resvg (share cards: SVG to PNG) is a compiled add-on, so it's loaded from node_modules
+  // rather than bundled.
+  serverExternalPackages: ["@resvg/resvg-js"],
   // Supabase sends people back to 127.0.0.1:3000 locally, so dev tools must work there too.
   allowedDevOrigins: ["127.0.0.1"],
   // No other site may show Screenbuff inside a frame. Otherwise a page could lay a hidden copy of
@@ -40,6 +55,20 @@ const nextConfig: NextConfig = {
           { key: "X-Frame-Options", value: "DENY" },
           { key: "Content-Security-Policy", value: "frame-ancestors 'none'" },
         ],
+      },
+      // The sitemap files and their list are read from the database when asked for (never at
+      // build time), so let Vercel and crawlers keep a copy. The files get 10 minutes, not an
+      // hour: Next's sitemap.ts can't change its headers per response, and when the database
+      // blips it answers with an empty file (see safeSitemapEntries), which then only lingers
+      // for 10 minutes. The list below is a route handler whose fallback is still useful, so it
+      // keeps the hour.
+      {
+        source: "/sitemap/:path*",
+        headers: [{ key: "Cache-Control", value: "public, max-age=600, s-maxage=600" }],
+      },
+      {
+        source: "/sitemap-index.xml",
+        headers: [{ key: "Cache-Control", value: "public, max-age=3600, s-maxage=3600" }],
       },
     ];
   },

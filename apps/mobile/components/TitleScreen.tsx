@@ -64,6 +64,7 @@ import { LogSheet } from "./LogSheet";
 import { PressRow } from "./PressRow";
 import { ReportFlow, useMutedWords, type ReportSubject } from "./safety";
 import { Scroller } from "./Scroller";
+import { ShareButton } from "./ShareButton";
 import { TopBar } from "./TopBar";
 
 type MediaType = "movie" | "tv";
@@ -315,6 +316,11 @@ function TitleBody({
               show={title.name}
               episodes={top5.map((p) => ({ title: p.title, code: p.code, note: p.note }))}
             />
+          ) : null}
+          {top5.length > 0 ? (
+            <XStack>
+              <ShareButton card={{ kind: "top5", logId: showLog.id }} label="Share your Top 5" />
+            </XStack>
           ) : null}
           <Button
             label={top5.length > 0 ? "Edit your Top 5" : "Pick your Top 5"}

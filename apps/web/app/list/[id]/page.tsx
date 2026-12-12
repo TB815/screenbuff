@@ -3,6 +3,8 @@ import type { Metadata } from "next";
 import { notFound, permanentRedirect } from "next/navigation";
 import { cache } from "react";
 import { decodeParam, loadViewer } from "../../../lib/loaders";
+import { ownerIsPrivate } from "../../../lib/owner-privacy";
+import { notFoundMetadata, previewMetadata, listPreview, siteUrl } from "../../../lib/seo";
 import { createClient } from "../../../lib/supabase/server";
 import { ListView } from "./ListView";
 
@@ -14,10 +16,28 @@ const loadList = cache(async (param: string): Promise<ListDetail | null> => {
   return id === null ? null : getList(await createClient(), id);
 });
 
+// Also cached: whether the list's owner has a private account (no index, no card).
+const loadOwnerIsPrivate = cache(async (ownerId: string) =>
+  ownerIsPrivate(await createClient(), ownerId),
+);
+
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const list = await loadList((await params).id);
-  if (!list) return { title: "Not found" };
-  return { title: list.name, description: list.description ?? undefined };
+  if (!list) return notFoundMetadata();
+  return previewMetadata(
+    listPreview(
+      siteUrl(),
+      {
+        id: list.id,
+        name: list.name,
+        description: list.description,
+        ownerUsername: list.owner.username,
+        count: list.entries.length,
+        path: listPath(list.id, list.name),
+      },
+      await loadOwnerIsPrivate(list.owner.id),
+    ),
+  );
 }
 
 /** /list/{id}-{slug}. A bare id or an old name moves to the right address for good. */

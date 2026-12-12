@@ -3,7 +3,7 @@
 export const DIARY_PAGE_SIZE = 50;
 export const WATCHLIST_PAGE_SIZE = 60;
 
-export const PROFILE_TABS = ["Profile", "Diary", "Lists", "Watchlist"] as const;
+export const PROFILE_TABS = ["Profile", "Diary", "Lists", "Watchlist", "Stats"] as const;
 export type ProfileTabName = (typeof PROFILE_TABS)[number];
 
 /** The ?tab= value for a tab ("Profile" has none), and back. */

@@ -28,6 +28,7 @@ import { ErrorText } from "./ErrorText";
 import { Loading, NotFound, Unavailable } from "./LoadStates";
 import { ReportFlow, useMutedWords } from "./safety";
 import { Scroller } from "./Scroller";
+import { ShareButton } from "./ShareButton";
 import { TopBar } from "./TopBar";
 
 type ReviewData = {
@@ -171,6 +172,9 @@ function ReviewBody({
         mutedPhrase={mutedMatch(text, mutedWords)}
         onReport={viewerId && author.id !== viewerId ? () => setReporting(true) : undefined}
       />
+      <XStack>
+        <ShareButton card={{ kind: "review", logId: review.logId }} />
+      </XStack>
       {reporting ? (
         <ReportFlow
           subject={{

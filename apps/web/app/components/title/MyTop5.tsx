@@ -2,6 +2,7 @@
 
 import { Button, CoachMark, Heading, Top5List, type Top5EditorEpisode } from "@screenbuff/ui";
 import { YStack } from "tamagui";
+import { ShareButton } from "../ShareButton";
 
 /**
  * Your Top 5 for a show you've rated: the ranked list with "Edit your Top 5", or "Pick your
@@ -13,12 +14,15 @@ export function MyTop5({
   coach,
   onDismissCoach,
   onEdit,
+  share,
 }: {
   show: string;
   picks: Top5EditorEpisode[];
   coach: boolean;
   onDismissCoach(): void;
   onEdit(): void;
+  /** Your show log (the card is of its Top 5) and the show page it links to. */
+  share?: { logId: number; path: string };
 }) {
   return (
     <YStack gap={12} maxWidth={480}>
@@ -30,6 +34,15 @@ export function MyTop5({
           show={show}
           episodes={picks.map((p) => ({ title: p.title, code: p.code, note: p.note }))}
         />
+      ) : null}
+      {picks.length > 0 && share ? (
+        <YStack alignSelf="flex-start">
+          <ShareButton
+            card={{ kind: "top5", logId: share.logId }}
+            path={share.path}
+            label="Share your Top 5"
+          />
+        </YStack>
       ) : null}
       <YStack alignSelf="flex-start">
         <Button

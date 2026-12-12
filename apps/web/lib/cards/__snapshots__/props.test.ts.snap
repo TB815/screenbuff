@@ -1,0 +1,19 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`reviewCardProps (cards_hide_spoilers) > never carries a spoiler review's text, only the rating and Contains spoilers 1`] = `
+{
+  "heading": "@dana watched",
+  "host": "screenbuff.vercel.app",
+  "kind": "review",
+  "poster": {
+    "meta": "FILM · 2026",
+    "name": "Amélie Rêve",
+    "path": null,
+  },
+  "rating": 4.5,
+  "spoiler": true,
+  "text": null,
+  "title": "Amélie Rêve",
+  "username": "dana",
+}
+`;

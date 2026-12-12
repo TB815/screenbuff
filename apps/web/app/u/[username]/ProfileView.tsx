@@ -8,6 +8,7 @@ import {
   type DiaryEntry,
   type FollowCounts,
   type ListSummary,
+  type ProfileStats,
   type ProfileTabName,
   type SharedList,
   type TitleCard,
@@ -21,6 +22,7 @@ import { ProfileMenu } from "./ProfileStates";
 import { DiaryTab } from "./DiaryTab";
 import { ListsTab } from "./ListsTab";
 import { ProfileTab } from "./ProfileTab";
+import { StatsTab } from "./StatsTab";
 import { UnfollowDialog } from "./UnfollowDialog";
 import { WatchlistTab } from "./WatchlistTab";
 import { type FollowButtonState, useFollow } from "./useFollow";
@@ -32,6 +34,14 @@ export type ProfilePerson = {
   bio: string | null;
   avatarUrl: string | null;
   isPrivate: boolean;
+};
+
+/** What the Stats tab needs: the numbers, the year picked, and your Wrapped year when it is open. */
+export type StatsPage = {
+  data: ProfileStats;
+  year: number | null;
+  firstName: string;
+  wrappedYear: number | null;
 };
 
 type Props = {
@@ -53,12 +63,14 @@ type Props = {
       /** Friends' lists you're on or invited to (your own profile only). */
       sharedLists: SharedList[];
       watchlist: WatchlistCard[];
+      /** Only on the Stats tab. */
+      stats: StatsPage | null;
     }
 );
 
 /**
- * /u/[username]: the header (avatar, name, counts, Follow), then the Profile, Diary, Lists or
- * Watchlist tab. A private profile you can't see stops after the header.
+ * /u/[username]: the header (avatar, name, counts, Follow), then the Profile, Diary, Lists,
+ * Watchlist or Stats tab. A private profile you can't see stops after the header.
  */
 export function ProfileView(props: Props) {
   const router = useRouter();
@@ -121,6 +133,17 @@ export function ProfileView(props: Props) {
                 lists={props.lists}
                 sharedLists={props.sharedLists}
               />
+            ) : props.tab === "Stats" ? (
+              props.stats ? (
+                <StatsTab
+                  stats={props.stats.data}
+                  year={props.stats.year}
+                  base={base}
+                  isOwn={isSelf}
+                  ownerFirstName={props.stats.firstName}
+                  wrappedYear={props.stats.wrappedYear}
+                />
+              ) : null
             ) : props.tab === "Watchlist" ? (
               <WatchlistTab
                 userId={person.id}
