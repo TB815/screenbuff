@@ -10,7 +10,7 @@ import { Sheet } from "./Sheet";
 export type ShareShape = "story" | "square";
 
 export interface ShareSheetProps {
-  /** The card image for the current shape. */
+  /** The card image for the current shape. Empty while the phone is still fetching it. */
   previewUrl: string;
   shape: ShareShape;
   onShapeChange: (shape: ShareShape) => void;
@@ -60,12 +60,14 @@ export function ShareSheet({
             borderRadius={radius.md}
             backgroundColor="$surface3"
           >
-            <Image
-              source={{ uri: previewUrl }}
-              accessible={false}
-              style={{ width: w, height: h }}
-              resizeMode="cover"
-            />
+            {previewUrl ? (
+              <Image
+                source={{ uri: previewUrl }}
+                accessible={false}
+                style={{ width: w, height: h }}
+                resizeMode="cover"
+              />
+            ) : null}
           </View>
         </View>
         <XStack role="group" aria-label="Card shape" gap={8} justifyContent="center">

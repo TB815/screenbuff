@@ -12,6 +12,7 @@ import { Fragment, useEffect, useRef, useState } from "react";
 import { XStack, YStack } from "tamagui";
 import { supabase } from "../../lib/supabase";
 import { ErrorText } from "../ErrorText";
+import { ShareButton } from "../ShareButton";
 
 /** "@dana, @leo", each opening their profile. Goes inside a line of text. */
 function People({ people }: { people: UserRow[] }) {
@@ -110,6 +111,9 @@ export function ListHeader({
         ) : null}
         <Body color="$textMuted">{likeCountLabel(count)}</Body>
         {onReport ? <IconButton icon="flag" label="Report" onPress={onReport} /> : null}
+      </XStack>
+      <XStack>
+        <ShareButton card={{ kind: "list", listId: list.id }} />
       </XStack>
       <ErrorText>{error}</ErrorText>
     </YStack>

@@ -47,6 +47,21 @@ export function movieTvBars(stats: ProfileStats): BarItem[] {
   ];
 }
 
+/** Everything the Stats screen draws (shape-compatible with StatsViewData in @screenbuff/ui). */
+export function statsViewData(stats: ProfileStats) {
+  return {
+    films: stats.films,
+    shows: stats.shows,
+    hours: formatHours(stats.minutes.movies + stats.minutes.tv),
+    ratingCounts: ratingBuckets(stats),
+    genres: genreBars(stats),
+    actors: stats.actors.map((a) => ({ label: a.name, value: a.count })),
+    directors: stats.directors.map((d) => ({ label: d.name, value: d.count })),
+    movieTv: movieTvBars(stats),
+    months: stats.months,
+  };
+}
+
 /** A person's stats, or null when the profile is missing or hidden from the viewer. */
 export async function getProfileStats(
   client: ScreenbuffClient,

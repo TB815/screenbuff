@@ -1,0 +1,64 @@
+# Someone new opens the seeded @alice's Stats tab (supabase/seed.sql: she has one logged movie, so
+# it shows Films, Shows and Watched), then opens her review of Amélie Rêve, taps Share, switches
+# the card from Story to Square and closes the sheet again. It never taps the Share inside the
+# sheet: that opens the phone's own share sheet, which leaves the app, and the CI phone has no
+# real share targets. Wrapped isn't covered here: it only opens from 1 December and only for your
+# own logs, so it is checked by hand (runbook).
+appId: app.screenbuff
+name: stats_and_share
+---
+- evalScript: ${output.id = 'm_' + Date.now()} # 15 characters; usernames allow at most 20
+- runFlow:
+    file: common/sign_in.yaml
+    env:
+      EMAIL: ${output.id + '@example.test'}
+- tapOn:
+    id: "username"
+- inputText: ${output.id}
+# (No hideKeyboard: the test phone has no on-screen keyboard, and Maestro "hides" it by
+# pressing Back, which closes the screen instead.)
+- tapOn: "Save username"
+- runFlow: common/skip_setup.yaml
+
+# Her profile, then its Stats tab.
+- openLink: "screenbuff://u/alice"
+- extendedWaitUntil:
+    visible: "Stats"
+    timeout: 15000
+- tapOn: "Stats"
+- extendedWaitUntil:
+    visible: "Films"
+    timeout: 15000
+- assertVisible: "Shows"
+- assertVisible: "Watched"
+- assertVisible: "All time"
+
+# Her review has its own screen, with a Share button.
+- openLink: "screenbuff://u/alice"
+- scrollUntilVisible:
+    element: "Comments on Alice's review"
+    direction: DOWN
+- tapOn: "Comments on Alice's review"
+- extendedWaitUntil:
+    visible: "Review of Am.lie R.ve"
+    timeout: 15000
+- scrollUntilVisible:
+    element: "Share"
+    direction: DOWN
+- tapOn: "Share"
+- extendedWaitUntil:
+    visible: "Share card"
+    timeout: 10000
+- assertVisible: "Story"
+- assertVisible: "Square"
+# The picture may still be coming (the shapes are switched off until it is, so this tap repeats).
+- tapOn: "Square"
+# Close the sheet with its own Close button, without sharing.
+- tapOn: "Close"
+- assertNotVisible: "Share card"
+# Belt and braces: if the sheet somehow stayed open, Back closes it (only pressed when it shows).
+- runFlow:
+    when:
+      visible: "Share card"
+    commands:
+      - pressKey: Back

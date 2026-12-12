@@ -33,6 +33,7 @@ import { Loading, NotFound, Unavailable } from "./LoadStates";
 import { DiaryTab } from "./profile/DiaryTab";
 import { ListsTab } from "./profile/ListsTab";
 import { ProfileTab } from "./profile/ProfileTab";
+import { StatsTab } from "./profile/StatsTab";
 import { WatchlistTab } from "./profile/WatchlistTab";
 import { BlockedProfile, ProfileMenu, UnavailableProfile } from "./profile/ProfileStates";
 import { UnfollowSheet } from "./UnfollowSheet";
@@ -121,7 +122,7 @@ export function ProfileView({
   const { loaded, reload, retry } = useLoaded(
     useCallback(() => loadProfile(username, viewerId), [username, viewerId]),
   );
-  const [tab, setTab] = useState<ProfileTabName>(initialTab === "Stats" ? "Profile" : initialTab);
+  const [tab, setTab] = useState<ProfileTabName>(initialTab);
 
   // The footer (settings, sign out) shows whatever happens, so it works offline too.
   return (
@@ -170,8 +171,12 @@ export function ProfileView({
   );
 }
 
-// The app gets its Stats tab with the mobile stats screens; until then it shows the other four.
-const MOBILE_TABS: string[] = PROFILE_TABS.filter((t) => t !== "Stats");
+const MOBILE_TABS: string[] = [...PROFILE_TABS];
+
+/** "Dana Okafor" is "Dana"; no display name falls back to the username. */
+function firstNameOf(data: ProfileData): string {
+  return data.profile.display_name?.trim().split(/\s+/)[0] || data.username;
+}
 
 const nameOf = (data: ProfileData) => data.profile.display_name || `@${data.username}`;
 
@@ -246,6 +251,8 @@ function TabBody({
           sharedLists={content.sharedLists}
         />
       );
+    case "Stats":
+      return <StatsTab username={username} isOwn={isSelf} ownerFirstName={firstNameOf(data)} />;
     case "Watchlist":
       return (
         <WatchlistTab

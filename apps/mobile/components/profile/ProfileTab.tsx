@@ -6,8 +6,19 @@ import { useState } from "react";
 import { XStack, YStack } from "tamagui";
 import { titleLink } from "../../lib/titleLink";
 import { ReportFlow, useMutedWords, type ReportSubject } from "../safety";
+import { ShareButton } from "../ShareButton";
 
-function FavoriteRow({ heading, titles }: { heading: string; titles: TitleCard[] }) {
+function FavoriteRow({
+  heading,
+  titles,
+  username,
+  media,
+}: {
+  heading: string;
+  titles: TitleCard[];
+  username: string;
+  media: "movie" | "tv";
+}) {
   const router = useRouter();
   return (
     <YStack gap={12} role="region" aria-label={heading}>
@@ -28,6 +39,14 @@ function FavoriteRow({ heading, titles }: { heading: string; titles: TitleCard[]
           ))}
         </XStack>
       )}
+      {titles.length > 0 ? (
+        <XStack>
+          <ShareButton
+            card={{ kind: "favorites", username, media }}
+            label={`Share favorite ${media === "movie" ? "movies" : "shows"}`}
+          />
+        </XStack>
+      ) : null}
     </YStack>
   );
 }
@@ -67,8 +86,18 @@ export function ProfileTab({
             />
           </XStack>
         ) : null}
-        <FavoriteRow heading="Five favorite movies" titles={favorites.movie} />
-        <FavoriteRow heading="Five favorite shows" titles={favorites.tv} />
+        <FavoriteRow
+          heading="Five favorite movies"
+          titles={favorites.movie}
+          username={username}
+          media="movie"
+        />
+        <FavoriteRow
+          heading="Five favorite shows"
+          titles={favorites.tv}
+          username={username}
+          media="tv"
+        />
       </YStack>
       <YStack gap={16} role="region" aria-label="Recent reviews">
         <Heading fontSize={20}>Recent reviews</Heading>
