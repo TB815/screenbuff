@@ -202,6 +202,18 @@ describe("WrappedPlayer", () => {
     fireEvent.click(screen.getByRole("button", { name: "Close" }));
     expect(onClose).toHaveBeenCalledTimes(1);
   });
+  it("keeps every button out of the card the tap zones cover", () => {
+    wrap(<WrappedPlayer slides={slides} onClose={() => {}} onShare={() => {}} />);
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    const card = screen.getByText("encore").parentElement as HTMLElement;
+    for (const n of ["Share your Wrapped", "Share this slide", "Close"])
+      expect(card.contains(screen.getByRole("button", { name: n }))).toBe(false);
+    // The share button comes after the zones in the same container, so it paints above them.
+    const next = screen.getByRole("button", { name: "Next" });
+    const share = screen.getByRole("button", { name: "Share your Wrapped" });
+    expect(next.compareDocumentPosition(share) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
   it("answers the arrow keys on the web, and stops listening when it closes", () => {
     const { unmount } = wrap(<WrappedPlayer slides={slides} onClose={() => {}} onShare={() => {}} />);
     act(() => {
@@ -264,6 +276,8 @@ describe("ShareSheet", () => {
     expect(onShare).not.toHaveBeenCalled();
     expect(onShapeChange).not.toHaveBeenCalled();
     expect(screen.getByRole("button", { name: "Copy link" }).hasAttribute("disabled")).toBe(true);
+    for (const n of ["Story", "Square"])
+      expect(screen.getByRole("button", { name: n }).getAttribute("aria-disabled")).toBe("true");
   });
 });
 
@@ -291,8 +305,10 @@ describe("stats components", () => {
         />
       </UIProvider>,
     );
-    const messages = [...warn.mock.calls, ...error.mock.calls].map((call) => String(call[0]));
-    expect(messages.filter((m) => m.includes("tamagui"))).toEqual([]);
+    // The only known noise: jsdom has no ResizeObserver, which react-native-web warns about for onLayout.
+    const noise = (c: unknown[]) => String(c[0]).includes("ResizeObserver");
+    expect(warn.mock.calls.filter((c) => !noise(c))).toEqual([]);
+    expect(error.mock.calls.filter((c) => !noise(c))).toEqual([]);
     for (const b of container.querySelectorAll("button"))
       expect((b.getAttribute("aria-label") ?? b.textContent ?? "").trim()).not.toBe("");
     for (const b of document.body.querySelectorAll("button"))

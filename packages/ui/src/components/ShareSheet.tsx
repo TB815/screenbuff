@@ -61,10 +61,10 @@ export function ShareSheet({
           </View>
         </View>
         <XStack role="group" aria-label="Card shape" gap={8} justifyContent="center">
-          <Chip selected={shape === "story"} onPress={pick("story")}>
+          <Chip selected={shape === "story"} disabled={busy} onPress={pick("story")}>
             Story
           </Chip>
-          <Chip selected={shape === "square"} onPress={pick("square")}>
+          <Chip selected={shape === "square"} disabled={busy} onPress={pick("square")}>
             Square
           </Chip>
         </XStack>

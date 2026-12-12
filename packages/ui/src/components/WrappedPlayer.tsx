@@ -120,17 +120,7 @@ export function WrappedPlayer({ slides, onClose, onShare }: WrappedPlayerProps) 
           value={slide.value}
           label={slide.label}
           sticker={slide.sticker}
-        >
-          {slide.last ? (
-            <View position="relative" zIndex={2} marginTop={12} alignSelf="flex-start">
-              <Button
-                label="Share your Wrapped"
-                variant="secondary"
-                onPress={() => onShare(at)}
-              />
-            </View>
-          ) : null}
-        </WrappedCard>
+        />
         <TamaguiButton
           role="button"
           aria-label="Previous"
@@ -149,6 +139,16 @@ export function WrappedPlayer({ slides, onClose, onShare }: WrappedPlayerProps) 
           {...zones}
           {...focusRing}
         />
+        {slide.last ? (
+          // A later sibling with a higher zIndex than the tap zones, so it stays tappable on a phone.
+          <View position="absolute" left={32} bottom={32} zIndex={2}>
+            <Button
+              label="Share your Wrapped"
+              variant="secondary"
+              onPress={() => onShare(at)}
+            />
+          </View>
+        ) : null}
       </View>
       <YStack alignItems="center" gap={4} paddingTop={12}>
         <Button
