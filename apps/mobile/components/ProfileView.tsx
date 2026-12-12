@@ -20,11 +20,12 @@ import {
   type SharedList,
   type TitleCard,
   type WatchlistCard,
+  usernameRedirect,
 } from "@screenbuff/db";
-import { EmptyState, ProfileHeader, Tabs } from "@screenbuff/ui";
+import { Button, EmptyState, ProfileHeader, Tabs } from "@screenbuff/ui";
 import { useRouter } from "expo-router";
-import { useCallback, useState, type ReactNode } from "react";
-import { YStack } from "tamagui";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { XStack, YStack } from "tamagui";
 import { supabase } from "../lib/supabase";
 import { useFollow, type FollowButtonState } from "../lib/useFollow";
 import { useLoaded } from "../lib/useLoaded";
@@ -123,6 +124,22 @@ export function ProfileView({
     useCallback(() => loadProfile(username, viewerId), [username, viewerId]),
   );
   const [tab, setTab] = useState<ProfileTabName>(initialTab);
+  const router = useRouter();
+  const notFound = loaded?.status === "not_found";
+
+  // A username changed in the last 30 days forwards to the new one, as on the website.
+  useEffect(() => {
+    if (!notFound) return;
+    let live = true;
+    usernameRedirect(supabase(), username)
+      .then((current) => {
+        if (live && current) router.replace(`/u/${current}`);
+      })
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [notFound, username, router]);
 
   // The footer (settings, sign out) shows whatever happens, so it works offline too.
   return (
@@ -212,6 +229,15 @@ function Header({
       />
       {signedIn && !data.isSelf ? (
         <ProfileMenu username={username} name={nameOf(data)} onChanged={onChanged} />
+      ) : null}
+      {data.isSelf ? (
+        <XStack>
+          <Button
+            label="Edit profile"
+            variant="secondary"
+            onPress={() => router.push("/settings/profile")}
+          />
+        </XStack>
       ) : null}
       <ErrorText>{follow.error}</ErrorText>
       <UnfollowSheet
