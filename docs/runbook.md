@@ -132,6 +132,21 @@ Every waiting request is approved automatically, since there is nothing left to 
 - The web and phone share the follow and profile logic in `packages/db` (`social.ts`, `profile-access.ts`). The `canSee` flag there only decides what to draw; the database still enforces the rule.
 - New table or function that exposes a person's activity? Use `can_see_user(<owner column>)` in its policy. Don't write a fresh `is_private` check.
 
+## Profiles and usernames
+
+People edit their name and bio in **Settings, Edit profile** (or the **Edit profile** button on their own profile). The usual safety rules apply: limited and suspended accounts can't change them, and new accounts can't put links in their bio. There are no profile pictures yet; they come with the automatic image checks (piece 5 part 2).
+
+**Changing a username:**
+
+- Allowed once every 30 days. The username picked at sign-up, or after a moderator removed a profile, doesn't count.
+- The old name is held for its owner for 30 days. Nobody else can take it, `/u/oldname` forwards to the new profile (website and phone), and the owner can switch back to it.
+- After 30 days the old link stops working and the name is free.
+- If someone asks for an exception (for example, a username change for safety reasons inside the 30 days), tell Claude: it can be done directly in the database.
+
+#### For Claude / developers
+
+- All rules live in `claim_username` (`20261214000000_profile_editing.sql`); `profiles.username_changed_at` is the clock and `username_holds` holds old names (no grants). `username_redirect(name)` is the public lookup, and never points to someone `person_unavailable`.
+
 ## Import and export (piece 4)
 
 Piece 4 lets people bring their history over from Letterboxd, IMDb and Trakt, and download their own data (plan: `docs/superpowers/plans/2026-12-09-import-export.md`). It went live on 2026-12-10: the backend pull request (#13), then `deploy-db`, then the screens (#14). Its hands-on checks wait for the full app test before launch (step 6 of the going-live checklist below). Serializd shows "Coming soon" on the import screen, because it has no file format to import yet.

@@ -14,9 +14,9 @@ import {
   type TitleCard,
   type WatchlistCard,
 } from "@screenbuff/db";
-import { Body, EmptyState, ProfileHeader, Tabs } from "@screenbuff/ui";
+import { Body, Button, EmptyState, ProfileHeader, Tabs } from "@screenbuff/ui";
 import { useRouter } from "next/navigation";
-import { YStack } from "tamagui";
+import { XStack, YStack } from "tamagui";
 import { Content } from "../../components/Content";
 import { ProfileMenu } from "./ProfileStates";
 import { DiaryTab } from "./DiaryTab";
@@ -101,6 +101,15 @@ export function ProfileView(props: Props) {
           />
           {props.signedIn && !isSelf ? (
             <ProfileMenu username={person.username} name={name} />
+          ) : null}
+          {isSelf ? (
+            <XStack>
+              <Button
+                label="Edit profile"
+                variant="secondary"
+                onPress={() => router.push("/settings/profile")}
+              />
+            </XStack>
           ) : null}
           {follow.error ? (
             <Body role="alert" color="$danger">

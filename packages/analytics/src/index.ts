@@ -12,6 +12,8 @@ export type AnalyticsEvent =
   | "signed_up"
   | "signed_in"
   | "username_claimed"
+  | "username_changed"
+  | "profile_edited"
   | "signed_out"
   | "account_deleted"
   // First-time setup (piece 2)

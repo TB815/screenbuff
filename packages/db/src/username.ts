@@ -1,7 +1,9 @@
-export type UsernameReason = "too_short" | "too_long" | "bad_characters" | "reserved" | "taken";
+export type UsernameReason =
+  "too_short" | "too_long" | "bad_characters" | "reserved" | "taken" | "cooldown";
 
 export type UsernameCheck =
-  { ok: true; value: string } | { ok: false; reason: Exclude<UsernameReason, "taken"> };
+  | { ok: true; value: string }
+  | { ok: false; reason: Exclude<UsernameReason, "taken" | "cooldown"> };
 
 // Must match the `reserved_usernames` insert in supabase/migrations/20261123000000_profiles.sql.
 // A unit test reads that file and fails if the two lists drift apart.
@@ -72,6 +74,9 @@ export function usernameErrorCopy(reason: UsernameReason): string {
       return "That name is saved for us. Try another?";
     case "taken":
       return "Someone already has that one. Try another?";
+    case "cooldown":
+      // Screens show the exact date (usernameCooldownErrorCopy); this is the fallback.
+      return "You can change your username once every 30 days.";
   }
 }
 

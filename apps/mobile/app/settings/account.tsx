@@ -62,6 +62,11 @@ export default function AccountSettings() {
       <PrivateAccountSwitch />
       <YStack gap={8}>
         <Button
+          label="Edit profile"
+          variant="secondary"
+          onPress={() => router.push("/settings/profile")}
+        />
+        <Button
           label="Follow requests"
           variant="secondary"
           onPress={() => router.push("/settings/requests")}

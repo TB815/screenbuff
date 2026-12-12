@@ -1,6 +1,9 @@
 import { isAuthApiError, isAuthSessionMissingError } from "@supabase/supabase-js";
 import type { ScreenbuffClient } from "./client";
 import type { Database } from "./database.types";
+import type { ProfileDetails } from "./profile-edit";
+import { currentUserId } from "./current-user";
+import { failSafety, safetyErrorFrom } from "./safety";
 import { UsernameError, type UsernameReason } from "./username";
 
 export type Profile = Database["public"]["Tables"]["profiles"]["Row"];
@@ -54,6 +57,45 @@ export async function claimUsername(client: ScreenbuffClient, desired: string): 
   return data;
 }
 
+/** Saves the signed-in person's display name and bio. Limits and link rules throw a SafetyError. */
+export async function updateProfileDetails(
+  client: ScreenbuffClient,
+  details: ProfileDetails,
+): Promise<void> {
+  const id = await currentUserId(client);
+  const { error } = await client
+    .from("profiles")
+    .update({ display_name: details.display_name, bio: details.bio })
+    .eq("id", id);
+  if (error) failSafety(error);
+}
+
+/**
+ * Changes the signed-in person's username (claim_username enforces the 30-day rule). Throws a
+ * UsernameError for taken/reserved/cooldown and a SafetyError for limited or suspended accounts.
+ */
+export async function changeUsername(client: ScreenbuffClient, desired: string): Promise<Profile> {
+  const { data, error } = await client.rpc("claim_username", { desired });
+  if (error) {
+    const reason = reasonFromMessage(error.message);
+    if (reason) throw new UsernameError(reason);
+    const safety = safetyErrorFrom(error);
+    if (safety) throw safety;
+    throw error;
+  }
+  return data;
+}
+
+/** The current username behind a recently changed one, or null. */
+export async function usernameRedirect(
+  client: ScreenbuffClient,
+  name: string,
+): Promise<string | null> {
+  const { data, error } = await client.rpc("username_redirect", { p_name: name });
+  if (error) throw error;
+  return data ?? null;
+}
+
 export async function deleteMyAccount(client: ScreenbuffClient): Promise<void> {
   const { error } = await client.rpc("delete_my_account");
   if (error) throw error;
@@ -69,6 +111,7 @@ function isGoneError(error: unknown): boolean {
 function reasonFromMessage(message: string): UsernameReason | null {
   if (message.includes("username_taken")) return "taken";
   if (message.includes("username_reserved")) return "reserved";
+  if (message.includes("username_cooldown")) return "cooldown";
   // The client validates first, so the database only sees an invalid name if the rules drift;
   // "bad_characters" is the closest friendly message.
   if (message.includes("username_invalid")) return "bad_characters";

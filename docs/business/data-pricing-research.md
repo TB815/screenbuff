@@ -4,6 +4,16 @@
 
 Screenbuff needs four kinds of outside data. This page covers what each costs, the catch with each, and what I recommend.
 
+## Update 2026-12-12
+
+- **No TMDB bill before revenue.** In a September 2026 forum reply, TMDB staff said an app earning no revenue can use the free developer key, and can upgrade to the commercial plan once it starts earning. So the commercial plan starts with the supporter tier, not on launch day. Staff gave no price; the $149/mo figure is still unconfirmed.
+- **Where-to-stream may cost nothing extra.** The same reply says a commercial plan changes nothing about JustWatch data, and that using it requires crediting JustWatch (a separate JustWatch license is only needed to avoid the credit). Recommendations (piece 6) will use it with the credit. Still ask TMDB in writing.
+- **Streaming Availability API** (Movie of the Night) now lists paid plans from about $29/mo, with a free plan (unverified, from a Product Hunt listing).
+- **Embeddings for recommendations:** OpenAI `text-embedding-3-small` is about $0.02 per million tokens, so fingerprinting the candidate pool costs a few dollars once.
+- **Showtimes:** no new public prices; MovieGlu still quotes on request only.
+
+Sources: [TMDB forum, JustWatch under the commercial plan](https://www.themoviedb.org/talk/6abd0df8de4482c46644287e) · [Streaming Availability API on Product Hunt](https://www.producthunt.com/products/streaming-availability-api) · [OpenAI text-embedding-3-small](https://developers.openai.com/api/docs/models/text-embedding-3-small)
+
 ## Summary
 
 | Data | Recommended source | Estimated cost | Confidence |

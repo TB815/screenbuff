@@ -1,0 +1,52 @@
+# Someone new opens their own profile, taps Edit profile, saves a name and bio, then changes their
+# username. The field then says when it can change again, and the old address still opens their
+# profile (it forwards for 30 days).
+appId: app.screenbuff
+name: edit_profile
+---
+- evalScript: ${output.id = 'm_' + Date.now()} # 15 characters; usernames allow at most 20
+- runFlow:
+    file: common/sign_in.yaml
+    env:
+      EMAIL: ${output.id + '@example.test'}
+- tapOn:
+    id: "username"
+- inputText: ${output.id}
+- tapOn: "Save username"
+- runFlow: common/skip_setup.yaml
+
+- openLink: ${'screenbuff://u/' + output.id}
+- extendedWaitUntil:
+    visible: "Edit profile"
+    timeout: 20000
+- tapOn: "Edit profile"
+- extendedWaitUntil:
+    visible:
+      id: "edit-profile-name"
+    timeout: 20000
+
+- tapOn:
+    id: "edit-profile-name"
+- inputText: "Maestro Tester"
+- tapOn:
+    id: "edit-profile-bio"
+- inputText: "Watches everything twice."
+- tapOn:
+    id: "edit-profile-username"
+- eraseText: 20
+- inputText: ${output.id + 'x'}
+- scrollUntilVisible:
+    element: "Save"
+    direction: DOWN
+- tapOn: "Save"
+- extendedWaitUntil:
+    visible: "Saved."
+    timeout: 20000
+- assertVisible: "You can change it again on .*"
+
+# The old address forwards to the new profile.
+- openLink: ${'screenbuff://u/' + output.id}
+- extendedWaitUntil:
+    visible: "Maestro Tester"
+    timeout: 20000
+- assertVisible: "Watches everything twice."

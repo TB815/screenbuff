@@ -206,9 +206,13 @@ Accounts A and B, plus `tylerb` for the moderator side.
 
 ## 11. Settings and account
 
-- [ ] **Edit profile** (name, bio, picture; there is no screen for this yet): once built, changes
-      show on the profile on every device.
-- [ ] **Change username** (not built yet): once built, check what happens to old links.
+- [ ] **Edit profile** (Settings, Edit profile, or the button on your own profile): change your
+      name and bio; they show on your profile on the website and both phones. A link in a brand-new
+      account's bio is refused. (Profile pictures come with the automatic image checks.)
+- [ ] **Change username.** Change it once: the screen then says when you can change it again,
+      and your old address (`/u/oldname`) opens your new profile. A second change the same month
+      is refused with the date. Another account can't take your old name. You can switch back to
+      your old name within the 30 days.
 - [ ] **Private account switch** works from Settings (covered in section 6).
 - [ ] **Delete account.** On a spare test account: everything is gone afterwards, the username
       can't be signed into, and their reviews no longer show anywhere.

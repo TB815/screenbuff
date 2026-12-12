@@ -16,7 +16,10 @@ Name chosen 2026-11-19 (working name was "Marquee"); see `docs/naming.md`.
 - Lists & social (piece 3) is done and live (two-account live check waits for real sign-up emails; see `docs/runbook.md`). Its plan: `docs/superpowers/plans/2026-11-26-lists-and-social.md`.
 - Import & export (piece 4) is done and live (2026-12-10). Its plan: `docs/superpowers/plans/2026-12-09-import-export.md`. Its hands-on checks (big import, real Letterboxd/IMDb/Trakt files, phone) wait for the full app test before launch: step 6 of the going-live checklist in `docs/runbook.md`.
 - Safety tools (piece 5 part 1) are done and live (2026-12-11; PRs #18, #20, #19). Moderator account: tylerb. Its plan: `docs/superpowers/plans/2026-12-10-safety-tools.md`. Part 2 (automatic AI checks: OpenAI/Anthropic screening, spoiler detection, review-bomb alerts, Turnstile) needs OpenAI, Anthropic and Cloudflare accounts first.
-- Stats, Wrapped, share cards and SEO (piece 7) is built, pending merge (2026-12-12). Its plan: `docs/superpowers/plans/2026-12-12-stats-wrapped-sharing-seo.md`. Two PRs: #22 (database and helpers) merged 2026-12-12; the screens PR is still to merge. Its hands-on checks (real phones, link previews) are in step 6 of the going-live checklist in `docs/runbook.md`; turning on search engines is step 8.
+- Stats, Wrapped, share cards and SEO (piece 7) is done and live (2026-12-12; PRs #22, #23). Its plan: `docs/superpowers/plans/2026-12-12-stats-wrapped-sharing-seo.md`. Its hands-on checks (real phones, link previews) are in step 6 of the going-live checklist in `docs/runbook.md`; turning on search engines is step 8.
+- Edit profile and username changes (a gap from the original plan) are built, pending merge (2026-12-12). Plan: `docs/superpowers/plans/2026-12-12-profile-editing.md`. Profile pictures wait for piece 5 part 2's image checks.
+- Recommendations (piece 6) design approved 2026-12-12, build waits for Tyler: `docs/superpowers/specs/2026-12-12-recommendations-design.md`. Needs an OpenAI account.
+- Launch test checklist (go through together near launch): `docs/launch-test-checklist.md`.
 - Still to come: pieces 5 part 2, 6 and 8–10 (listed below).
 
 ## Next steps

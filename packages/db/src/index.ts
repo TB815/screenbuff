@@ -28,7 +28,23 @@ export * from "./feed";
 export * from "./home-empty";
 export * from "./reviews";
 export * from "./search-status";
-export { claimUsername, deleteMyAccount, getMyProfile, getProfileByUsername } from "./profile";
+export {
+  changeUsername,
+  claimUsername,
+  deleteMyAccount,
+  getMyProfile,
+  getProfileByUsername,
+  updateProfileDetails,
+  usernameRedirect,
+} from "./profile";
+export {
+  cleanProfileDetails,
+  USERNAME_COOLDOWN_DAYS,
+  usernameCooldownErrorCopy,
+  usernameLockedCopy,
+  usernameNextChangeAt,
+  type ProfileDetails,
+} from "./profile-edit";
 export { signOut } from "./session";
 export type { Profile } from "./profile";
 export { RESERVED_USERNAMES, UsernameError, usernameErrorCopy, validateUsername } from "./username";
