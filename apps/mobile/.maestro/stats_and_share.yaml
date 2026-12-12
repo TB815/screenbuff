@@ -1,6 +1,6 @@
-# Someone new opens the seeded @alice's Stats tab (supabase/seed.sql: she has one logged movie, so
-# it shows Films, Shows and Watched), then opens her review of Amélie Rêve, taps Share, switches
-# the card from Story to Square and closes the sheet again. It never taps the Share inside the
+# Someone new opens the seeded @alice's review of Amélie Rêve, taps Share, switches the card from
+# Story to Square and closes the sheet, then opens her Stats tab (supabase/seed.sql: she has one
+# logged movie, so it shows Films, Shows and Watched). It never taps the Share inside the
 # sheet: that opens the phone's own share sheet, which leaves the app, and the CI phone has no
 # real share targets. Wrapped isn't covered here: it shows only your own year, and this flow's
 # fresh user has no logs of their own, so it is checked by hand (runbook).
@@ -19,19 +19,6 @@ name: stats_and_share
 # pressing Back, which closes the screen instead.)
 - tapOn: "Save username"
 - runFlow: common/skip_setup.yaml
-
-# Her profile, then its Stats tab.
-- openLink: "screenbuff://u/alice"
-- extendedWaitUntil:
-    visible: "Stats"
-    timeout: 15000
-- tapOn: "Stats"
-- extendedWaitUntil:
-    visible: "Films"
-    timeout: 15000
-- assertVisible: "Shows"
-- assertVisible: "Watched"
-- assertVisible: "All time"
 
 # Her review has its own screen, with a Share button.
 - openLink: "screenbuff://u/alice"
@@ -62,3 +49,17 @@ name: stats_and_share
       visible: "Share card"
     commands:
       - pressKey: Back
+
+# Then her profile again, and its Stats tab. (The Stats part comes last: the profile screen
+# remembers its tab, so reopening her profile after Stats would still show Stats, not her review.)
+- openLink: "screenbuff://u/alice"
+- extendedWaitUntil:
+    visible: "Stats"
+    timeout: 15000
+- tapOn: "Stats"
+- extendedWaitUntil:
+    visible: "Films"
+    timeout: 15000
+- assertVisible: "Shows"
+- assertVisible: "Watched"
+- assertVisible: "All time"
