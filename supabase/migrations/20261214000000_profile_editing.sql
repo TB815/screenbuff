@@ -49,6 +49,15 @@ begin
     raise exception 'username_reserved';
   end if;
 
+  -- Claims on the same name take turns. Without this, someone claiming a name at the moment its
+  -- owner switches away from it could read "no hold" before the owner's hold is saved, then take
+  -- the name once the owner commits. Both names are locked, in a fixed order, so two people
+  -- swapping names wait for each other instead of deadlocking.
+  select p.username::text into current_name from public.profiles p where p.id = uid;
+  perform pg_advisory_xact_lock(hashtextextended('username:' || n, 0))
+    from unnest(array_remove(array[clean, current_name], null)) as n
+    order by n;
+
   delete from public.username_holds h where h.held_until <= now();
 
   select p.username::text, p.username_changed_at into current_name, changed_at
