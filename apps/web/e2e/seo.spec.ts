@@ -54,6 +54,13 @@ async function sitemapUrls(page: Page): Promise<string[]> {
   return urls;
 }
 
+test("sitemap_files_are_cached_briefly", async ({ request }) => {
+  // Short on purpose: a database blip makes an empty file, which must not stick for long.
+  const response = await request.get("/sitemap/0.xml");
+  expect(response.status()).toBe(200);
+  expect(response.headers()["cache-control"]).toContain("s-maxage=600");
+});
+
 test("sitemap_index_lists_files", async ({ request }) => {
   const response = await request.get("/sitemap-index.xml");
   expect(response.status()).toBe(200);
@@ -220,12 +227,17 @@ test("best_episodes_page", async ({ page, browser }) => {
   await page.goto(`${showPath}/best-episodes`);
   const n = Math.min(5, expected.length);
   await expect(
-    page.getByRole("heading", { level: 1, name: `The ${n} best episodes of Harbor Lights, ranked by fans` }),
+    page.getByRole("heading", {
+      level: 1,
+      name: `The ${n} best episodes of Harbor Lights, ranked by fans`,
+    }),
   ).toBeVisible();
   await expect(page).toHaveTitle(
     `The ${n} best episodes of Harbor Lights, ranked by fans · Screenbuff`,
   );
-  const rows = page.getByRole("list", { name: "Best episodes of Harbor Lights" }).getByRole("listitem");
+  const rows = page
+    .getByRole("list", { name: "Best episodes of Harbor Lights" })
+    .getByRole("listitem");
   await expect(rows).toHaveCount(expected.length);
   const codes = (await rows.allInnerTexts()).map((t) => /S\d+ E\d+/.exec(t)?.[0]);
   expect(codes).toEqual(expected.map((e) => `S${e.season_number} E${e.episode_number}`));

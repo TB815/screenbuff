@@ -1,3 +1,4 @@
+import { APP_NAME } from "@screenbuff/config";
 import { describe, expect, it, vi } from "vitest";
 import {
   cardFileName,
@@ -22,8 +23,10 @@ describe("cardPath and cardFileName", () => {
     );
   });
   it("names the image after what it is", () => {
-    expect(cardFileName(review)).toBe("screenbuff-review.png");
-    expect(cardFileName({ kind: "wrapped", year: 2025, slide: 3 })).toBe("screenbuff-wrapped.png");
+    expect(cardFileName(review)).toBe(`${APP_NAME.toLowerCase()}-review.png`);
+    expect(cardFileName({ kind: "wrapped", year: 2025, slide: 3 })).toBe(
+      `${APP_NAME.toLowerCase()}-wrapped.png`,
+    );
   });
 });
 
@@ -55,7 +58,7 @@ describe("fetchCardFile", () => {
     const e = env();
     const made = await fetchCardFile(review, "square", e);
     expect(e.fetchImage).toHaveBeenCalledWith("/card/review/12?shape=square", undefined);
-    expect(made.name).toBe("screenbuff-review.png");
+    expect(made.name).toBe(`${APP_NAME.toLowerCase()}-review.png`);
     expect(made.type).toBe("image/png");
   });
 });
@@ -106,10 +109,10 @@ describe("runShare", () => {
 });
 
 describe("runDownload and runCopyLink", () => {
-  it("save the ready picture, and copy the page address", async () => {
+  it("save the ready picture, and copy the page address (no picture needed)", async () => {
     const e = env();
     runDownload({ file, link }, e);
-    await runCopyLink({ file, link }, e);
+    await runCopyLink({ link }, e);
     expect(e.download).toHaveBeenCalledWith(file);
     expect(e.copy).toHaveBeenCalledWith(link);
   });

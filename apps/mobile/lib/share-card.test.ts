@@ -1,3 +1,4 @@
+import { APP_NAME } from "@screenbuff/config";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   CARD_TIMEOUT_MS,
@@ -28,9 +29,9 @@ afterEach(() => vi.useRealTimers());
 
 describe("cardFileName", () => {
   it("names the file after the card, the shape and a stamp, so shapes never clash", () => {
-    expect(cardFileName(review, "story", 5)).toBe("screenbuff-review-story-5.png");
+    expect(cardFileName(review, "story", 5)).toBe(`${APP_NAME.toLowerCase()}-review-story-5.png`);
     expect(cardFileName({ kind: "wrapped", year: 2026, slide: 2 }, "square", 9)).toBe(
-      "screenbuff-wrapped-square-9.png",
+      `${APP_NAME.toLowerCase()}-wrapped-square-9.png`,
     );
   });
 });

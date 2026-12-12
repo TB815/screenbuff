@@ -282,6 +282,17 @@ SEO ("search engine optimization") just means making the site easy for Google an
 - **Phone gaps:** the phone share sheet has no "Copy link" or "Save image" buttons (`expo-clipboard` and `expo-media-library` aren't installed). The system share sheet offers Save Image instead.
 - **Tests:** the Maestro flow `stats_and_share.yaml` was written but not run on a local machine; CI's `mobile-e2e` runs it. It doesn't cover Wrapped, because its fresh test user has no logs.
 
+## Piece 7 go-live
+
+Right after the screens pull request goes live (once `deploy-db` has gone green), check these on the live site and your phone:
+
+1. Open your own **Stats** tab (your profile, then **Stats**). Your numbers should show, with no error message.
+2. Share a card to your phone: open one of your reviews, press **Share**, wait for the picture, and send it to yourself (on the phone app, use the share sheet; on the website, **Download image**). The picture should look right and not be blank.
+3. Paste a link to one of your public reviews into a messaging app (iMessage, WhatsApp, Slack). A small preview with the card picture should appear.
+4. Open a card address on the live site in your browser, for example `/card/review/<number>` for one of your own reviews. A picture should load, not an error page.
+
+If any of these fails, tell Claude what you saw. Nothing here needs undoing: the website can be rolled back (see the top of this file).
+
 ## Piece 5 go-live
 
 Do these in order once both pull requests are ready:

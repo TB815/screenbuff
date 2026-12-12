@@ -2,8 +2,8 @@
 # it shows Films, Shows and Watched), then opens her review of Amélie Rêve, taps Share, switches
 # the card from Story to Square and closes the sheet again. It never taps the Share inside the
 # sheet: that opens the phone's own share sheet, which leaves the app, and the CI phone has no
-# real share targets. Wrapped isn't covered here: it only opens from 1 December and only for your
-# own logs, so it is checked by hand (runbook).
+# real share targets. Wrapped isn't covered here: it shows only your own year, and this flow's
+# fresh user has no logs of their own, so it is checked by hand (runbook).
 appId: app.screenbuff
 name: stats_and_share
 ---

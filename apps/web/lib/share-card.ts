@@ -1,6 +1,7 @@
 // Sharing a card image from the browser: the Web Share API where it can send a file, otherwise
 // save the picture and copy the page's link. The picture comes from this site's own card route
 // (the visitor's cookies travel with the request) and goes nowhere else.
+import { APP_NAME } from "@screenbuff/config";
 import { cardUrl, type CardRef, type CardShape } from "@screenbuff/db";
 
 export type ShareShape = Exclude<CardShape, "link">;
@@ -11,7 +12,7 @@ export function cardPath(card: CardRef, shape: ShareShape): string {
 }
 
 export function cardFileName(card: CardRef): string {
-  return `screenbuff-${card.kind}.png`;
+  return `${APP_NAME.toLowerCase()}-${card.kind}.png`;
 }
 
 /** The address of a page on the site, from its SITE_URL setting. */
@@ -42,6 +43,7 @@ export async function fetchCardFile(
 }
 
 type Send = { file: File; link: string };
+type SendLink = { link: string };
 
 /**
  * Share: the share sheet with the picture, or (no file sharing here, or the browser refuses it)
@@ -72,7 +74,7 @@ export function runDownload({ file }: Send, env: ShareEnv): void {
 }
 
 /** Copies the page's address (never the image's). */
-export async function runCopyLink({ link }: Send, env: ShareEnv): Promise<void> {
+export async function runCopyLink({ link }: SendLink, env: ShareEnv): Promise<void> {
   await env.copy(link);
 }
 

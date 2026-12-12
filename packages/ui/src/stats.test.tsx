@@ -84,6 +84,20 @@ describe("StatTile and BarList", () => {
     expect(screen.getByText("Comedy")).toBeTruthy();
     expect(screen.getByText("51")).toBeTruthy();
   });
+  it("keeps bars that share a label (two actors with the same name)", () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    wrap(
+      <BarList
+        items={[
+          { label: "Chris Evans", value: 9 },
+          { label: "Chris Evans", value: 4 },
+        ]}
+      />,
+    );
+    expect(screen.getAllByText("Chris Evans")).toHaveLength(2);
+    expect(error.mock.calls.flat().join(" ")).not.toMatch(/same key/);
+    error.mockRestore();
+  });
   it("copes with an empty list", () => {
     wrap(<BarList items={[]} />);
   });
@@ -349,6 +363,12 @@ describe("ShareSheet", () => {
     fireEvent.click(screen.getByRole("button", { name: "Copy link" }));
     expect(onShare).toHaveBeenCalledTimes(1);
     expect(onDownload).toHaveBeenCalledTimes(1);
+    expect(onCopyLink).toHaveBeenCalledTimes(1);
+  });
+  it("keeps Copy link usable while busy when asked to", () => {
+    const onCopyLink = vi.fn();
+    wrap(sheet({ busy: true, copyLinkAlwaysOn: true, onCopyLink }));
+    fireEvent.click(screen.getByRole("button", { name: "Copy link" }));
     expect(onCopyLink).toHaveBeenCalledTimes(1);
   });
   it("says how sharing went", () => {

@@ -4,7 +4,7 @@ import type { Metadata } from "next";
 import { notFound, permanentRedirect } from "next/navigation";
 import { cache } from "react";
 import { rankedRows } from "../../../../lib/best-episodes";
-import { decodeParam, loadTitle } from "../../../../lib/loaders";
+import { decodeParam, loadTitle, loadViewer } from "../../../../lib/loaders";
 import {
   BEST_EPISODES_MIN_LISTS,
   bestEpisodesLd,
@@ -75,6 +75,8 @@ export default async function BestEpisodesPage({ params }: Props) {
   if (`/tv/${decodeParam(id)}` !== showPath) permanentRedirect(`${showPath}/best-episodes`);
 
   const rows = rankedRows(episodes);
+  // Signed-in fans go to the show to pick; visitors are asked to join first.
+  const signedIn = (await loadViewer().catch(() => null)) !== null;
   return (
     <>
       {ranked ? <JsonLd data={bestEpisodesLd(siteUrl(), show.name, showPath, rows)} /> : null}
@@ -84,6 +86,7 @@ export default async function BestEpisodesPage({ params }: Props) {
         heading={headingFor(show.name, ranked, rows.length)}
         total={total}
         episodes={ranked ? rows : null}
+        signedIn={signedIn}
       />
     </>
   );

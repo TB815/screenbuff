@@ -21,6 +21,8 @@ export interface ShareSheetProps {
   onCopyLink?: () => void;
   /** Making or sending the card; every control is off until it is done. */
   busy: boolean;
+  /** Keep Copy link usable while `busy` (the link never needs the picture). Off by default. */
+  copyLinkAlwaysOn?: boolean;
   /** How sharing went, shown under the buttons. */
   message?: string;
   /** The message is a problem rather than a confirmation. */
@@ -40,6 +42,7 @@ export function ShareSheet({
   onDownload,
   onCopyLink,
   busy,
+  copyLinkAlwaysOn = false,
   message,
   error = false,
   open = true,
@@ -83,7 +86,12 @@ export function ShareSheet({
           <Button label="Download image" variant="secondary" disabled={busy} onPress={onDownload} />
         ) : null}
         {onCopyLink ? (
-          <Button label="Copy link" variant="secondary" disabled={busy} onPress={onCopyLink} />
+          <Button
+            label="Copy link"
+            variant="secondary"
+            disabled={busy && !copyLinkAlwaysOn}
+            onPress={onCopyLink}
+          />
         ) : null}
         {message ? (
           <Text

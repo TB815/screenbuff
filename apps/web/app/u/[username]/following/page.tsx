@@ -6,7 +6,11 @@ type Params = { params: Promise<{ username: string }> };
 
 export async function generateMetadata({ params }: Params): Promise<Metadata> {
   const { username } = await params;
-  return { title: `Following · @${decodeParam(username)}` };
+  // People lists are never listed (a private account's must not be): say so here too.
+  return {
+    title: `Following · @${decodeParam(username)}`,
+    robots: { index: false, follow: false },
+  };
 }
 
 export default async function FollowingPage({ params }: Params) {

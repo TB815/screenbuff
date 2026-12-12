@@ -41,6 +41,7 @@ function useCardFile(card: CardRef, shape: ShareShape) {
     const controller = new AbortController();
     fetchCardFile(card, shape, browserEnv(), controller.signal).then(
       (file) => {
+        if (controller.signal.aborted) return;
         cache.current.set(shape, file);
         setState({ status: "ready", file });
       },
@@ -80,7 +81,9 @@ export function CardShareSheet({
     track("share_card_created", { kind: card.kind, shape, method });
 
   const failed = state.status === "failed";
-  const text = failed ? FAILED : note?.text;
+  // A note about what was just tried wins; otherwise a failed picture says so.
+  const text = note?.text ?? (failed ? FAILED : undefined);
+  const isError = note ? note.error : failed;
 
   async function act(work: (file: File) => Promise<string | null>) {
     if (acting) return;
@@ -101,6 +104,17 @@ export function CardShareSheet({
     }
   }
 
+  async function copyLink() {
+    setNote(null);
+    try {
+      await runCopyLink({ link }, browserEnv());
+      sent("copy_link");
+      setNote({ text: "Link copied.", error: false });
+    } catch {
+      setNote({ text: "We couldn't copy that. Try again.", error: true });
+    }
+  }
+
   return (
     <ShareSheet
       open={open}
@@ -113,7 +127,8 @@ export function CardShareSheet({
       }}
       busy={acting || state.status === "loading"}
       message={text}
-      error={failed || note?.error}
+      error={isError}
+      copyLinkAlwaysOn
       onShare={() =>
         void act(async (file) => {
           const outcome = await runShare({ file, link }, browserEnv());
@@ -129,13 +144,8 @@ export function CardShareSheet({
           return "Saved the image.";
         })
       }
-      onCopyLink={() =>
-        void act(async (file) => {
-          await runCopyLink({ file, link }, browserEnv());
-          sent("copy_link");
-          return "Link copied.";
-        })
-      }
+      // The link never needs the picture, so this works while it loads and after it fails.
+      onCopyLink={() => void copyLink()}
     />
   );
 }

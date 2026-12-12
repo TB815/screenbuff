@@ -1,6 +1,7 @@
 // Sharing a card image from the phone: download the PNG from the website's card route (with the
 // person's sign-in token, which private and Wrapped cards need), then hand the file to the system
 // share sheet. The phone's powers are passed in (ShareEnv), so the logic is testable without one.
+import { APP_NAME } from "@screenbuff/config";
 import { cardUrl, type CardRef } from "@screenbuff/db";
 
 export type ShareShape = "story" | "square";
@@ -28,7 +29,7 @@ export interface ShareEnv {
 
 /** A name per card and shape, so two cached pictures never overwrite each other. */
 export function cardFileName(card: CardRef, shape: ShareShape, stamp: number): string {
-  return `screenbuff-${card.kind}-${shape}-${stamp}.png`;
+  return `${APP_NAME.toLowerCase()}-${card.kind}-${shape}-${stamp}.png`;
 }
 
 /**

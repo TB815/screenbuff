@@ -15,6 +15,7 @@ export function BestEpisodesView({
   heading,
   total,
   episodes,
+  signedIn = false,
 }: {
   show: string;
   showPath: string;
@@ -24,6 +25,8 @@ export function BestEpisodesView({
   total: number;
   /** Null until there are enough Top 5s to rank. */
   episodes: RankedEpisode[] | null;
+  /** A signed-in viewer picks on the show's page; a visitor is asked to join first. */
+  signedIn?: boolean;
 }) {
   const router = useRouter();
   return (
@@ -57,9 +60,7 @@ export function BestEpisodesView({
                     </Heading>
                     <YStack flex={1} minWidth={0} gap={2}>
                       <Body fontWeight="600">{`${ep.code} ${ep.name}`}</Body>
-                      <Body color="$textMuted">
-                        {rowDetail(ep, total)}
-                      </Body>
+                      <Body color="$textMuted">{rowDetail(ep, total)}</Body>
                     </YStack>
                   </XStack>
                 </li>
@@ -80,8 +81,8 @@ export function BestEpisodesView({
 
         <XStack>
           <Button
-            label={`Join ${APP_NAME} and pick your Top 5`}
-            onPress={() => router.push("/sign-in")}
+            label={signedIn ? "Pick your Top 5" : `Join ${APP_NAME} and pick your Top 5`}
+            onPress={() => router.push(signedIn ? showPath : "/sign-in")}
           />
         </XStack>
       </YStack>

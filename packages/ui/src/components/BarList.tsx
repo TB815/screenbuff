@@ -19,7 +19,7 @@ export function BarList({ items }: BarListProps) {
   return (
     <YStack gap={10}>
       {items.map((item, i) => (
-        <XStack key={item.label} alignItems="center" gap={12}>
+        <XStack key={`${i}-${item.label}`} alignItems="center" gap={12}>
           <Text
             width={84}
             flexShrink={0}

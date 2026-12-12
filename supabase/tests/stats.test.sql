@@ -1,5 +1,5 @@
 begin;
-select plan(42);
+select plan(50);
 
 -- People (all public unless said): ann (counts and hours), ivy (year filter), hal (top lists),
 -- fay (no logs), gus (sparse data); bea is private with cy as an accepted follower and dan as a
@@ -262,6 +262,16 @@ select throws_ok($$select public.profile_stats('st_ann')$$, '42501', null, 'stat
 select throws_ok($$select public.stats_minutes_for_show('aaaaaaaa-0000-0000-0000-0000000000f7', 1, null)$$,
   '42501', null, 'stats_follow_privacy: the internal helper is not callable');
 reset role;
+
+-- The internal helpers are for the other functions only: nobody can call them directly.
+select ok(not has_function_privilege('anon', 'public.stats_minutes(uuid, int)', 'execute'), 'stats_helpers_private: anon cannot execute stats_minutes');
+select ok(not has_function_privilege('authenticated', 'public.stats_minutes(uuid, int)', 'execute'), 'stats_helpers_private: authenticated cannot execute stats_minutes');
+select ok(not has_function_privilege('anon', 'public.stats_episode_set(uuid, bigint, int)', 'execute'), 'stats_helpers_private: anon cannot execute stats_episode_set');
+select ok(not has_function_privilege('authenticated', 'public.stats_episode_set(uuid, bigint, int)', 'execute'), 'stats_helpers_private: authenticated cannot execute stats_episode_set');
+select ok(not has_function_privilege('anon', 'public.stats_minutes_for_show(uuid, bigint, int)', 'execute'), 'stats_helpers_private: anon cannot execute stats_minutes_for_show');
+select ok(not has_function_privilege('authenticated', 'public.stats_minutes_for_show(uuid, bigint, int)', 'execute'), 'stats_helpers_private: authenticated cannot execute stats_minutes_for_show');
+select ok(not has_function_privilege('anon', 'public.wrapped_today()', 'execute'), 'stats_helpers_private: anon cannot execute wrapped_today');
+select ok(not has_function_privilege('authenticated', 'public.wrapped_today()', 'execute'), 'stats_helpers_private: authenticated cannot execute wrapped_today');
 
 select * from finish();
 rollback;

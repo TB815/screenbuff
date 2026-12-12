@@ -57,10 +57,14 @@ const nextConfig: NextConfig = {
         ],
       },
       // The sitemap files and their list are read from the database when asked for (never at
-      // build time), so let Vercel and crawlers keep a copy for an hour.
+      // build time), so let Vercel and crawlers keep a copy. The files get 10 minutes, not an
+      // hour: Next's sitemap.ts can't change its headers per response, and when the database
+      // blips it answers with an empty file (see safeSitemapEntries), which then only lingers
+      // for 10 minutes. The list below is a route handler whose fallback is still useful, so it
+      // keeps the hour.
       {
         source: "/sitemap/:path*",
-        headers: [{ key: "Cache-Control", value: "public, max-age=3600, s-maxage=3600" }],
+        headers: [{ key: "Cache-Control", value: "public, max-age=600, s-maxage=600" }],
       },
       {
         source: "/sitemap-index.xml",

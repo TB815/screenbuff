@@ -16,8 +16,10 @@ export function generateMetadata(): Metadata {
     metadataBase: new URL(siteUrl()),
     title: { default: APP_NAME, template: `%s · ${APP_NAME}` },
     description: APP_TAGLINE,
-    // Pages that are never listed (or all of them, until indexing is on) say so here.
-    robots: pageRobots(),
+    // Not listed unless a page opts in. Public pages (profiles, titles, reviews, lists, the home
+    // page, guidelines) set their own robots tag with previewMetadata() or pageRobots(); the rest
+    // (search, sign-in, followers lists, settings...) stay out even when SITE_INDEXING is on.
+    robots: pageRobots(true),
     openGraph: { type: "website", siteName: APP_NAME, title: APP_NAME, description: APP_TAGLINE },
     twitter: { card: "summary", title: APP_NAME, description: APP_TAGLINE },
   };
