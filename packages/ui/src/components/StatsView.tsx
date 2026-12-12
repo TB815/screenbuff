@@ -27,6 +27,9 @@ export interface StatsViewData {
   months: number[] | null;
 }
 
+/** The id of the Wrapped entry card, so a screen can put focus back on it after Wrapped closes. */
+export const WRAPPED_ENTRY_ID = "wrapped-entry";
+
 export interface StatsViewProps {
   stats: StatsViewData;
   /** The year being shown, or null for all time. */
@@ -115,6 +118,7 @@ function MonthBars({ counts }: { counts: number[] }) {
 function WrappedEntry({ year, onPlay }: { year: number; onPlay: () => void }) {
   return (
     <TamaguiButton
+      id={WRAPPED_ENTRY_ID}
       role="button"
       aria-label={`Play your ${year} Wrapped`}
       onPress={onPlay}
@@ -159,7 +163,12 @@ function WrappedEntry({ year, onPlay }: { year: number; onPlay: () => void }) {
           Five slides. Takes a minute.
         </Text>
       </YStack>
-      <View backgroundColor="$onAccent" borderRadius={radius.md} paddingVertical={9} paddingHorizontal={14}>
+      <View
+        backgroundColor="$onAccent"
+        borderRadius={radius.md}
+        paddingVertical={9}
+        paddingHorizontal={14}
+      >
         <Text
           color="$accent"
           fontFamily={fontFamilies.ui}

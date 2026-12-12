@@ -58,7 +58,11 @@ describe("chart helpers", () => {
       { label: "Comedy", value: 2 },
     ]);
   });
-  it("movieTvBars uses hours", () => {
+  it("movieTvBars uses hours, rounded up so a little time is never 0", () => {
+    expect(movieTvBars({ ...stats, minutes: { movies: 30, tv: 0 } })).toEqual([
+      { label: "Movies", value: 1 },
+      { label: "TV", value: 0 },
+    ]);
     expect(movieTvBars(stats)).toEqual([
       { label: "Movies", value: 10 },
       { label: "TV", value: 5 },

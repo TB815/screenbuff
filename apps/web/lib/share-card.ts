@@ -21,7 +21,7 @@ export function pageLink(siteUrl: string, path: string): string {
 
 /** The browser's powers, so the logic can be tested without a browser. */
 export interface ShareEnv {
-  fetchImage(path: string): Promise<Blob>;
+  fetchImage(path: string, signal?: AbortSignal): Promise<Blob>;
   canShareFiles(file: File): boolean;
   share(file: File): Promise<void>;
   download(file: File): void;
@@ -30,45 +30,62 @@ export interface ShareEnv {
 
 export type ShareOutcome = "shared" | "downloaded" | "cancelled";
 
-type Job = { card: CardRef; shape: ShareShape; link: string };
-
-async function makeFile(job: Job, env: ShareEnv): Promise<File> {
-  const blob = await env.fetchImage(cardPath(job.card, job.shape));
-  return new File([blob], cardFileName(job.card), { type: "image/png" });
+/** Fetches the card picture ahead of the tap (browsers only allow sharing right after a tap). */
+export async function fetchCardFile(
+  card: CardRef,
+  shape: ShareShape,
+  env: ShareEnv,
+  signal?: AbortSignal,
+): Promise<File> {
+  const blob = await env.fetchImage(cardPath(card, shape), signal);
+  return new File([blob], cardFileName(card), { type: "image/png" });
 }
 
-/** Share: the share sheet with the picture, or (no file sharing here) save it and copy the link. */
-export async function runShare(job: Job, env: ShareEnv): Promise<ShareOutcome> {
-  const file = await makeFile(job, env);
+type Send = { file: File; link: string };
+
+/**
+ * Share: the share sheet with the picture, or (no file sharing here, or the browser refuses it)
+ * save it and copy the link. The file is already in hand, so navigator.share runs straight from
+ * the tap, with no waiting before it.
+ */
+export async function runShare({ file, link }: Send, env: ShareEnv): Promise<ShareOutcome> {
   if (env.canShareFiles(file)) {
     try {
       await env.share(file);
       return "shared";
     } catch (error) {
+      const name = error instanceof Error ? error.name : "";
       // Closing the share sheet is not a failure.
-      if (error instanceof DOMException && error.name === "AbortError") return "cancelled";
-      throw error;
+      if (name === "AbortError") return "cancelled";
+      // Refused (NotAllowedError) or not supported for files (TypeError): fall back below.
+      if (name !== "NotAllowedError" && name !== "TypeError") throw error;
     }
   }
   env.download(file);
   // The picture is saved either way; a blocked clipboard only loses the link.
-  await env.copy(job.link).catch(() => {});
+  await env.copy(link).catch(() => {});
   return "downloaded";
 }
 
-export async function runDownload(job: Job, env: ShareEnv): Promise<void> {
-  env.download(await makeFile(job, env));
+export function runDownload({ file }: Send, env: ShareEnv): void {
+  env.download(file);
 }
 
 /** Copies the page's address (never the image's). */
-export async function runCopyLink(job: Job, env: ShareEnv): Promise<void> {
-  await env.copy(job.link);
+export async function runCopyLink({ link }: Send, env: ShareEnv): Promise<void> {
+  await env.copy(link);
 }
+
+export const CARD_TIMEOUT_MS = 15_000;
 
 export function browserEnv(): ShareEnv {
   return {
-    async fetchImage(path) {
-      const response = await fetch(path, { credentials: "same-origin" });
+    async fetchImage(path, signal) {
+      const timeout = AbortSignal.timeout(CARD_TIMEOUT_MS);
+      const response = await fetch(path, {
+        credentials: "same-origin",
+        signal: signal && "any" in AbortSignal ? AbortSignal.any([signal, timeout]) : timeout,
+      });
       if (!response.ok) throw new Error(`card_${response.status}`);
       return response.blob();
     },

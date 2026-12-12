@@ -9,6 +9,7 @@ import {
   StatsView,
   UIProvider,
   WrappedCard,
+  WRAPPED_ENTRY_ID,
   WrappedPlayer,
   type StatsViewData,
   type WrappedSlideData,
@@ -191,6 +192,9 @@ describe("StatsView", () => {
     expect(screen.getByText("Your year, wrapped")).toBeTruthy();
     expect(screen.getByText("Five slides. Takes a minute.")).toBeTruthy();
     expect(screen.getByText("Play")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Play your 2026 Wrapped" }).id).toBe(
+      WRAPPED_ENTRY_ID,
+    );
     fireEvent.click(screen.getByRole("button", { name: "Play your 2026 Wrapped" }));
     expect(onPlay).toHaveBeenCalledTimes(1);
     cleanup();

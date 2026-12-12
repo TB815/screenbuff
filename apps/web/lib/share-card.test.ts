@@ -1,7 +1,18 @@
 import { describe, expect, it, vi } from "vitest";
-import { cardFileName, cardPath, pageLink, runShare, type ShareEnv } from "./share-card";
+import {
+  cardFileName,
+  cardPath,
+  fetchCardFile,
+  pageLink,
+  runCopyLink,
+  runDownload,
+  runShare,
+  type ShareEnv,
+} from "./share-card";
 
 const review = { kind: "review", logId: 12 } as const;
+const file = new File(["png"], "screenbuff-review.png", { type: "image/png" });
+const link = "https://x.test/review/12";
 
 describe("cardPath and cardFileName", () => {
   it("points at this site's own card route, for the shape", () => {
@@ -25,64 +36,81 @@ describe("pageLink", () => {
   });
 });
 
-function env(over: Partial<ShareEnv> = {}): ShareEnv & {
-  share: ReturnType<typeof vi.fn>;
-  download: ReturnType<typeof vi.fn>;
-  copy: ReturnType<typeof vi.fn>;
-} {
+function env(over: Partial<ShareEnv> = {}) {
   const share = vi.fn().mockResolvedValue(undefined);
   const download = vi.fn();
   const copy = vi.fn().mockResolvedValue(undefined);
-  return {
-    fetchImage: async () => new Blob(["png"], { type: "image/png" }),
-    canShareFiles: () => true,
-    share,
-    download,
-    copy,
-    ...over,
-  } as never;
+  const fetchImage = vi.fn(async () => new Blob(["png"], { type: "image/png" }));
+  const e = { fetchImage, canShareFiles: () => true, share, download, copy, ...over };
+  return Object.assign(e, { share, download, copy, fetchImage }) as ShareEnv & {
+    share: typeof share;
+    download: typeof download;
+    copy: typeof copy;
+    fetchImage: typeof fetchImage;
+  };
 }
 
-describe("runShare", () => {
-  it("hands the picture to the share sheet where the browser allows files", async () => {
+describe("fetchCardFile", () => {
+  it("fetches this site's card and wraps it as a PNG file", async () => {
     const e = env();
-    const outcome = await runShare(
-      { card: review, shape: "story", link: "https://x.test/review/12" },
-      e,
-    );
-    expect(outcome).toBe("shared");
-    const file = e.share.mock.calls[0]![0] as File;
-    expect(file.name).toBe("screenbuff-review.png");
-    expect(file.type).toBe("image/png");
+    const made = await fetchCardFile(review, "square", e);
+    expect(e.fetchImage).toHaveBeenCalledWith("/card/review/12?shape=square", undefined);
+    expect(made.name).toBe("screenbuff-review.png");
+    expect(made.type).toBe("image/png");
+  });
+});
+
+describe("runShare", () => {
+  it("hands the ready picture to the share sheet where the browser allows files", async () => {
+    const e = env();
+    const pending = runShare({ file, link }, e);
+    // Called before anything is awaited, so it still counts as part of the tap.
+    expect(e.share).toHaveBeenCalledWith(file);
+    expect(await pending).toBe("shared");
     expect(e.download).not.toHaveBeenCalled();
     expect(e.copy).not.toHaveBeenCalled();
   });
   it("saves the picture and copies the page link where files can't be shared", async () => {
     const e = env({ canShareFiles: () => false });
-    const outcome = await runShare(
-      { card: review, shape: "square", link: "https://x.test/review/12" },
-      e,
-    );
-    expect(outcome).toBe("downloaded");
+    expect(await runShare({ file, link }, e)).toBe("downloaded");
     expect(e.share).not.toHaveBeenCalled();
-    expect(e.download).toHaveBeenCalledTimes(1);
-    expect(e.copy).toHaveBeenCalledWith("https://x.test/review/12");
+    expect(e.download).toHaveBeenCalledWith(file);
+    expect(e.copy).toHaveBeenCalledWith(link);
+  });
+  it.each(["NotAllowedError", "TypeError"])(
+    "falls back to save and copy when the browser refuses with %s",
+    async (name) => {
+      const e = env();
+      e.share.mockRejectedValue(new DOMException("no", name));
+      expect(await runShare({ file, link }, e)).toBe("downloaded");
+      expect(e.download).toHaveBeenCalledWith(file);
+      expect(e.copy).toHaveBeenCalledWith(link);
+    },
+  );
+  it("falls back on a plain TypeError from share()", async () => {
+    const e = env();
+    e.share.mockRejectedValue(new TypeError("no files"));
+    expect(await runShare({ file, link }, e)).toBe("downloaded");
   });
   it("treats closing the share sheet as nothing happening", async () => {
     const e = env();
     e.share.mockRejectedValue(new DOMException("closed", "AbortError"));
-    const outcome = await runShare({ card: review, shape: "story", link: "l" }, e);
-    expect(outcome).toBe("cancelled");
+    expect(await runShare({ file, link }, e)).toBe("cancelled");
     expect(e.download).not.toHaveBeenCalled();
   });
-  it("lets a real failure through", async () => {
-    const e = env({
-      fetchImage: async () => {
-        throw new Error("card_failed");
-      },
-    });
-    await expect(runShare({ card: review, shape: "story", link: "l" }, e)).rejects.toThrow(
-      "card_failed",
-    );
+  it("lets any other failure through", async () => {
+    const e = env();
+    e.share.mockRejectedValue(new Error("boom"));
+    await expect(runShare({ file, link }, e)).rejects.toThrow("boom");
+  });
+});
+
+describe("runDownload and runCopyLink", () => {
+  it("save the ready picture, and copy the page address", async () => {
+    const e = env();
+    runDownload({ file, link }, e);
+    await runCopyLink({ file, link }, e);
+    expect(e.download).toHaveBeenCalledWith(file);
+    expect(e.copy).toHaveBeenCalledWith(link);
   });
 });

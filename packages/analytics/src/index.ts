@@ -44,8 +44,6 @@ export type AnalyticsEvent =
   | "recommendation_opened"
   | "recommendation_dismissed"
   // Sharing and Wrapped (piece 7)
-  | "share_card_shared"
-  | "wrapped_viewed"
   | "stats_viewed"
   | "wrapped_opened"
   | "wrapped_slide_shared"

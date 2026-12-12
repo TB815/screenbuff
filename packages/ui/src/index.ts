@@ -130,7 +130,7 @@ export { WrappedCard } from "./components/WrappedCard";
 export type { WrappedCardProps } from "./components/WrappedCard";
 export { WrappedPlayer } from "./components/WrappedPlayer";
 export type { WrappedPlayerProps, WrappedSlideData } from "./components/WrappedPlayer";
-export { StatsView } from "./components/StatsView";
+export { StatsView, WRAPPED_ENTRY_ID } from "./components/StatsView";
 export type { StatsViewData, StatsViewProps } from "./components/StatsView";
 export { ShareSheet } from "./components/ShareSheet";
 export type { ShareShape, ShareSheetProps } from "./components/ShareSheet";

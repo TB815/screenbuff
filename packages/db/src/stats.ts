@@ -39,11 +39,11 @@ export function genreBars(stats: ProfileStats): BarItem[] {
   return stats.genres.map((g) => ({ label: g.name, value: g.count }));
 }
 
-/** Hours watched, movies against TV. */
+/** Hours watched, movies against TV. Rounded up, so a light watcher never sees 0 next to "<1h". */
 export function movieTvBars(stats: ProfileStats): BarItem[] {
   return [
-    { label: "Movies", value: Math.floor(stats.minutes.movies / 60) },
-    { label: "TV", value: Math.floor(stats.minutes.tv / 60) },
+    { label: "Movies", value: Math.ceil(stats.minutes.movies / 60) },
+    { label: "TV", value: Math.ceil(stats.minutes.tv / 60) },
   ];
 }
 

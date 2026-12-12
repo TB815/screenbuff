@@ -8,7 +8,7 @@ import {
   ratingBuckets,
   type ProfileStats,
 } from "@screenbuff/db";
-import { StatsView, type StatsViewData } from "@screenbuff/ui";
+import { StatsView, WRAPPED_ENTRY_ID, type StatsViewData } from "@screenbuff/ui";
 import { useRouter } from "next/navigation";
 import { useEffect } from "react";
 
@@ -61,7 +61,7 @@ export function StatsTab({
     } catch {
       return;
     }
-    document.querySelector<HTMLElement>('[aria-label^="Play your"]')?.focus();
+    document.getElementById(WRAPPED_ENTRY_ID)?.focus();
   }, []);
 
   return (

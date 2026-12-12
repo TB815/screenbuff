@@ -66,7 +66,9 @@ export function WrappedCard({
           color={t.fg}
           fontFamily={fontFamilies.fat}
           fontSize={size}
-          lineHeight={textLineHeight(Math.round(size * 0.95))}
+          // Room above and below: the fat font draws past a tight line, and the tilt swings a corner down.
+          lineHeight={textLineHeight(Math.round(size * 1.2))}
+          paddingBottom={Math.round(size * 0.2)}
           numberOfLines={1}
           transform={[{ rotate: "-4deg" }]}
         >
