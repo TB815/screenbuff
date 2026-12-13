@@ -341,3 +341,539 @@ revoke execute on function public.my_hidden_picks() from public, anon;
 grant execute on function public.mark_pick(bigint, text) to authenticated;
 grant execute on function public.unmark_pick(bigint) to authenticated;
 grant execute on function public.my_hidden_picks() to authenticated;
+
+-- ================================================================ picks
+-- Each person's saved picks: the "safe" row (close cousins of what they love) and the "bold" row
+-- (strong matches that differ from the loved title in a clear way). recs_build fills it nightly;
+-- people read it only through get_my_picks.
+create table public.recs_picks (
+  user_id uuid not null references public.profiles (id) on delete cascade,
+  row_kind text not null check (row_kind in ('safe', 'bold')),
+  position smallint not null,
+  title_id bigint not null references public.titles (id) on delete cascade,
+  anchor_title_id bigint references public.titles (id) on delete cascade,
+  reason_kind text not null check (reason_kind in ('because', 'feeling', 'difference')),
+  feeling text,
+  differences text[] not null default '{}',
+  score real not null,
+  method text not null default 'fingerprint_v1',
+  built_at timestamptz not null default now(),
+  tapped_at timestamptz,
+  primary key (user_id, row_kind, title_id)
+);
+
+create index recs_picks_title_idx on public.recs_picks (title_id);
+create index recs_picks_anchor_idx on public.recs_picks (anchor_title_id);
+
+alter table public.recs_picks enable row level security;
+revoke all on public.recs_picks from anon, authenticated;
+grant select on public.recs_picks to authenticated;
+create policy recs_picks_select_own on public.recs_picks
+  for select to authenticated using (user_id = (select auth.uid()));
+
+-- ---------------------------------------------------------------- internal helpers
+-- How much each title says about someone's taste. Positive pulls toward, negative pushes away.
+-- Titles with a total of zero are left out.
+create function public.recs_anchor_weights(p_user uuid) returns table (title_id bigint, weight real)
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  -- Tunable.
+  favorite_weight constant float8 := 3;
+  top5_show_weight constant float8 := 3;
+  high_rating_weight constant float8 := 2;     -- rated 4 or more
+  five_star_bonus constant float8 := 0.5;
+  liked_weight constant float8 := 1;
+  low_rating_weight constant float8 := -1;     -- rated 2 or less
+  half_life_days constant float8 := 365;       -- log weights halve each year...
+  min_decay constant float8 := 0.35;           -- ...but never below this share
+begin
+  return query
+  with sources as (
+    select f.title_id, favorite_weight as w
+    from public.favorites f
+    where f.user_id = p_user
+    union all
+    select distinct l.title_id, top5_show_weight
+    from public.logs l
+    where l.user_id = p_user and l.kind = 'show'
+      and exists (select 1 from public.top5_picks t where t.log_id = l.id)
+    union all
+    select l.title_id,
+      (case when l.rating >= 4 then high_rating_weight + case when l.rating = 5 then five_star_bonus else 0 end
+            when l.rating <= 2 then low_rating_weight
+            else 0 end
+       + case when l.liked then liked_weight else 0 end)
+      * greatest(min_decay, power(0.5, greatest(current_date - l.watched_on, 0) / half_life_days))
+    from public.logs l
+    where l.user_id = p_user and (l.rating >= 4 or l.rating <= 2 or l.liked)
+  )
+  select s.title_id, sum(s.w)::real
+  from sources s
+  group by s.title_id
+  having sum(s.w) <> 0;
+end;
+$$;
+
+-- Titles never suggested to this person: logged (any kind), marked, or on their watchlist.
+create function public.recs_hidden_ids(p_user uuid) returns table (title_id bigint)
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select l.title_id from public.logs l where l.user_id = p_user
+  union
+  select m.title_id from public.recs_marks m where m.user_id = p_user
+  union
+  select w.title_id from public.watchlist w where w.user_id = p_user;
+$$;
+
+-- Does the title stream (US) on one of this person's services?
+create function public.recs_on_my_service(p_user uuid, p_title bigint) returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select exists (
+    select 1
+    from public.title_availability a
+    join public.user_streaming_services s on s.provider_id = a.provider_id
+    where a.title_id = p_title and a.country_code = 'US' and a.kind = 'stream' and s.user_id = p_user);
+$$;
+
+-- Where to watch: the person's own streaming service first, then any stream, then rent, then buy.
+create function public.recs_watch(p_user uuid, p_title bigint) returns jsonb
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select jsonb_build_object('provider_name', w.provider_name, 'kind', w.kind, 'mine', w.mine)
+  from (
+    select a.provider_name, a.kind, a.display_priority,
+           a.kind = 'stream' and exists (
+             select 1 from public.user_streaming_services s
+             where s.user_id = p_user and s.provider_id = a.provider_id) as mine
+    from public.title_availability a
+    where a.title_id = p_title and a.country_code = 'US'
+  ) w
+  order by w.mine desc,
+           case w.kind when 'stream' then 0 when 'rent' then 1 else 2 end,
+           w.display_priority nulls last,
+           w.provider_name
+  limit 1;
+$$;
+
+-- One card as get_my_picks returns it.
+create function public.recs_pick_json(
+  p_user uuid, p_title bigint, p_anchor bigint, p_reason_kind text, p_feeling text, p_differences text[])
+returns jsonb
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select jsonb_build_object(
+    'title_id', t.id, 'media_type', t.media_type, 'tmdb_id', t.tmdb_id, 'name', t.name, 'slug', t.slug,
+    'poster_path', t.poster_path, 'release_date', t.release_date,
+    'anchor', (select jsonb_build_object('title_id', a.id, 'name', a.name, 'media_type', a.media_type,
+                                         'tmdb_id', a.tmdb_id)
+               from public.titles a where a.id = p_anchor),
+    'reason_kind', p_reason_kind,
+    'feeling', p_feeling,
+    'differences', to_jsonb(coalesce(p_differences, '{}')),
+    'watch', public.recs_watch(p_user, t.id))
+  from public.titles t
+  where t.id = p_title;
+$$;
+
+revoke execute on function public.recs_anchor_weights(uuid) from public, anon, authenticated;
+revoke execute on function public.recs_hidden_ids(uuid) from public, anon, authenticated;
+revoke execute on function public.recs_on_my_service(uuid, bigint) from public, anon, authenticated;
+revoke execute on function public.recs_watch(uuid, bigint) from public, anon, authenticated;
+revoke execute on function public.recs_pick_json(uuid, bigint, bigint, text, text, text[])
+  from public, anon, authenticated;
+
+-- ---------------------------------------------------------------- choosing picks (service role)
+-- Rebuilds one person's safe and bold rows. Returns how many picks they now have saved.
+create function public.recs_build(p_user uuid) returns int
+language plpgsql
+security definer
+set search_path = ''
+set hnsw.iterative_scan = relaxed_order
+as $$
+declare
+  -- Tunable (design: "Open to tuning").
+  max_anchors constant int := 60;              -- strongest positive anchors kept
+  min_anchors constant int := 3;               -- fewer positive anchors: no picks (Home shows popular)
+  candidate_count constant int := 300;         -- pool titles nearest the taste
+  safe_min_similarity constant float8 := 0.40; -- to the nearest anchor
+  bold_min_similarity constant float8 := 0.33;
+  safe_per_anchor constant int := 3;
+  bold_per_anchor constant int := 2;
+  row_size constant int := 20;
+  stream_boost constant float8 := 0.04;        -- on one of the person's services
+  difference_bonus constant float8 := 0.03;    -- per difference, bold row
+  max_differences constant int := 2;
+  keep_tapped_for constant interval := interval '3 days';
+
+  taste extensions.vector;
+  positive_anchors int;
+  tv_slots int;
+  pass int;
+  c record;
+begin
+  -- Scratch tables for this transaction (a second build in the same transaction reuses them).
+  if to_regclass('pg_temp.recs_build_anchors') is null then
+    create temp table recs_build_anchors (
+      title_id bigint primary key,
+      weight real not null,
+      embedding extensions.halfvec(512) not null
+    ) on commit drop;
+    create temp table recs_build_candidates (
+      title_id bigint primary key,
+      media_type text not null,
+      taste_similarity float8 not null,
+      anchor_title_id bigint not null,
+      anchor_similarity float8 not null,
+      on_my_service boolean not null
+    ) on commit drop;
+  end if;
+  truncate pg_temp.recs_build_anchors, pg_temp.recs_build_candidates;
+
+  insert into public.recs_users (user_id, built_at) values (p_user, now())
+    on conflict (user_id) do update set built_at = excluded.built_at;
+
+  -- Anchors: fingerprinted titles with a weight; the strongest positive ones and every negative one.
+  insert into pg_temp.recs_build_anchors (title_id, weight, embedding)
+  select x.title_id, x.weight, x.embedding
+  from (
+    select w.title_id, w.weight, f.embedding,
+           row_number() over (partition by w.weight > 0 order by abs(w.weight) desc, w.title_id) as rank
+    from public.recs_anchor_weights(p_user) w
+    join public.title_fingerprints f on f.title_id = w.title_id
+  ) x
+  where x.weight < 0 or x.rank <= max_anchors;
+
+  select count(*) into positive_anchors from pg_temp.recs_build_anchors a where a.weight > 0;
+  if positive_anchors < min_anchors then
+    delete from public.recs_picks p where p.user_id = p_user;
+    return 0;
+  end if;
+
+  -- Taste: the weighted sum of anchor fingerprints (negative weights subtract).
+  select extensions.sum(a.embedding::extensions.vector
+             operator(extensions.*) array_fill(a.weight, array[512])::extensions.vector)
+    into taste
+  from pg_temp.recs_build_anchors a;
+  if extensions.vector_norm(taste) = 0 then
+    delete from public.recs_picks p where p.user_id = p_user;
+    return 0;
+  end if;
+
+  -- Daily stability: a pick tapped in the last 3 days stays (unless now seen); the rest go.
+  delete from public.recs_picks p
+  where p.user_id = p_user
+    and (p.tapped_at is null
+         or p.tapped_at < now() - keep_tapped_for
+         or p.title_id in (select h.title_id from public.recs_hidden_ids(p_user) h));
+
+  -- Candidates: the pool titles nearest the taste that may be suggested, each with its nearest
+  -- positive anchor.
+  insert into pg_temp.recs_build_candidates
+  select n.title_id, t.media_type, 1 - n.distance, near.title_id, near.similarity,
+         public.recs_on_my_service(p_user, n.title_id)
+  from (
+    select f.title_id, f.embedding,
+           f.embedding operator(extensions.<=>) taste::extensions.halfvec(512) as distance
+    from public.title_fingerprints f
+    join public.recs_pool p on p.title_id = f.title_id
+    join public.titles t on t.id = f.title_id
+    where t.release_date <= current_date
+      and f.title_id not in (select h.title_id from public.recs_hidden_ids(p_user) h)
+      and f.title_id not in (select a.title_id from pg_temp.recs_build_anchors a)
+      and f.title_id not in (select k.title_id from public.recs_picks k where k.user_id = p_user)
+    order by f.embedding operator(extensions.<=>) taste::extensions.halfvec(512)
+    limit candidate_count
+  ) n
+  join public.titles t on t.id = n.title_id
+  cross join lateral (
+    select a.title_id, 1 - (a.embedding operator(extensions.<=>) n.embedding) as similarity
+    from pg_temp.recs_build_anchors a
+    where a.weight > 0
+    order by a.embedding operator(extensions.<=>) n.embedding, a.title_id
+    limit 1
+  ) near;
+
+  -- Safe row. Pass 1 gives TV its share of the slots (the person's share of show/season logs,
+  -- half with no logs) and movies the rest; pass 2 refills from either kind.
+  select round(row_size * coalesce(avg(case when l.kind in ('show', 'season') then 1.0 else 0.0 end), 0.5))
+    into tv_slots
+  from public.logs l
+  where l.user_id = p_user;
+
+  for pass in 1..2 loop
+    for c in
+      select x.*, x.taste_similarity + case when x.on_my_service then stream_boost else 0 end as score
+      from pg_temp.recs_build_candidates x
+      where x.anchor_similarity >= safe_min_similarity
+        and not exists (select 1 from public.recs_picks k where k.user_id = p_user and k.title_id = x.title_id)
+      order by score desc, x.title_id
+    loop
+      exit when (select count(*) from public.recs_picks k
+                 where k.user_id = p_user and k.row_kind = 'safe') >= row_size;
+      continue when (select count(*) from public.recs_picks k
+                     where k.user_id = p_user and k.row_kind = 'safe'
+                       and k.anchor_title_id = c.anchor_title_id) >= safe_per_anchor;
+      continue when pass = 1
+        and (select count(*) from public.recs_picks k join public.titles t on t.id = k.title_id
+             where k.user_id = p_user and k.row_kind = 'safe' and t.media_type = c.media_type)
+            >= case when c.media_type = 'tv' then tv_slots else row_size - tv_slots end;
+      insert into public.recs_picks (user_id, row_kind, position, title_id, anchor_title_id, reason_kind, score)
+        values (p_user, 'safe', 0, c.title_id, c.anchor_title_id, 'because', c.score);
+    end loop;
+  end loop;
+
+  -- Bold row: the remaining candidates that differ from their anchor in at least one way.
+  for c in
+    select d.*,
+           d.taste_similarity + difference_bonus * cardinality(d.differences)
+             + case when d.on_my_service then stream_boost else 0 end as score
+    from (
+      select x.title_id, x.anchor_title_id, x.taste_similarity, x.on_my_service,
+             (array_remove(array[
+                case when t.media_type <> a.media_type then 'media:' || t.media_type end,
+                case when cardinality(te.origin_countries) > 0 and cardinality(ae.origin_countries) > 0
+                       and not (te.origin_countries && ae.origin_countries)
+                     then 'country:' || te.origin_countries[1] end,
+                case when extract(decade from t.release_date) <> extract(decade from a.release_date)
+                     then 'decade:' || (extract(decade from t.release_date) * 10)::int end,
+                case when t.original_language <> a.original_language
+                     then 'language:' || t.original_language end,
+                case when cardinality(t.genres) > 0 and cardinality(a.genres) > 0 and not (t.genres && a.genres)
+                     then 'genre' end
+              ], null))[1:max_differences] as differences,
+             (select min(k.feeling) from public.feeling_keywords k
+              where k.keyword = any (te.keywords) and k.keyword = any (ae.keywords)) as feeling
+      from pg_temp.recs_build_candidates x
+      join public.titles t on t.id = x.title_id
+      join public.titles a on a.id = x.anchor_title_id
+      left join public.title_extras te on te.title_id = x.title_id
+      left join public.title_extras ae on ae.title_id = x.anchor_title_id
+      where x.anchor_similarity >= bold_min_similarity
+        and not exists (select 1 from public.recs_picks k where k.user_id = p_user and k.title_id = x.title_id)
+    ) d
+    where cardinality(d.differences) > 0
+    order by score desc, d.title_id
+  loop
+    exit when (select count(*) from public.recs_picks k
+               where k.user_id = p_user and k.row_kind = 'bold') >= row_size;
+    continue when (select count(*) from public.recs_picks k
+                   where k.user_id = p_user and k.row_kind = 'bold'
+                     and k.anchor_title_id = c.anchor_title_id) >= bold_per_anchor;
+    insert into public.recs_picks
+      (user_id, row_kind, position, title_id, anchor_title_id, reason_kind, feeling, differences, score)
+      values (p_user, 'bold', 0, c.title_id, c.anchor_title_id,
+              case when c.feeling is null then 'difference' else 'feeling' end,
+              c.feeling, c.differences, c.score);
+  end loop;
+
+  -- Positions: kept (tapped) picks first, in their old order, then new ones by score.
+  update public.recs_picks p
+  set position = o.position
+  from (
+    select k.row_kind, k.title_id,
+           row_number() over (partition by k.row_kind
+                              order by k.tapped_at is null, k.position, k.score desc, k.title_id) as position
+    from public.recs_picks k
+    where k.user_id = p_user
+  ) o
+  where p.user_id = p_user and p.row_kind = o.row_kind and p.title_id = o.title_id;
+
+  return (select count(*) from public.recs_picks p where p.user_id = p_user);
+end;
+$$;
+
+-- People to build tonight: active (opened Home within 30 days) or waiting for picks, and not
+-- built since the start of today (UTC) or since they asked. Those waiting come first.
+create function public.recs_users_to_build(p_max int) returns uuid[]
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select coalesce(array_agg(x.user_id order by x.n), '{}')
+  from (
+    select u.user_id,
+           row_number() over (order by u.wanted_at is null, u.wanted_at, u.last_home_at desc nulls last, u.user_id) as n
+    from public.recs_users u
+    where (u.last_home_at >= now() - interval '30 days' or u.wanted_at is not null)
+      and (u.built_at is null
+           or u.built_at < ((now() at time zone 'utc')::date)::timestamp at time zone 'utc'
+           or u.built_at < u.wanted_at)
+    order by n
+    limit p_max
+  ) x;
+$$;
+
+-- Claims a "build my picks now" kick for this person, at most once every 10 minutes.
+create function public.recs_claim_kick(p_user uuid) returns boolean
+language sql
+security definer
+set search_path = ''
+as $$
+  with claimed as (
+    insert into public.recs_users as u (user_id, kicked_at) values (p_user, now())
+    on conflict (user_id) do update set kicked_at = excluded.kicked_at
+      where u.kicked_at is null or u.kicked_at < now() - interval '10 minutes'
+    returning true
+  )
+  select exists (select 1 from claimed);
+$$;
+
+revoke execute on function public.recs_build(uuid) from public, anon, authenticated;
+revoke execute on function public.recs_users_to_build(int) from public, anon, authenticated;
+revoke execute on function public.recs_claim_kick(uuid) from public, anon, authenticated;
+grant execute on function public.recs_build(uuid) to service_role;
+grant execute on function public.recs_users_to_build(int) to service_role;
+grant execute on function public.recs_claim_kick(uuid) to service_role;
+
+-- ---------------------------------------------------------------- reading picks (signed-in people)
+-- p_row 'home': the safe row, or popular titles when there are no personal picks.
+-- p_row 'bold': the bold row (empty when there is none; never popular).
+-- Seen titles are filtered out live, so a title logged since the last build disappears at once.
+create function public.get_my_picks(p_row text, p_limit int default 10) returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  uid uuid := auth.uid();
+  min_anchors constant int := 3;  -- same as recs_build
+  needs_build boolean;
+  row_name text;
+  picks jsonb;
+begin
+  if uid is null then
+    raise exception 'not_authenticated';
+  end if;
+  if p_row is null or p_row not in ('home', 'bold') then
+    raise exception 'row_invalid';
+  end if;
+
+  insert into public.recs_users (user_id, last_home_at) values (uid, now())
+    on conflict (user_id) do update set last_home_at = excluded.last_home_at;
+
+  -- Worth asking for a build: enough to go on, and picks missing, asked for, or older than yesterday.
+  select (select count(*) from public.recs_anchor_weights(uid) w where w.weight > 0) >= min_anchors
+         and (u.built_at is null
+              or coalesce(u.wanted_at > u.built_at, false)
+              or u.built_at < ((now() at time zone 'utc')::date - 1)::timestamp at time zone 'utc')
+    into needs_build
+  from public.recs_users u
+  where u.user_id = uid;
+
+  row_name := case p_row when 'home' then 'safe' else 'bold' end;
+  select coalesce(jsonb_agg(
+           public.recs_pick_json(uid, p.title_id, p.anchor_title_id, p.reason_kind, p.feeling, p.differences)
+           order by p.position), '[]'::jsonb)
+    into picks
+  from (
+    select k.* from public.recs_picks k
+    where k.user_id = uid and k.row_kind = row_name
+      and k.title_id not in (select h.title_id from public.recs_hidden_ids(uid) h)
+    order by k.position
+    limit p_limit
+  ) p;
+
+  -- Popular: pool titles (all titles while the pool is empty), those on my services first among
+  -- equally popular ones.
+  if p_row = 'home' and jsonb_array_length(picks) = 0 then
+    row_name := 'popular';
+    select coalesce(jsonb_agg(public.recs_pick_json(uid, t.id, null, 'popular', null, '{}') order by t.n), '[]'::jsonb)
+      into picks
+    from (
+      select t.id,
+             row_number() over (order by round(t.popularity) desc, public.recs_on_my_service(uid, t.id) desc,
+                                         t.popularity desc, t.id) as n
+      from public.titles t
+      where (t.id in (select p.title_id from public.recs_pool p) or not exists (select 1 from public.recs_pool))
+        and t.release_date <= current_date
+        and t.id not in (select h.title_id from public.recs_hidden_ids(uid) h)
+      order by n
+      limit p_limit
+    ) t;
+  end if;
+
+  return jsonb_build_object('row', row_name, 'needs_build', needs_build, 'picks', picks);
+end;
+$$;
+
+-- Records that a pick was opened (keeps it for 3 more days).
+create function public.tap_pick(p_title bigint, p_row text) returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if auth.uid() is null then
+    raise exception 'not_authenticated';
+  end if;
+  if p_row is null or p_row not in ('safe', 'bold', 'popular') then
+    raise exception 'row_invalid';
+  end if;
+  update public.recs_picks p
+  set tapped_at = now()
+  where p.user_id = auth.uid() and p.row_kind = p_row and p.title_id = p_title;
+end;
+$$;
+
+revoke execute on function public.get_my_picks(text, int) from public, anon;
+revoke execute on function public.tap_pick(bigint, text) from public, anon;
+grant execute on function public.get_my_picks(text, int) to authenticated;
+grant execute on function public.tap_pick(bigint, text) to authenticated;
+
+-- ---------------------------------------------------------------- More like this (everyone)
+-- The released pool titles nearest a title's fingerprint. A signed-in viewer doesn't see titles
+-- they logged or marked "Already seen". No fingerprint, no rows.
+create function public.more_like_this(p_title bigint, p_limit int default 12)
+returns table (title_id bigint, media_type text, tmdb_id int, name text, slug text,
+               poster_path text, release_date date)
+language sql
+stable
+security definer
+set search_path = ''
+set hnsw.iterative_scan = relaxed_order
+as $$
+  with source as (
+    select f.embedding from public.title_fingerprints f where f.title_id = p_title
+  ),
+  nearest as materialized (
+    select f.title_id,
+           f.embedding operator(extensions.<=>) (select s.embedding from source s) as distance
+    from public.title_fingerprints f
+    join public.recs_pool p on p.title_id = f.title_id
+    join public.titles t on t.id = f.title_id
+    where exists (select 1 from source)
+      and f.title_id <> p_title
+      and t.release_date <= current_date
+      and f.title_id not in (
+        select l.title_id from public.logs l where l.user_id = auth.uid()
+        union all
+        select m.title_id from public.recs_marks m where m.user_id = auth.uid() and m.mark = 'already_seen')
+    order by f.embedding operator(extensions.<=>) (select s.embedding from source s)
+    limit p_limit
+  )
+  select t.id, t.media_type, t.tmdb_id, t.name, t.slug, t.poster_path, t.release_date
+  from nearest n
+  join public.titles t on t.id = n.title_id
+  order by n.distance, t.id;
+$$;
+
+revoke execute on function public.more_like_this(bigint, int) from public;
+grant execute on function public.more_like_this(bigint, int) to anon, authenticated;

@@ -743,6 +743,38 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"recs_picks": {
+                  Row: {
+                    "anchor_title_id": number | null,"built_at": string,"differences": (string)[],"feeling": string | null,"method": string,"position": number,"reason_kind": string,"row_kind": string,"score": number,"tapped_at": string | null,"title_id": number,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "anchor_title_id"?: number | null,"built_at"?: string,"differences"?: (string)[],"feeling"?: string | null,"method"?: string,"position": number,"reason_kind": string,"row_kind": string,"score": number,"tapped_at"?: string | null,"title_id": number,"user_id": string
+                  }
+                  Update: {
+                    "anchor_title_id"?: number | null,"built_at"?: string,"differences"?: (string)[],"feeling"?: string | null,"method"?: string,"position"?: number,"reason_kind"?: string,"row_kind"?: string,"score"?: number,"tapped_at"?: string | null,"title_id"?: number,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "recs_picks_anchor_title_id_fkey"
+      columns: ["anchor_title_id"]
+isOneToOne: false
+      referencedRelation: "titles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "recs_picks_title_id_fkey"
+      columns: ["title_id"]
+isOneToOne: false
+      referencedRelation: "titles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "recs_picks_user_id_fkey"
+      columns: ["user_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"recs_pool": {
                   Row: {
                     "added_at": string,"title_id": number
@@ -1238,6 +1270,9 @@ isOneToOne: false
 "follow_user":
 { Args: { "p_username": string }; Returns: string
                            },
+"get_my_picks":
+{ Args: { "p_limit"?: number,"p_row": string }; Returns: Json
+                           },
 "hide_comment":
 { Args: { "p_comment_id": number,"p_hidden": boolean }; Returns: undefined
                            },
@@ -1338,6 +1373,11 @@ isOneToOne: false
 "mod_undo":
 { Args: { "p_action_id": number }; Returns: undefined
                            },
+"more_like_this":
+{ Args: { "p_limit"?: number,"p_title": number }; Returns: {
+              "media_type": string,"name": string,"poster_path": string,"release_date": string,"slug": string,"title_id": number,"tmdb_id": number
+            }[]
+                           },
 "mute_user":
 { Args: { "p_username": string }; Returns: undefined
                            },
@@ -1398,6 +1438,17 @@ isOneToOne: false
               "title_id": number
             }[]
                            },
+"recs_anchor_weights":
+{ Args: { "p_user": string }; Returns: {
+              "title_id": number,"weight": number
+            }[]
+                           },
+"recs_build":
+{ Args: { "p_user": string }; Returns: number
+                           },
+"recs_claim_kick":
+{ Args: { "p_user": string }; Returns: boolean
+                           },
 "recs_extras_todo":
 { Args: { "p_max": number,"p_user"?: string }; Returns: {
               "media_type": string,"title_id": number,"tmdb_id": number
@@ -1414,8 +1465,25 @@ isOneToOne: false
 "recs_fingerprints_store":
 { Args: { "p_model": string,"p_rows": Json }; Returns: number
                            },
+"recs_hidden_ids":
+{ Args: { "p_user": string }; Returns: {
+              "title_id": number
+            }[]
+                           },
+"recs_on_my_service":
+{ Args: { "p_title": number,"p_user": string }; Returns: boolean
+                           },
+"recs_pick_json":
+{ Args: { "p_anchor": number,"p_differences": (string)[],"p_feeling": string,"p_reason_kind": string,"p_title": number,"p_user": string }; Returns: Json
+                           },
 "recs_pool_add":
 { Args: { "p_title_ids": (number)[] }; Returns: number
+                           },
+"recs_users_to_build":
+{ Args: { "p_max": number }; Returns: (string)[]
+                           },
+"recs_watch":
+{ Args: { "p_title": number,"p_user": string }; Returns: Json
                            },
 "remove_collaborator":
 { Args: { "p_list_id": number,"p_username": string }; Returns: undefined
@@ -1497,6 +1565,9 @@ isOneToOne: false
                            },
 "stats_minutes_for_show":
 { Args: { "p_title": number,"p_user": string,"p_year": number }; Returns: number
+                           },
+"tap_pick":
+{ Args: { "p_row": string,"p_title": number }; Returns: undefined
                            },
 "title_rating_summary":
 { Args: { "p_title_id": number }; Returns: {
