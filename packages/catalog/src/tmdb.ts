@@ -1,4 +1,5 @@
 import {
+  mapExtras,
   mapListResults,
   mapMovie,
   mapPersonCredits,
@@ -8,7 +9,15 @@ import {
   planSeasonRequests,
 } from "./map.ts";
 import type { Json } from "./map.ts";
-import type { CatalogBundle, CatalogStub, FilmographyCreditRow, MediaType, PersonDetail, ProviderRow } from "./types.ts";
+import type {
+  CatalogBundle,
+  CatalogStub,
+  FilmographyCreditRow,
+  MediaType,
+  PersonDetail,
+  ProviderRow,
+  TitleExtras,
+} from "./types.ts";
 
 export class TmdbError extends Error {
   status: number;
@@ -45,6 +54,8 @@ export type Tmdb = {
   list(path: string, page: number, params?: Record<string, string>): Promise<CatalogStub[]>;
   /** US streaming providers for movies (the default) or TV. */
   providers(media?: MediaType): Promise<ProviderRow[]>;
+  /** Keywords, makers, top cast and US availability for recommendations, in one request. null for adult titles. */
+  extras(media: MediaType, tmdbId: number): Promise<TitleExtras | null>;
 };
 
 const DEFAULT_BASE_URL = "https://api.themoviedb.org/3";
@@ -169,6 +180,11 @@ export function createTmdb(options: TmdbOptions): Tmdb {
 
     async providers(media = "movie") {
       return mapProviders(await get(`/watch/providers/${media}`, { watch_region: "US" }));
+    },
+
+    async extras(media, tmdbId) {
+      const append = media === "movie" ? "keywords,credits,watch/providers" : "keywords,aggregate_credits,watch/providers";
+      return mapExtras(await get(`/${media}/${tmdbId}`, { append_to_response: append }), media);
     },
   };
 }

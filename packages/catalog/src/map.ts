@@ -1,5 +1,6 @@
 import { slugify } from "./slug.ts";
 import type {
+  Availability,
   CatalogBundle,
   CatalogStub,
   CreditRow,
@@ -10,6 +11,7 @@ import type {
   PersonRow,
   ProviderRow,
   SeasonRow,
+  TitleExtras,
   TitleRow,
 } from "./types.ts";
 
@@ -356,4 +358,85 @@ export function mapProviders(json: Json): ProviderRow[] {
       logo_path: str(r.logo_path),
       display_priority: num(r.display_priority),
     }));
+}
+
+const MAX_EXTRAS_CAST = 5;
+const AVAILABILITY_KINDS: readonly [string, Availability["kind"]][] = [
+  ["flatrate", "stream"],
+  ["free", "stream"],
+  ["ads", "stream"],
+  ["rent", "rent"],
+  ["buy", "buy"],
+];
+
+function uniqueNames(items: Json[]): string[] {
+  return [...new Set(items.map((p) => str(p?.name)).filter((n): n is string => n !== null))];
+}
+
+function codes(items: Json[]): string[] {
+  return [...new Set(items.filter((c): c is string => typeof c === "string" && c !== ""))];
+}
+
+/**
+ * Maps a `/movie/{id}` (with keywords, credits, watch/providers) or `/tv/{id}` (with keywords,
+ * aggregate_credits, watch/providers) response. null for adult titles and nameless ones.
+ */
+export function mapExtras(json: Json, media: MediaType): TitleExtras | null {
+  if (!json || json.adult === true) return null;
+  const tmdbId = num(json.id);
+  const name = str(media === "movie" ? json.title : json.name);
+  if (tmdbId === null || name === null) return null;
+
+  const date = str(media === "movie" ? json.release_date : json.first_air_date);
+  const year = date !== null && /^\d{4}/.test(date) ? Number(date.slice(0, 4)) : null;
+
+  const keywordList = media === "movie" ? json.keywords?.keywords : json.keywords?.results;
+  const keywords = [...new Set(arr(keywordList).map((k) => str(k?.name)).filter((k): k is string => k !== null))];
+
+  const originCountry = codes(arr(json.origin_country));
+  const originCountries =
+    media === "movie" && originCountry.length === 0
+      ? codes(arr(json.production_countries).map((c) => c?.iso_3166_1))
+      : originCountry;
+
+  const credits = media === "movie" ? json.credits : json.aggregate_credits;
+  const makers =
+    media === "movie"
+      ? uniqueNames(arr(credits?.crew).filter((c) => c?.job === "Director"))
+      : uniqueNames(arr(json.created_by));
+  const cast = uniqueNames(
+    arr(credits?.cast)
+      .map((c, i) => ({ c, order: num(c?.order) ?? Number.MAX_SAFE_INTEGER, i }))
+      .sort((a, b) => a.order - b.order || a.i - b.i)
+      .map(({ c }) => c),
+  ).slice(0, MAX_EXTRAS_CAST);
+
+  const us = json["watch/providers"]?.results?.US;
+  const availability: Availability[] = [];
+  const seen = new Set<string>();
+  for (const [key, kind] of AVAILABILITY_KINDS) {
+    for (const p of arr(us?.[key])) {
+      const providerId = num(p?.provider_id);
+      const providerName = str(p?.provider_name);
+      if (providerId === null || providerName === null || seen.has(`${providerId}:${kind}`)) continue;
+      seen.add(`${providerId}:${kind}`);
+      availability.push({ providerId, providerName, kind, displayPriority: num(p.display_priority) ?? 999 });
+    }
+  }
+
+  return {
+    media,
+    tmdbId,
+    name,
+    year,
+    genres: genreNames(json),
+    overview: str(json.overview),
+    tagline: str(json.tagline),
+    keywords,
+    originCountries,
+    originalLanguage: str(json.original_language),
+    makers,
+    cast,
+    availability,
+  };
 }

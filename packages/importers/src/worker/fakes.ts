@@ -19,6 +19,7 @@ export function fakeTmdb(overrides: Partial<Tmdb> = {}): Tmdb {
     searchShow: vi.fn(fail),
     list: vi.fn(fail),
     providers: vi.fn(fail),
+    extras: vi.fn(fail),
     ...overrides,
   };
 }

@@ -1,8 +1,10 @@
-// Test doubles for the handler tests: an in-memory CatalogDb and a Tmdb whose every method fails
-// unless a test replaces it.
+// Test doubles for the handler tests: an in-memory CatalogDb, an in-memory RecsDb, and a Tmdb whose
+// every method fails unless a test replaces it.
 import { vi } from "vitest";
 import { TmdbError, type Tmdb } from "../tmdb.ts";
+import type { MediaType } from "../types.ts";
 import type { CatalogDb, LocalSearchRow, SyncRow } from "./db.ts";
+import type { RecsDb } from "./recs.ts";
 
 export function fakeTmdb(overrides: Partial<Tmdb> = {}): Tmdb {
   const fail = async () => {
@@ -18,6 +20,7 @@ export function fakeTmdb(overrides: Partial<Tmdb> = {}): Tmdb {
     searchShow: vi.fn(fail),
     list: vi.fn(fail),
     providers: vi.fn(fail),
+    extras: vi.fn(fail),
     ...overrides,
   };
 }
@@ -51,3 +54,87 @@ export function fakeDb(
 
 export const daysAgo = (now: Date, days: number) =>
   new Date(now.getTime() - days * 86_400_000).toISOString();
+
+type ExtrasTodoRow = { titleId: number; media: MediaType; tmdbId: number };
+
+/**
+ * An in-memory RecsDb that behaves like the SQL: stored extras leave the extras queue and join the
+ * fingerprint queue; stored fingerprints and built people leave their queues. `calls` lists every
+ * method called, in order, with its arguments.
+ */
+export function fakeRecsDb(
+  opts: {
+    /** Titles needing extras, by user id ("" = the nightly queue across everyone). */
+    extrasTodo?: Record<string, ExtrasTodoRow[]>;
+    /** Titles needing fingerprints, by user id ("" = everyone). */
+    fingerprintTodo?: Record<string, { titleId: number; text: string }[]>;
+    usersToBuild?: string[];
+    claimKick?: boolean;
+  } = {},
+) {
+  const calls: { name: string; args: unknown[] }[] = [];
+  const pool = new Set<number>();
+  const withExtras = new Set<number>();
+  const fingerprinted = new Set<number>();
+  const built = new Set<string>();
+  const extrasTexts = new Map<number, string>();
+  const log = (name: string, args: unknown[]) => calls.push({ name, args });
+
+  const db = {
+    calls,
+    pool,
+    names: () => calls.map((c) => c.name),
+    upsertStubs: vi.fn<RecsDb["upsertStubs"]>(async (stubs) => {
+      log("upsertStubs", [stubs]);
+      return stubs.map((s) => (s.media_type === "tv" ? 500_000 : 0) + s.tmdb_id);
+    }),
+    poolAdd: vi.fn<RecsDb["poolAdd"]>(async (ids) => {
+      log("poolAdd", [ids]);
+      let added = 0;
+      for (const id of ids) {
+        if (pool.has(id)) continue;
+        pool.add(id);
+        added++;
+      }
+      return added;
+    }),
+    extrasTodo: vi.fn<RecsDb["extrasTodo"]>(async (max, userId) => {
+      log("extrasTodo", [max, userId]);
+      return (opts.extrasTodo?.[userId ?? ""] ?? []).filter((r) => !withExtras.has(r.titleId)).slice(0, max);
+    }),
+    upsertExtras: vi.fn<RecsDb["upsertExtras"]>(async (rows) => {
+      log("upsertExtras", [rows]);
+      for (const r of rows) {
+        withExtras.add(r.title_id);
+        extrasTexts.set(r.title_id, r.fingerprint_text);
+      }
+      return rows.length;
+    }),
+    fingerprintTodo: vi.fn<RecsDb["fingerprintTodo"]>(async (max, userId) => {
+      log("fingerprintTodo", [max, userId]);
+      const fromExtras = userId === undefined ? [...extrasTexts].map(([titleId, text]) => ({ titleId, text })) : [];
+      return [...(opts.fingerprintTodo?.[userId ?? ""] ?? []), ...fromExtras]
+        .filter((r) => !fingerprinted.has(r.titleId))
+        .slice(0, max);
+    }),
+    storeFingerprints: vi.fn<RecsDb["storeFingerprints"]>(async (rows, model) => {
+      log("storeFingerprints", [rows, model]);
+      for (const r of rows) fingerprinted.add(r.titleId);
+      return rows.length;
+    }),
+    usersToBuild: vi.fn<RecsDb["usersToBuild"]>(async (max) => {
+      log("usersToBuild", [max]);
+      return (opts.usersToBuild ?? []).filter((u) => !built.has(u)).slice(0, max);
+    }),
+    build: vi.fn<RecsDb["build"]>(async (userId) => {
+      log("build", [userId]);
+      built.add(userId);
+      return 12;
+    }),
+    claimKick: vi.fn<RecsDb["claimKick"]>(async (userId) => {
+      log("claimKick", [userId]);
+      return opts.claimKick ?? true;
+    }),
+  } satisfies RecsDb & Record<string, unknown>;
+  return db;
+}
