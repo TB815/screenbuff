@@ -889,3 +889,450 @@ $$;
 
 revoke execute on function public.more_like_this(bigint, int) from public;
 grant execute on function public.more_like_this(bigint, int) to anon, authenticated;
+
+-- ================================================================ measuring the win
+-- What was shown, when, and what came of it. Written only by get_my_picks, tap_pick and mark_pick
+-- (never read directly: recs_stats gives staff totals, export_my_data gives people their own rows).
+create table public.recs_history (
+  user_id uuid not null references public.profiles (id) on delete cascade,
+  title_id bigint not null references public.titles (id) on delete cascade,
+  row_kind text not null check (row_kind in ('safe', 'bold')),
+  method text not null,
+  first_shown_at timestamptz not null,
+  tapped_at timestamptz,
+  dismissed text check (dismissed in ('not_interested', 'already_seen')),
+  primary key (user_id, title_id, row_kind)
+);
+
+create index recs_history_shown_idx on public.recs_history (first_shown_at);
+
+alter table public.recs_history enable row level security;
+revoke all on public.recs_history from anon, authenticated;
+
+-- Same as above, plus: a dismissal is copied onto the history rows for that title.
+create or replace function public.mark_pick(p_title bigint, p_mark text) returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  uid uuid := auth.uid();
+begin
+  if uid is null then
+    raise exception 'not_authenticated';
+  end if;
+  if p_mark is null or p_mark not in ('not_interested', 'already_seen') then
+    raise exception 'mark_invalid';
+  end if;
+  insert into public.recs_marks (user_id, title_id, mark)
+    values (uid, p_title, p_mark)
+    on conflict (user_id, title_id) do update set mark = excluded.mark, created_at = now();
+  update public.recs_history h set dismissed = p_mark where h.user_id = uid and h.title_id = p_title;
+end;
+$$;
+
+-- Same as above, plus: the first tap is copied onto the history row.
+create or replace function public.tap_pick(p_title bigint, p_row text) returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if auth.uid() is null then
+    raise exception 'not_authenticated';
+  end if;
+  if p_row is null or p_row not in ('safe', 'bold', 'popular') then
+    raise exception 'row_invalid';
+  end if;
+  update public.recs_picks p
+  set tapped_at = now()
+  where p.user_id = auth.uid() and p.row_kind = p_row and p.title_id = p_title;
+  -- History keeps the first tap only.
+  update public.recs_history h
+  set tapped_at = now()
+  where h.user_id = auth.uid() and h.row_kind = p_row and h.title_id = p_title and h.tapped_at is null;
+end;
+$$;
+
+-- Same as above, plus: the first time a safe or bold pick is returned, it goes into the history.
+create or replace function public.get_my_picks(p_row text, p_limit int default 10) returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  uid uuid := auth.uid();
+  min_anchors constant int := 3;  -- same as recs_build
+  needs_build boolean;
+  row_name text;
+  picks jsonb;
+begin
+  if uid is null then
+    raise exception 'not_authenticated';
+  end if;
+  if p_row is null or p_row not in ('home', 'bold') then
+    raise exception 'row_invalid';
+  end if;
+
+  insert into public.recs_users (user_id, last_home_at) values (uid, now())
+    on conflict (user_id) do update set last_home_at = excluded.last_home_at;
+
+  -- Worth asking for a build: enough to go on, and picks missing, asked for, or older than yesterday.
+  select (select count(*) from public.recs_anchor_weights(uid) w where w.weight > 0) >= min_anchors
+         and (u.built_at is null
+              or coalesce(u.wanted_at > u.built_at, false)
+              or u.built_at < ((now() at time zone 'utc')::date - 1)::timestamp at time zone 'utc')
+    into needs_build
+  from public.recs_users u
+  where u.user_id = uid;
+
+  row_name := case p_row when 'home' then 'safe' else 'bold' end;
+  select coalesce(jsonb_agg(
+           public.recs_pick_json(uid, p.title_id, p.anchor_title_id, p.reason_kind, p.feeling, p.differences)
+           order by p.position), '[]'::jsonb)
+    into picks
+  from (
+    select k.* from public.recs_picks k
+    where k.user_id = uid and k.row_kind = row_name
+      and k.title_id not in (select h.title_id from public.recs_hidden_ids(uid) h)
+    order by k.position
+    limit p_limit
+  ) p;
+
+  -- History: the first time a safe or bold pick is shown. Popular rows are never recorded.
+  insert into public.recs_history (user_id, title_id, row_kind, method, first_shown_at)
+  select uid, k.title_id, k.row_kind, k.method, now()
+  from public.recs_picks k
+  where k.user_id = uid and k.row_kind = row_name
+    and k.title_id in (select (e ->> 'title_id')::bigint from jsonb_array_elements(picks) e)
+  on conflict do nothing;
+
+  -- Popular: pool titles (all titles while the pool is empty), those on my services first among
+  -- equally popular ones.
+  if p_row = 'home' and jsonb_array_length(picks) = 0 then
+    row_name := 'popular';
+    select coalesce(jsonb_agg(public.recs_pick_json(uid, t.id, null, 'popular', null, '{}') order by t.n), '[]'::jsonb)
+      into picks
+    from (
+      select t.id,
+             row_number() over (order by round(t.popularity) desc, (mine.title_id is not null) desc,
+                                         t.popularity desc, t.id) as n
+      from public.titles t
+      left join (
+        select distinct a.title_id
+        from public.title_availability a
+        join public.user_streaming_services s on s.provider_id = a.provider_id
+        where s.user_id = uid and a.kind = 'stream' and a.country_code = 'US'
+      ) mine on mine.title_id = t.id
+      where (t.id in (select p.title_id from public.recs_pool p) or not exists (select 1 from public.recs_pool))
+        and t.release_date <= current_date
+        and t.id not in (select h.title_id from public.recs_hidden_ids(uid) h)
+      order by n
+      limit p_limit
+    ) t;
+  end if;
+
+  return jsonb_build_object('row', row_name, 'needs_build', needs_build, 'picks', picks);
+end;
+$$;
+
+-- Staff-only totals for the moderation panel: no ids, no usernames.
+-- A win: logged from the app (not an import) within 60 days of first_shown_at, rated 3.5 or more.
+-- No win yet and under 60 days old is still open; no win after 60 days is a miss.
+create function public.recs_stats() returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  result jsonb := '{}'::jsonb;
+  kind text;
+  win int;
+  s jsonb;
+begin
+  if not public.is_staff() then
+    raise exception 'not_staff';
+  end if;
+  foreach kind in array array['safe', 'bold'] loop
+    result := result || jsonb_build_object(kind, '{}'::jsonb);
+    foreach win in array array[30, 90] loop
+      select jsonb_build_object(
+               'shown', count(*),
+               'tapped', count(*) filter (where d.tapped_at is not null),
+               'not_interested', count(*) filter (where d.dismissed = 'not_interested'),
+               'already_seen', count(*) filter (where d.dismissed = 'already_seen'),
+               'wins', count(*) filter (where d.won),
+               'misses', count(*) filter (where not d.won and d.first_shown_at <= now() - interval '60 days'),
+               'still_open', count(*) filter (where not d.won and d.first_shown_at > now() - interval '60 days'))
+        into s
+      from (
+        select h.tapped_at, h.dismissed, h.first_shown_at,
+               exists (
+                 select 1 from public.logs l
+                 where l.user_id = h.user_id and l.title_id = h.title_id
+                   and l.source = 'app' and l.rating >= 3.5
+                   and l.created_at >= h.first_shown_at
+                   and l.created_at <= h.first_shown_at + interval '60 days') as won
+        from public.recs_history h
+        where h.row_kind = kind and h.first_shown_at >= now() - make_interval(days => win)
+      ) d;
+      result := jsonb_set(result, array[kind, win::text], s);
+    end loop;
+  end loop;
+  return result;
+end;
+$$;
+
+revoke execute on function public.recs_stats() from public, anon;
+grant execute on function public.recs_stats() to authenticated;
+
+-- Same as 20261211000001_moderation.sql, plus: pick_marks and picks_shown.
+create or replace function public.export_my_data() returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  me uuid := auth.uid();
+begin
+  if me is null then
+    raise exception 'not_authenticated';
+  end if;
+
+  return jsonb_build_object(
+    'profile', (
+      select jsonb_build_object(
+        'username', p.username::text,
+        'display_name', p.display_name,
+        'bio', p.bio,
+        'is_private', p.is_private,
+        'joined', p.created_at
+      )
+      from public.profiles p where p.id = me
+    ),
+
+    -- Every log of mine: movies, whole shows and single seasons.
+    'logs', coalesce((
+      select jsonb_agg(jsonb_build_object(
+        'kind', l.kind,
+        'name', t.name,
+        'year', extract(year from t.release_date)::int,
+        'media', t.media_type,
+        'tmdb_id', t.tmdb_id,
+        'season_number', s.season_number,
+        'watched_through_season', l.watched_through_season,
+        'rating', l.rating,
+        'review', l.review,
+        'contains_spoilers', l.contains_spoilers,
+        'is_rewatch', l.is_rewatch,
+        'liked', l.liked,
+        'watched_on', l.watched_on,
+        'logged_at', l.created_at,
+        'source', l.source
+      ) order by l.watched_on, l.id)
+      from public.logs l
+      join public.titles t on t.id = l.title_id
+      left join public.seasons s on s.id = l.season_id
+      where l.user_id = me
+    ), '[]'),
+
+    -- Top 5 episodes: one entry per show I reviewed, with the ranked picks.
+    'top5', coalesce((
+      select jsonb_agg(jsonb_build_object(
+        'name', t.name,
+        'year', extract(year from t.release_date)::int,
+        'tmdb_id', t.tmdb_id,
+        'episodes', (
+          select jsonb_agg(jsonb_build_object(
+            'rank', k.rank,
+            'season', e.season_number,
+            'episode', e.episode_number,
+            'episode_name', e.name,
+            'note', k.note
+          ) order by k.rank)
+          from public.top5_picks k
+          join public.episodes e on e.id = k.episode_id
+          where k.log_id = l.id
+        )
+      ) order by t.name, l.id)
+      from public.logs l
+      join public.titles t on t.id = l.title_id
+      where l.user_id = me
+        and exists (select 1 from public.top5_picks k where k.log_id = l.id)
+    ), '[]'),
+
+    'favorites', coalesce((
+      select jsonb_agg(jsonb_build_object(
+        'media', f.media_type,
+        'position', f.position,
+        'name', t.name,
+        'year', extract(year from t.release_date)::int,
+        'tmdb_id', t.tmdb_id
+      ) order by f.media_type, f.position)
+      from public.favorites f
+      join public.titles t on t.id = f.title_id
+      where f.user_id = me
+    ), '[]'),
+
+    'watchlist', coalesce((
+      select jsonb_agg(jsonb_build_object(
+        'name', t.name,
+        'year', extract(year from t.release_date)::int,
+        'media', t.media_type,
+        'tmdb_id', t.tmdb_id,
+        'added_on', w.added_at::date
+      ) order by w.added_at, t.id)
+      from public.watchlist w
+      join public.titles t on t.id = w.title_id
+      where w.user_id = me
+    ), '[]'),
+
+    -- Lists I own (every title on them, whoever added it; notes only where I wrote them) and the titles I added to other people's
+    -- lists. A list of someone I can't see is left out, like it is in the app.
+    'lists', coalesce((
+      select jsonb_agg(jsonb_build_object(
+        'name', l.name,
+        'description', l.description,
+        'is_ranked', l.is_ranked,
+        'is_collaborative', l.is_collaborative,
+        'owner', o.username::text,
+        'is_mine', l.owner_id = me,
+        'created_at', l.created_at,
+        'entries', coalesce((
+          select jsonb_agg(jsonb_build_object(
+            'position', e.position,
+            'name', t.name,
+            'year', extract(year from t.release_date)::int,
+            'media', t.media_type,
+            'tmdb_id', t.tmdb_id,
+            'note', case when e.added_by = me then e.note end,
+            'added_at', e.added_at
+          ) order by e.position)
+          from public.list_entries e
+          join public.titles t on t.id = e.title_id
+          where e.list_id = l.id
+            and (l.owner_id = me or e.added_by = me)
+        ), '[]')
+      ) order by (l.owner_id = me) desc, l.created_at, l.id)
+      from public.lists l
+      join public.profiles o on o.id = l.owner_id
+      where (l.owner_id = me or (public.can_see_user(l.owner_id) and l.removed_at is null))
+        and (
+          l.owner_id = me
+          or exists (select 1 from public.list_entries e where e.list_id = l.id and e.added_by = me)
+        )
+    ), '[]'),
+
+    -- Comments I wrote. The target (title, list, owner) is named only when I can see its owner and
+    -- it is not a removed list (unless the list is mine).
+    'comments', coalesce((
+      select jsonb_agg(jsonb_build_object(
+        'body', c.body,
+        'created_at', c.created_at,
+        'on', case when c.log_id is not null then 'review' else 'list' end,
+        'title', case when (public.can_see_user(coalesce(lg.user_id, l.owner_id)) and (l.id is null or l.removed_at is null or l.owner_id = me)) then t.name end,
+        'list', case when (public.can_see_user(coalesce(lg.user_id, l.owner_id)) and (l.id is null or l.removed_at is null or l.owner_id = me)) then l.name end,
+        'owner', case when (public.can_see_user(coalesce(lg.user_id, l.owner_id)) and (l.id is null or l.removed_at is null or l.owner_id = me))
+                      then o.username::text end
+      ) order by c.created_at, c.id)
+      from public.comments c
+      left join public.logs lg on lg.id = c.log_id
+      left join public.titles t on t.id = lg.title_id
+      left join public.lists l on l.id = c.list_id
+      left join public.profiles o on o.id = coalesce(lg.user_id, l.owner_id)
+      where c.author_id = me
+    ), '[]'),
+
+    -- Likes I gave, for things I can still see.
+    'likes', jsonb_build_object(
+      'reviews', coalesce((
+        select jsonb_agg(jsonb_build_object(
+          'title', t.name,
+          'year', extract(year from t.release_date)::int,
+          'owner', o.username::text,
+          'liked_at', rl.created_at
+        ) order by rl.created_at, rl.log_id)
+        from public.review_likes rl
+        join public.logs lg on lg.id = rl.log_id
+        join public.titles t on t.id = lg.title_id
+        join public.profiles o on o.id = lg.user_id
+        where rl.user_id = me and public.can_see_user(lg.user_id)
+      ), '[]'),
+      'lists', coalesce((
+        select jsonb_agg(jsonb_build_object(
+          'list', l.name,
+          'owner', o.username::text,
+          'liked_at', ll.created_at
+        ) order by ll.created_at, ll.list_id)
+        from public.list_likes ll
+        join public.lists l on l.id = ll.list_id
+        join public.profiles o on o.id = l.owner_id
+        where ll.user_id = me and public.can_see_user(l.owner_id) and (l.removed_at is null or l.owner_id = me)
+      ), '[]')
+    ),
+
+    -- Follow edges I am part of (pending requests included), as usernames.
+    'following', coalesce((
+      select jsonb_agg(jsonb_build_object(
+        'username', p.username::text,
+        'status', f.status,
+        'since', f.created_at
+      ) order by p.username)
+      from public.follows f
+      join public.profiles p on p.id = f.followee_id
+      where f.follower_id = me and p.username is not null
+    ), '[]'),
+    'followers', coalesce((
+      select jsonb_agg(jsonb_build_object(
+        'username', p.username::text,
+        'status', f.status,
+        'since', f.created_at
+      ) order by p.username)
+      from public.follows f
+      join public.profiles p on p.id = f.follower_id
+      where f.followee_id = me and p.username is not null
+    ), '[]'),
+
+    'streaming_services', coalesce((
+      select jsonb_agg(sp.name order by sp.name)
+      from public.user_streaming_services us
+      join public.streaming_providers sp on sp.id = us.provider_id
+      where us.user_id = me
+    ), '[]'),
+
+    'notification_settings', coalesce((
+      select jsonb_agg(jsonb_build_object('kind', ns.kind, 'enabled', ns.enabled) order by ns.kind)
+      from public.notification_settings ns
+      where ns.user_id = me
+    ), '[]'),
+
+    -- Titles I marked Not interested or Already seen in my picks.
+    'pick_marks', coalesce((
+      select jsonb_agg(jsonb_build_object(
+        'title', jsonb_build_object('media_type', t.media_type, 'tmdb_id', t.tmdb_id, 'name', t.name),
+        'mark', m.mark,
+        'created_at', m.created_at
+      ) order by m.created_at, t.id)
+      from public.recs_marks m
+      join public.titles t on t.id = m.title_id
+      where m.user_id = me
+    ), '[]'),
+
+    -- Picks that were shown to me.
+    'picks_shown', coalesce((
+      select jsonb_agg(jsonb_build_object(
+        'title', jsonb_build_object('media_type', t.media_type, 'tmdb_id', t.tmdb_id, 'name', t.name),
+        'row', h.row_kind,
+        'first_shown_at', h.first_shown_at,
+        'tapped_at', h.tapped_at,
+        'dismissed', h.dismissed
+      ) order by h.first_shown_at, t.id, h.row_kind)
+      from public.recs_history h
+      join public.titles t on t.id = h.title_id
+      where h.user_id = me
+    ), '[]')
+  );
+end;
+$$;

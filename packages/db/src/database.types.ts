@@ -717,6 +717,32 @@ isOneToOne: false
                   Relationships: [
                     
                   ]
+                },"recs_history": {
+                  Row: {
+                    "dismissed": string | null,"first_shown_at": string,"method": string,"row_kind": string,"tapped_at": string | null,"title_id": number,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "dismissed"?: string | null,"first_shown_at": string,"method": string,"row_kind": string,"tapped_at"?: string | null,"title_id": number,"user_id": string
+                  }
+                  Update: {
+                    "dismissed"?: string | null,"first_shown_at"?: string,"method"?: string,"row_kind"?: string,"tapped_at"?: string | null,"title_id"?: number,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "recs_history_title_id_fkey"
+      columns: ["title_id"]
+isOneToOne: false
+      referencedRelation: "titles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "recs_history_user_id_fkey"
+      columns: ["user_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"recs_marks": {
                   Row: {
                     "created_at": string,"mark": string,"title_id": number,"user_id": string
@@ -1478,6 +1504,9 @@ isOneToOne: false
                            },
 "recs_pool_add":
 { Args: { "p_title_ids": (number)[] }; Returns: number
+                           },
+"recs_stats":
+{ Args: Record<PropertyKey, never>; Returns: Json
                            },
 "recs_users_to_build":
 { Args: { "p_max": number }; Returns: (string)[]
