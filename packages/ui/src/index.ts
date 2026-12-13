@@ -134,3 +134,13 @@ export { StatsView, WRAPPED_ENTRY_ID } from "./components/StatsView";
 export type { StatsViewData, StatsViewProps } from "./components/StatsView";
 export { ShareSheet } from "./components/ShareSheet";
 export type { ShareShape, ShareSheetProps } from "./components/ShareSheet";
+
+export { JUSTWATCH_CREDIT, JustWatchCredit } from "./components/JustWatchCredit";
+export { PickCard } from "./components/PickCard";
+export type { PickCardProps } from "./components/PickCard";
+export { PickRow } from "./components/PickRow";
+export type { PickRowProps } from "./components/PickRow";
+export { HiddenPickRow } from "./components/HiddenPickRow";
+export type { HiddenPickRowProps } from "./components/HiddenPickRow";
+export { RecsStatsPanel } from "./components/RecsStatsPanel";
+export type { RecsCounts, RecsWindows, RecsStatsPanelProps } from "./components/RecsStatsPanel";
