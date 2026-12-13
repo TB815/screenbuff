@@ -4,6 +4,7 @@ import { Button, ShareSheet } from "@screenbuff/ui";
 import { useEffect, useRef, useState } from "react";
 import {
   CARD_FAILED,
+  copyPageLink,
   fetchCardFile,
   shareCardFile,
   type ShareEnv,
@@ -63,14 +64,17 @@ function useCardFile(env: ShareEnv, card: CardRef, shape: ShareShape) {
 
 /**
  * The share sheet for one card: preview, Story or Square, then Share, which opens the phone's own
- * share sheet (its "Save Image" is how a card is saved to the photos).
+ * share sheet (its "Save Image" is how a card is saved to the photos), or Copy link.
+ * `path` is the page that goes with the card (what Copy link copies), like "/review/12".
  */
 export function CardShareSheet({
   card,
+  path,
   open,
   onClose,
 }: {
   card: CardRef;
+  path: string;
   open: boolean;
   onClose: () => void;
 }) {
@@ -80,6 +84,9 @@ export function CardShareSheet({
   const [note, setNote] = useState<{ text: string; error: boolean } | null>(null);
   const { state, retry } = useCardFile(env, card, shape);
   const failed = state.status === "failed";
+  // A note about what was just tried wins; otherwise a failed picture says so.
+  const text = note?.text ?? (failed ? CARD_FAILED : undefined);
+  const isError = note ? note.error : failed;
 
   async function share() {
     if (acting) return;
@@ -101,6 +108,17 @@ export function CardShareSheet({
     }
   }
 
+  async function copyLink() {
+    setNote(null);
+    try {
+      await copyPageLink(path, env);
+      track("share_card_created", { kind: card.kind, shape, method: "copy_link" });
+      setNote({ text: "Link copied.", error: false });
+    } catch {
+      setNote({ text: "We couldn't copy that. Try again.", error: true });
+    }
+  }
+
   return (
     <ShareSheet
       open={open}
@@ -112,20 +130,31 @@ export function CardShareSheet({
         setNote(null);
       }}
       busy={acting || state.status === "loading"}
-      message={failed ? CARD_FAILED : note?.text}
-      error={failed || note?.error}
+      message={text}
+      error={isError}
+      copyLinkAlwaysOn
       onShare={() => void share()}
+      // The link never needs the picture, so this works while it loads and after it fails.
+      onCopyLink={() => void copyLink()}
     />
   );
 }
 
-/** A Share button that opens the share sheet for a card. */
-export function ShareButton({ card, label = "Share" }: { card: CardRef; label?: string }) {
+/** A Share button that opens the share sheet for a card. `path` is the card's page, as on the website. */
+export function ShareButton({
+  card,
+  path,
+  label = "Share",
+}: {
+  card: CardRef;
+  path: string;
+  label?: string;
+}) {
   const [open, setOpen] = useState(false);
   return (
     <>
       <Button label={label} variant="secondary" onPress={() => setOpen(true)} />
-      {open ? <CardShareSheet card={card} open onClose={() => setOpen(false)} /> : null}
+      {open ? <CardShareSheet card={card} path={path} open onClose={() => setOpen(false)} /> : null}
     </>
   );
 }

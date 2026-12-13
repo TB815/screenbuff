@@ -294,7 +294,7 @@ SEO ("search engine optimization") just means making the site easy for Google an
 - **Wrapped date:** the date comes from `public.wrapped_today()`, which reads the `screenbuff.today` setting if it is set.
 - **Migrations:** `20261213000000_stats` and `20261213000001_wrapped` are live (PR #22). `20261213000002` (sitemap helpers, and `best_episodes` with fans) ships with the screens pull request. The website deploys about ten minutes before `deploy-db` applies it, so the code has fallbacks for that gap, marked "remove later" (the missing `fans` column and the missing sitemap functions). **Follow-up:** once the screens pull request's migration is live, remove those fallbacks.
 - **Share cards** use `satori` and `@resvg/resvg-js` (a native add-on; Vercel runs its Linux build). Fonts are `@fontsource` latin and latin-ext only.
-- **Phone gaps:** the phone share sheet has no "Copy link" or "Save image" buttons (`expo-clipboard` and `expo-media-library` aren't installed). The system share sheet offers Save Image instead.
+- **Phone share panel:** Share and Copy link (`expo-clipboard`, added 2026-12-12; it copies the same page address as the website). There's no "Save image" button (`expo-media-library` isn't installed): the system share sheet offers Save Image instead. Adding `expo-clipboard` means phones need a new app build to get Copy link.
 - **Tests:** the Maestro flow `stats_and_share.yaml` was written but not run on a local machine; CI's `mobile-e2e` runs it. It doesn't cover Wrapped, because its fresh test user has no logs.
 
 ## Piece 7 go-live

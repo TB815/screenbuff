@@ -1,5 +1,5 @@
 # Someone new opens the seeded @alice's review of Amélie Rêve, taps Share, switches the card from
-# Story to Square and closes the sheet, then opens her Stats tab (supabase/seed.sql: she has one
+# Story to Square, taps Copy link and closes the sheet, then opens her Stats tab (supabase/seed.sql: she has one
 # logged movie, so it shows Films, Shows and Watched). It never taps the Share inside the
 # sheet: that opens the phone's own share sheet, which leaves the app, and the CI phone has no
 # real share targets. Wrapped isn't covered here: it shows only your own year, and this flow's
@@ -40,6 +40,11 @@ name: stats_and_share
 - assertVisible: "Square"
 # The picture may still be coming (the shapes are switched off until it is, so this tap repeats).
 - tapOn: "Square"
+# Copy link puts the review page's address on the clipboard (it works even before the picture).
+- tapOn: "Copy link"
+- extendedWaitUntil:
+    visible: "Link copied."
+    timeout: 10000
 # Close the sheet with its own Close button, without sharing.
 - tapOn: "Close"
 - assertNotVisible: "Share card"

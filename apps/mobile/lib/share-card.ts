@@ -25,6 +25,8 @@ export interface ShareEnv {
   share(uri: string): Promise<void>;
   /** Deletes a file, quietly. */
   remove(uri: string): void;
+  /** Puts text on the phone's clipboard. */
+  copy(text: string): Promise<void>;
 }
 
 /** A name per card and shape, so two cached pictures never overwrite each other. */
@@ -67,4 +69,9 @@ export async function fetchCardFile(
 /** Opens the system share sheet (its own "Save Image" is how the phone saves a card). */
 export async function shareCardFile(uri: string, env: ShareEnv): Promise<void> {
   await env.share(uri);
+}
+
+/** Copies the address of the page that goes with the card (never the picture's), like the website. */
+export async function copyPageLink(path: string, env: ShareEnv): Promise<void> {
+  await env.copy(`${env.siteUrl.replace(/\/+$/, "")}${path}`);
 }

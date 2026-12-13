@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   CARD_TIMEOUT_MS,
   cardFileName,
+  copyPageLink,
   fetchCardFile,
   shareCardFile,
   type ShareEnv,
@@ -14,16 +15,37 @@ function env(over: Partial<ShareEnv> = {}) {
   const download = vi.fn<ShareEnv["download"]>(async () => "file:///c/a.png");
   const share = vi.fn<ShareEnv["share"]>(async () => {});
   const remove = vi.fn();
+  const copy = vi.fn<ShareEnv["copy"]>(async () => {});
   const e: ShareEnv = {
     siteUrl: "https://screenbuff.test/",
     accessToken: async () => "tok123",
     download,
     share,
     remove,
+    copy,
     ...over,
   };
-  return { e, download, share, remove };
+  return { e, download, share, remove, copy };
 }
+
+describe("copyPageLink", () => {
+  it("copies the page's address on the site, not the picture's", async () => {
+    const { e, copy } = env();
+    await copyPageLink("/review/12", e);
+    expect(copy).toHaveBeenCalledWith("https://screenbuff.test/review/12");
+  });
+
+  it("copies the home page for Wrapped", async () => {
+    const { e, copy } = env({ siteUrl: "https://screenbuff.test" });
+    await copyPageLink("/", e);
+    expect(copy).toHaveBeenCalledWith("https://screenbuff.test/");
+  });
+
+  it("fails when the clipboard does", async () => {
+    const { e } = env({ copy: () => Promise.reject(new Error("no clipboard")) });
+    await expect(copyPageLink("/list/3", e)).rejects.toThrow("no clipboard");
+  });
+});
 
 afterEach(() => vi.useRealTimers());
 
