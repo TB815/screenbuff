@@ -1039,6 +1039,9 @@ $$;
 -- Staff-only totals for the moderation panel: no ids, no usernames.
 -- A win: logged from the app (not an import) within 60 days of first_shown_at, rated 3.5 or more.
 -- No win yet and under 60 days old is still open; no win after 60 days is a miss.
+-- Shown, tapped, dismissed and still open are counted for picks first shown in the window. Wins and
+-- misses are counted when they are decided (the win is logged, or the 60 days run out), so a recent
+-- window can show misses and the win rate is not flattered by picks that are still waiting.
 create function public.recs_stats() returns jsonb
 language plpgsql
 stable
@@ -1058,24 +1061,30 @@ begin
     result := result || jsonb_build_object(kind, '{}'::jsonb);
     foreach win in array array[30, 90] loop
       select jsonb_build_object(
-               'shown', count(*),
-               'tapped', count(*) filter (where d.tapped_at is not null),
-               'not_interested', count(*) filter (where d.dismissed = 'not_interested'),
-               'already_seen', count(*) filter (where d.dismissed = 'already_seen'),
-               'wins', count(*) filter (where d.won),
-               'misses', count(*) filter (where not d.won and d.first_shown_at <= now() - interval '60 days'),
-               'still_open', count(*) filter (where not d.won and d.first_shown_at > now() - interval '60 days'))
+               'shown', count(*) filter (where d.first_shown_at >= now() - make_interval(days => win)),
+               'tapped', count(*) filter (where d.first_shown_at >= now() - make_interval(days => win)
+                                            and d.tapped_at is not null),
+               'not_interested', count(*) filter (where d.first_shown_at >= now() - make_interval(days => win)
+                                                    and d.dismissed = 'not_interested'),
+               'already_seen', count(*) filter (where d.first_shown_at >= now() - make_interval(days => win)
+                                                  and d.dismissed = 'already_seen'),
+               'wins', count(*) filter (where d.won_at >= now() - make_interval(days => win)),
+               'misses', count(*) filter (where d.won_at is null
+                                            and d.first_shown_at + interval '60 days' <= now()
+                                            and d.first_shown_at + interval '60 days' >= now() - make_interval(days => win)),
+               'still_open', count(*) filter (where d.first_shown_at >= now() - make_interval(days => win)
+                                                and d.won_at is null
+                                                and d.first_shown_at > now() - interval '60 days'))
         into s
       from (
         select h.tapped_at, h.dismissed, h.first_shown_at,
-               exists (
-                 select 1 from public.logs l
-                 where l.user_id = h.user_id and l.title_id = h.title_id
-                   and l.source = 'app' and l.rating >= 3.5
-                   and l.created_at >= h.first_shown_at
-                   and l.created_at <= h.first_shown_at + interval '60 days') as won
+               (select min(l.created_at) from public.logs l
+                where l.user_id = h.user_id and l.title_id = h.title_id
+                  and l.source = 'app' and l.rating >= 3.5
+                  and l.created_at >= h.first_shown_at
+                  and l.created_at <= h.first_shown_at + interval '60 days') as won_at
         from public.recs_history h
-        where h.row_kind = kind and h.first_shown_at >= now() - make_interval(days => win)
+        where h.row_kind = kind
       ) d;
       result := jsonb_set(result, array[kind, win::text], s);
     end loop;

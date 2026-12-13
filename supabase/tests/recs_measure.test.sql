@@ -93,6 +93,16 @@ insert into public.logs (user_id, title_id, kind, rating, source, created_at) va
   ('cccccccc-0000-0000-0000-0000000000c7', pg_temp.id('W6'), 'movie', 4.5, 'app',    now() - interval '5 days'),
   ('cccccccc-0000-0000-0000-0000000000c7', pg_temp.id('W8'), 'movie', 5,   'app',    now() - interval '10 days');
 
+-- Decided in a different window than shown: A3 shown 35 days ago and won 10 days later (25 days ago);
+-- A4 shown 50 days ago, won 40 days ago; A5 shown 75 days ago, no log (a miss 15 days ago);
+-- A6 shown 100 days ago, no log (a miss 40 days ago).
+insert into public.recs_history (user_id, title_id, row_kind, method, first_shown_at)
+select 'cccccccc-0000-0000-0000-0000000000c7', pg_temp.id(v.code), 'safe', 'fingerprint_v1', now() - make_interval(days => v.ago)
+from (values ('A3', 35), ('A4', 50), ('A5', 75), ('A6', 100)) v(code, ago);
+insert into public.logs (user_id, title_id, kind, rating, source, created_at) values
+  ('cccccccc-0000-0000-0000-0000000000c7', pg_temp.id('A3'), 'movie', 4, 'app', now() - interval '25 days'),
+  ('cccccccc-0000-0000-0000-0000000000c7', pg_temp.id('A4'), 'movie', 4, 'app', now() - interval '40 days');
+
 -- Staff reads the stats.
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"dddddddd-0000-0000-0000-0000000000d7","role":"authenticated"}';
@@ -100,14 +110,14 @@ select set_config('rm.stats', public.recs_stats()::text, true);
 reset role;
 
 select is(current_setting('rm.stats')::jsonb #> '{safe,30}',
-  '{"shown":3,"tapped":1,"not_interested":0,"already_seen":0,"wins":2,"misses":0,"still_open":1}'::jsonb,
-  'win_counts: safe, last 30 days (W1 and W6 win, W4 still open)');
+  '{"shown":3,"tapped":1,"not_interested":0,"already_seen":0,"wins":3,"misses":4,"still_open":1}'::jsonb,
+  'win_counts: safe, last 30 days (wins W1, W6, A3 when logged; misses W2, W3, W5, A5 when decided; W4 still open)');
 select is(current_setting('rm.stats')::jsonb #> '{safe,90}',
-  '{"shown":6,"tapped":2,"not_interested":0,"already_seen":1,"wins":2,"misses":3,"still_open":1}'::jsonb,
-  'win_counts: safe, last 90 days (rating 3, an import and 70 days with no log are misses)');
+  '{"shown":9,"tapped":2,"not_interested":0,"already_seen":1,"wins":4,"misses":5,"still_open":1}'::jsonb,
+  'win_counts: safe, last 90 days (A4 is a win, A6 shown 100 days ago is a miss decided 40 days ago)');
 select is(current_setting('rm.stats')::jsonb #> '{bold,30}',
-  '{"shown":0,"tapped":0,"not_interested":0,"already_seen":0,"wins":0,"misses":0,"still_open":0}'::jsonb,
-  'win_counts: bold, last 30 days is empty');
+  '{"shown":0,"tapped":0,"not_interested":0,"already_seen":0,"wins":1,"misses":0,"still_open":0}'::jsonb,
+  'win_counts: bold, last 30 days (nothing shown, but W8 was won 10 days ago)');
 select is(current_setting('rm.stats')::jsonb #> '{bold,90}',
   '{"shown":2,"tapped":1,"not_interested":1,"already_seen":0,"wins":1,"misses":0,"still_open":1}'::jsonb,
   'win_counts: bold, last 90 days');
@@ -119,8 +129,8 @@ insert into public.logs (user_id, title_id, kind, rating, source, created_at)
 values ('cccccccc-0000-0000-0000-0000000000c7', pg_temp.id('A1'), 'movie', 5, 'app', now() - interval '5 days');
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"dddddddd-0000-0000-0000-0000000000d7","role":"authenticated"}';
-select is(public.recs_stats() #>> '{safe,90,wins}', '2', 'win_counts: a log after the 60 days is not a win');
-select is(public.recs_stats() #>> '{safe,90,misses}', '4', 'win_counts: it is a miss');
+select is(public.recs_stats() #>> '{safe,90,wins}', '4', 'win_counts: a log after the 60 days is not a win');
+select is(public.recs_stats() #>> '{safe,90,misses}', '6', 'win_counts: it is a miss');
 reset role;
 delete from public.recs_history where title_id = pg_temp.id('A1');
 
