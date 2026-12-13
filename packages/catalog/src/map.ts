@@ -369,12 +369,22 @@ const AVAILABILITY_KINDS: readonly [string, Availability["kind"]][] = [
   ["buy", "buy"],
 ];
 
+// Postgres jsonb refuses NUL and lone surrogates, and one bad title would fail its whole batch, so
+// every string that goes into an extras row is cleaned here: control characters other than newline
+// (and DEL) and half-emoji are removed. Empty results become null.
+// eslint-disable-next-line no-control-regex
+const UNSAFE_CHARS = /[\u0000-\u0009\u000B-\u001F\u007F]|[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g;
+
+function text(v: unknown): string | null {
+  return typeof v === "string" ? str(v.replace(UNSAFE_CHARS, "")) : null;
+}
+
 function uniqueNames(items: Json[]): string[] {
-  return [...new Set(items.map((p) => str(p?.name)).filter((n): n is string => n !== null))];
+  return [...new Set(items.map((p) => text(p?.name)).filter((n): n is string => n !== null))];
 }
 
 function codes(items: Json[]): string[] {
-  return [...new Set(items.filter((c): c is string => typeof c === "string" && c !== ""))];
+  return [...new Set(items.map(text).filter((c): c is string => c !== null))];
 }
 
 /**
@@ -384,14 +394,14 @@ function codes(items: Json[]): string[] {
 export function mapExtras(json: Json, media: MediaType): TitleExtras | null {
   if (!json || json.adult === true) return null;
   const tmdbId = num(json.id);
-  const name = str(media === "movie" ? json.title : json.name);
+  const name = text(media === "movie" ? json.title : json.name);
   if (tmdbId === null || name === null) return null;
 
   const date = str(media === "movie" ? json.release_date : json.first_air_date);
   const year = date !== null && /^\d{4}/.test(date) ? Number(date.slice(0, 4)) : null;
 
   const keywordList = media === "movie" ? json.keywords?.keywords : json.keywords?.results;
-  const keywords = [...new Set(arr(keywordList).map((k) => str(k?.name)).filter((k): k is string => k !== null))];
+  const keywords = [...new Set(arr(keywordList).map((k) => text(k?.name)).filter((k): k is string => k !== null))];
 
   const originCountry = codes(arr(json.origin_country));
   const originCountries =
@@ -417,7 +427,7 @@ export function mapExtras(json: Json, media: MediaType): TitleExtras | null {
   for (const [key, kind] of AVAILABILITY_KINDS) {
     for (const p of arr(us?.[key])) {
       const providerId = num(p?.provider_id);
-      const providerName = str(p?.provider_name);
+      const providerName = text(p?.provider_name);
       if (providerId === null || providerName === null || seen.has(`${providerId}:${kind}`)) continue;
       seen.add(`${providerId}:${kind}`);
       availability.push({ providerId, providerName, kind, displayPriority: num(p.display_priority) ?? 999 });
@@ -429,12 +439,12 @@ export function mapExtras(json: Json, media: MediaType): TitleExtras | null {
     tmdbId,
     name,
     year,
-    genres: genreNames(json),
-    overview: str(json.overview),
-    tagline: str(json.tagline),
+    genres: [...new Set(arr(json.genres).map((g) => text(g?.name)).filter((n): n is string => n !== null))],
+    overview: text(json.overview),
+    tagline: text(json.tagline),
     keywords,
     originCountries,
-    originalLanguage: str(json.original_language),
+    originalLanguage: text(json.original_language),
     makers,
     cast,
     availability,

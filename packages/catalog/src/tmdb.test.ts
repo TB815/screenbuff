@@ -351,3 +351,39 @@ describe("extras", () => {
     expect(await tmdb.extras("movie", 1)).toBeNull();
   });
 });
+
+describe("extras text cleaning", () => {
+  it("removes NUL and other control characters and lone surrogates from every string", async () => {
+    const lone = "\uD83C"; // half of an emoji
+    const body = {
+      ...movie,
+      title: `Dune${lone}: Part Two`,
+      overview: "Paul\u0000 unites\u0007 with\r the Fremen.\nA second line\u007F." + lone,
+      tagline: `\uDC00Long live\t the fighters.`,
+      genres: [{ name: "Science\u0001 Fiction" }],
+      origin_country: ["U\u0000S"],
+      keywords: { keywords: [{ id: 1, name: "des\u0000ert" }, { id: 2, name: "\u0000" }] },
+      credits: { cast: [{ name: "Zen\u0000daya", order: 0 }], crew: [{ name: "Denis\u001F Villeneuve", job: "Director" }] },
+      "watch/providers": {
+        results: { US: { flatrate: [{ provider_id: 1, provider_name: "Ma\u0000x" + lone, display_priority: 1 }] } },
+      },
+    };
+    const fetchFn = vi.fn(async () => json(body));
+    const tmdb = createTmdb({ token: "t", fetch: fetchFn as unknown as typeof fetch });
+    const e = await tmdb.extras("movie", 693134);
+    expect(e).toMatchObject({
+      name: "Dune: Part Two",
+      overview: "Paul unites with the Fremen.\nA second line.",
+      tagline: "Long live the fighters.",
+      genres: ["Science Fiction"],
+      originCountries: ["US"],
+      keywords: ["desert"],
+      cast: ["Zendaya"],
+      makers: ["Denis Villeneuve"],
+      availability: [{ providerId: 1, providerName: "Max", kind: "stream", displayPriority: 1 }],
+    });
+    // Real emoji (a full surrogate pair) are kept.
+    fetchFn.mockImplementationOnce(async () => json({ ...movie, overview: "Sand 🏜️ worms" }));
+    expect((await tmdb.extras("movie", 693134))?.overview).toBe("Sand 🏜️ worms");
+  });
+});

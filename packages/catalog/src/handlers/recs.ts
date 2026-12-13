@@ -7,7 +7,7 @@
 // Logs never include user ids.
 import { fingerprintText, textMd5 } from "../fingerprint.ts";
 import { EMBEDDING_MODEL, type Embedder } from "../openai.ts";
-import type { Tmdb } from "../tmdb.ts";
+import { TmdbError, type Tmdb } from "../tmdb.ts";
 import type { CatalogStub, ExtrasRow, MediaType, TitleExtras } from "../types.ts";
 import { pooled } from "./refresh.ts";
 
@@ -95,31 +95,41 @@ export function extrasRow(titleId: number, e: TitleExtras): ExtrasRow {
 
 /**
  * Fetches extras, 4 at a time. A request is not started once `hasTime` says the budget is gone.
- * `failed` holds titles TMDB refused (adult) or failed on; titles never started are in neither list.
+ * `refused` holds titles TMDB will keep refusing (adult, or a 4xx such as 404 that is about the title);
+ * `unavailable` holds titles that failed in a way that says TMDB itself is in trouble (5xx, 429 after
+ * the retry, 401/403, a timeout or a network error). Titles never started are in no list.
  */
 async function fetchExtras(
   tmdb: Tmdb,
   todo: { titleId: number; media: MediaType; tmdbId: number }[],
   hasTime: () => boolean,
-): Promise<{ rows: ExtrasRow[]; failed: number[] }> {
+): Promise<{ rows: ExtrasRow[]; refused: number[]; unavailable: number[] }> {
   const settled = await pooled<TitleExtras | null | "late">(
     todo.map((t) => async () => (hasTime() ? await tmdb.extras(t.media, t.tmdbId) : "late")),
     MAX_CONCURRENT_TMDB,
   );
   const rows: ExtrasRow[] = [];
-  const failed: number[] = [];
+  const refused: number[] = [];
+  const unavailable: number[] = [];
   for (const [i, r] of settled.entries()) {
     const { titleId } = todo[i]!;
     if (r.status === "rejected") {
       console.warn("recs: TMDB extras failed", r.reason);
-      failed.push(titleId);
+      (refusedByTmdb(r.reason) ? refused : unavailable).push(titleId);
     } else if (r.value === null) {
-      failed.push(titleId);
+      refused.push(titleId);
     } else if (r.value !== "late") {
       rows.push(extrasRow(titleId, r.value));
     }
   }
-  return { rows, failed };
+  return { rows, refused, unavailable };
+}
+
+/** A 4xx about the title itself (like 404), as opposed to TMDB being down or refusing us. */
+function refusedByTmdb(err: unknown): boolean {
+  if (!(err instanceof TmdbError)) return false;
+  const s = err.status;
+  return s >= 400 && s <= 499 && s !== 401 && s !== 403 && s !== 429;
 }
 
 /** Embeds and stores one batch of fingerprints; how many were stored. Throws when OpenAI fails. */
@@ -180,7 +190,9 @@ export async function handleRecsNightly(deps: RecsDeps, state: RecsCursor): Prom
         progressed = true;
       }
 
-      // (2) Extras. Titles TMDB refused or failed on stay queued, so they are skipped for this run.
+      // (2) Extras. Titles TMDB refused or failed on stay queued, so they are skipped for this run. Only
+      // a batch with no extras and failures that point at TMDB itself stops the stage: titles TMDB
+      // keeps refusing (adult, 404) must never block the titles queued behind them.
       const skipped = new Set<number>();
       for (;;) {
         if (!hasTime()) break run;
@@ -188,13 +200,13 @@ export async function handleRecsNightly(deps: RecsDeps, state: RecsCursor): Prom
           .filter((t) => !skipped.has(t.titleId))
           .slice(0, EXTRAS_BATCH);
         if (todo.length === 0) break;
-        const { rows, failed } = await fetchExtras(tmdb, todo, hasTime);
-        for (const id of failed) skipped.add(id);
+        const { rows, refused, unavailable } = await fetchExtras(tmdb, todo, hasTime);
+        for (const id of [...refused, ...unavailable]) skipped.add(id);
         if (rows.length > 0) {
           done.extras += await db.upsertExtras(rows);
           progressed = true;
-        } else if (failed.length === todo.length) {
-          console.warn("recs: no extras in a whole batch; leaving the rest for tomorrow");
+        } else if (unavailable.length > 0) {
+          console.warn("recs: TMDB is failing; leaving the rest of the extras for tomorrow");
           break;
         }
       }

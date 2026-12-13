@@ -1,10 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
 import { textMd5 } from "../fingerprint.ts";
 import { EmbedError, type Embedder } from "../openai.ts";
-import { TmdbError, type Tmdb } from "../tmdb.ts";
+import { createTmdb, TmdbError, type Tmdb } from "../tmdb.ts";
 import type { CatalogStub, MediaType, TitleExtras } from "../types.ts";
 import { fakeRecsDb, fakeTmdb } from "./fakes.ts";
-import { handleRecsKick, handleRecsNightly, RECS_POOL_LISTS, recsPoolPages } from "./recs.ts";
+import { extrasRow, handleRecsKick, handleRecsNightly, RECS_POOL_LISTS, recsPoolPages } from "./recs.ts";
 
 const TOTAL_PAGES = RECS_POOL_LISTS.reduce((n, l) => n + l.pages, 0);
 
@@ -134,6 +134,49 @@ describe("handleRecsNightly", () => {
     expect(db.extrasTodo.mock.calls.map((c) => c[0])).toEqual([40, 40, 40, 40]);
     expect(db.upsertExtras.mock.calls.map((c) => c[0].length)).toEqual([40, 40, 10]);
     expect(most).toBe(4);
+  });
+
+  it("a whole batch of refused titles (adult or 404) does not block the titles behind it", async () => {
+    const queue = Array.from({ length: 50 }, (_, i) => todo(i + 1));
+    const db = fakeRecsDb({ extrasTodo: { "": queue } });
+    const tmdb = workingTmdb({
+      extras: vi.fn(async (media: MediaType, id: number) => {
+        if (id <= 20) return null;
+        if (id <= 40) throw new TmdbError(404, "not found");
+        return extrasFor(media, id);
+      }),
+    });
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const r = await handleRecsNightly(
+      { tmdb, db, embedder: null, now: () => 0, budgetMs: 100_000 },
+      { hop: 0, poolPage: TOTAL_PAGES },
+    );
+    warn.mockRestore();
+    expect(r.done.extras).toBe(10);
+    expect(db.upsertExtras.mock.calls.flatMap((c) => c[0].map((x) => x.title_id))).toEqual(
+      Array.from({ length: 10 }, (_, i) => i + 41),
+    );
+    expect(db.extrasTodo.mock.calls.map((c) => c[0])).toEqual([40, 80, 80]);
+  });
+
+  it("a batch where TMDB only fails with server errors stops the extras stage", async () => {
+    const queue = Array.from({ length: 50 }, (_, i) => todo(i + 1));
+    const db = fakeRecsDb({ extrasTodo: { "": queue }, usersToBuild: ["u1"] });
+    const tmdb = workingTmdb({
+      extras: vi.fn(async (_media: MediaType, id: number) => {
+        if (id <= 5) return null;
+        throw new TmdbError(503, "down");
+      }),
+    });
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const r = await handleRecsNightly(
+      { tmdb, db, embedder: null, now: () => 0, budgetMs: 100_000 },
+      { hop: 0, poolPage: TOTAL_PAGES },
+    );
+    warn.mockRestore();
+    expect(db.extrasTodo).toHaveBeenCalledTimes(1);
+    expect(tmdb.extras).toHaveBeenCalledTimes(40);
+    expect(r.done).toEqual({ pool: 0, extras: 0, fingerprints: 0, built: 1 });
   });
 
   it("skips adult and failed titles without stopping the batch", async () => {
@@ -368,5 +411,30 @@ describe("handleRecsKick", () => {
     const r = await handleRecsKick({ tmdb: null, db, embedder: null, now: () => 0, budgetMs: 100_000 }, "u1");
     expect(r).toEqual({ status: 200, body: { state: "built", built: 12 } });
     expect(db.names()).toEqual(["claimKick", "build"]);
+  });
+});
+
+describe("extrasRow", () => {
+  it("makes a clean row from TMDB text with NUL and a lone surrogate", async () => {
+    const tmdb = createTmdb({
+      token: "t",
+      fetch: (async () =>
+        new Response(
+          JSON.stringify({
+            id: 5,
+            title: "Odd",
+            release_date: "2001-01-01",
+            overview: "Bad\u0000 text\uD800 here",
+            keywords: { keywords: [{ id: 1, name: "nul\u0000l" }] },
+          }),
+          { status: 200 },
+        )) as unknown as typeof fetch,
+    });
+    const e = await tmdb.extras("movie", 5);
+    const row = extrasRow(9, e!);
+    expect(row.fingerprint_text).toBe("Odd (2001)\nMovie\nKeywords: null\nBad text here");
+    expect(row.keywords).toEqual(["null"]);
+    // Postgres jsonb rejects \u0000 and lone surrogates; none may be left anywhere in the row.
+    expect(JSON.stringify(row)).not.toMatch(/\\u0000|\\ud[89ab]/i);
   });
 });
