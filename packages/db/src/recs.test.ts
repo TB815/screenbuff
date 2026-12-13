@@ -12,11 +12,10 @@ import {
   unmarkPick,
   watchLabel,
   winRateText,
-  type Pick,
+  type RecPick,
 } from "./recs";
 
-
-function pick(over: Partial<Pick>): Pick {
+function pick(over: Partial<RecPick>): RecPick {
   return {
     title: {
       id: 1,
@@ -42,7 +41,9 @@ describe("pickReason", () => {
   });
   it("feeling with a difference", () => {
     expect(
-      pickReason(pick({ reasonKind: "feeling", feeling: "slow-burn revenge", differences: ["media:movie"] })),
+      pickReason(
+        pick({ reasonKind: "feeling", feeling: "slow-burn revenge", differences: ["media:movie"] }),
+      ),
     ).toBe("Same slow-burn revenge as Breaking Bad, as a film");
   });
   it("difference with two phrases", () => {
@@ -51,9 +52,9 @@ describe("pickReason", () => {
     ).toBe("Like Breaking Bad, but from South Korea and from the 1990s");
   });
   it("other phrases", () => {
-    expect(pickReason(pick({ reasonKind: "difference", differences: ["media:tv", "language:ko"] }))).toBe(
-      "Like Breaking Bad, but as a series and in Korean",
-    );
+    expect(
+      pickReason(pick({ reasonKind: "difference", differences: ["media:tv", "language:ko"] })),
+    ).toBe("Like Breaking Bad, but as a series and in Korean");
     expect(pickReason(pick({ reasonKind: "difference", differences: ["genre"] }))).toBe(
       "Like Breaking Bad, but in a different genre",
     );
@@ -62,14 +63,14 @@ describe("pickReason", () => {
     expect(pickReason(pick({ reasonKind: "popular", anchor: null }))).toBe("Popular right now");
   });
   it("drops unknown country or language codes", () => {
-    expect(pickReason(pick({ reasonKind: "difference", differences: ["country:ZZ", "decade:1990"] }))).toBe(
-      "Like Breaking Bad, but from the 1990s",
-    );
+    expect(
+      pickReason(pick({ reasonKind: "difference", differences: ["country:ZZ", "decade:1990"] })),
+    ).toBe("Like Breaking Bad, but from the 1990s");
   });
   it("falls back to because when no phrase is left", () => {
-    expect(pickReason(pick({ reasonKind: "difference", differences: ["country:ZZ", "language:xx"] }))).toBe(
-      "Because you loved Breaking Bad",
-    );
+    expect(
+      pickReason(pick({ reasonKind: "difference", differences: ["country:ZZ", "language:xx"] })),
+    ).toBe("Because you loved Breaking Bad");
     expect(pickReason(pick({ reasonKind: "feeling", feeling: "x", differences: [] }))).toBe(
       "Because you loved Breaking Bad",
     );
@@ -80,8 +81,12 @@ describe("watchLabel", () => {
   it("words each kind", () => {
     expect(watchLabel({ providerName: "Netflix", kind: "stream", mine: true })).toBe("On Netflix");
     expect(watchLabel({ providerName: "Netflix", kind: "stream", mine: false })).toBe("On Netflix");
-    expect(watchLabel({ providerName: "Apple TV", kind: "rent", mine: false })).toBe("Rent on Apple TV");
-    expect(watchLabel({ providerName: "Apple TV", kind: "buy", mine: false })).toBe("Buy on Apple TV");
+    expect(watchLabel({ providerName: "Apple TV", kind: "rent", mine: false })).toBe(
+      "Rent on Apple TV",
+    );
+    expect(watchLabel({ providerName: "Apple TV", kind: "buy", mine: false })).toBe(
+      "Buy on Apple TV",
+    );
     expect(watchLabel(null)).toBe("Not streaming");
   });
 });
@@ -187,12 +192,16 @@ describe("marks and taps", () => {
 
   it("never throws on a tap", async () => {
     const rpc = vi.fn().mockRejectedValue(new Error("offline"));
-    await expect(tapPick({ rpc } as unknown as ScreenbuffClient, 4, "safe")).resolves.toBeUndefined();
+    await expect(
+      tapPick({ rpc } as unknown as ScreenbuffClient, 4, "safe"),
+    ).resolves.toBeUndefined();
   });
 
   it("throws when a mark fails", async () => {
     const rpc = vi.fn().mockResolvedValue({ data: null, error: new Error("nope") });
-    await expect(markPick({ rpc } as unknown as ScreenbuffClient, 4, "not_interested")).rejects.toThrow("nope");
+    await expect(
+      markPick({ rpc } as unknown as ScreenbuffClient, 4, "not_interested"),
+    ).rejects.toThrow("nope");
   });
 });
 
@@ -235,21 +244,45 @@ describe("getHiddenPicks and getMoreLikeThis", () => {
   it("maps more like this to title cards", async () => {
     const rpc = vi.fn().mockResolvedValue({
       data: [
-        { title_id: 1, media_type: "movie", tmdb_id: 10, name: "A", slug: "a", poster_path: null, release_date: null },
+        {
+          title_id: 1,
+          media_type: "movie",
+          tmdb_id: 10,
+          name: "A",
+          slug: "a",
+          poster_path: null,
+          release_date: null,
+        },
       ],
       error: null,
     });
     const cards = await getMoreLikeThis({ rpc } as unknown as ScreenbuffClient, 9);
     expect(rpc).toHaveBeenCalledWith("more_like_this", { p_title: 9 });
     expect(cards).toEqual([
-      { id: 1, media_type: "movie", tmdb_id: 10, name: "A", slug: "a", poster_path: null, release_date: null },
+      {
+        id: 1,
+        media_type: "movie",
+        tmdb_id: 10,
+        name: "A",
+        slug: "a",
+        poster_path: null,
+        release_date: null,
+      },
     ]);
   });
 });
 
 describe("getRecsStats", () => {
   it("returns the RPC JSON", async () => {
-    const counts = { shown: 1, tapped: 0, not_interested: 0, already_seen: 0, wins: 0, misses: 0, still_open: 1 };
+    const counts = {
+      shown: 1,
+      tapped: 0,
+      not_interested: 0,
+      already_seen: 0,
+      wins: 0,
+      misses: 0,
+      still_open: 1,
+    };
     const data = { safe: { "30": counts, "90": counts }, bold: { "30": counts, "90": counts } };
     const rpc = vi.fn().mockResolvedValue({ data, error: null });
     expect(await getRecsStats({ rpc } as unknown as ScreenbuffClient)).toEqual(data);
@@ -257,7 +290,8 @@ describe("getRecsStats", () => {
 });
 
 describe("kickPicks", () => {
-  const withInvoke = (invoke: unknown) => ({ functions: { invoke } }) as unknown as ScreenbuffClient;
+  const withInvoke = (invoke: unknown) =>
+    ({ functions: { invoke } }) as unknown as ScreenbuffClient;
 
   it("returns built", async () => {
     const invoke = vi.fn().mockResolvedValue({ data: { state: "built", built: 10 }, error: null });
@@ -290,4 +324,3 @@ describe("kickPicks", () => {
     expect(await kickPicks(withInvoke(thrown))).toBe("failed");
   });
 });
-

@@ -7,7 +7,7 @@ export type PickRowKind = "safe" | "bold" | "popular";
 export type PickWatch = { providerName: string; kind: "stream" | "rent" | "buy"; mine: boolean };
 
 /** One recommended title, with why it was picked and where to watch it. */
-export type Pick = {
+export type RecPick = {
   title: TitleCard;
   anchor: { id: number; name: string; mediaType: string; tmdbId: number } | null;
   reasonKind: "because" | "feeling" | "difference" | "popular";
@@ -17,7 +17,7 @@ export type Pick = {
   watch: PickWatch | null;
 };
 
-export type PicksResult = { row: PickRowKind; needsBuild: boolean; picks: Pick[] };
+export type PicksResult = { row: PickRowKind; needsBuild: boolean; picks: RecPick[] };
 
 export type HiddenPick = {
   title: TitleCard;
@@ -46,7 +46,7 @@ type RawPick = {
   poster_path: string | null;
   release_date: string | null;
   anchor: { title_id: number; name: string; media_type: string; tmdb_id: number } | null;
-  reason_kind: Pick["reasonKind"];
+  reason_kind: RecPick["reasonKind"];
   feeling: string | null;
   differences: string[] | null;
   watch: { provider_name: string; kind: PickWatch["kind"]; mine: boolean } | null;
@@ -74,7 +74,7 @@ function toCard(r: RawCard): TitleCard {
   };
 }
 
-function toPick(r: RawPick): Pick {
+function toPick(r: RawPick): RecPick {
   return {
     title: toCard(r),
     anchor: r.anchor
@@ -198,7 +198,7 @@ function differencePhrase(code: string): string | null {
 }
 
 /** The one line under a pick saying why it is there. */
-export function pickReason(pick: Pick): string {
+export function pickReason(pick: RecPick): string {
   if (pick.reasonKind === "popular" || !pick.anchor) return "Popular right now";
   const anchor = pick.anchor.name;
   const because = `Because you loved ${anchor}`;
@@ -213,7 +213,7 @@ export function pickReason(pick: Pick): string {
 }
 
 /** Where to watch a pick: "On Netflix", "Rent on Apple TV", "Buy on …", or "Not streaming". */
-export function watchLabel(watch: Pick["watch"]): string {
+export function watchLabel(watch: RecPick["watch"]): string {
   if (!watch) return "Not streaming";
   if (watch.kind === "rent") return `Rent on ${watch.providerName}`;
   if (watch.kind === "buy") return `Buy on ${watch.providerName}`;
@@ -226,4 +226,3 @@ export function winRateText(s: { wins: number; misses: number }): string {
   if (decided === 0) return "—";
   return `${Math.round((s.wins / decided) * 100)}%`;
 }
-
