@@ -2,6 +2,7 @@
 import { titlePath } from "@screenbuff/catalog";
 import {
   getBestEpisodes,
+  getMoreLikeThis,
   getMyEpisodeWatches,
   getMyLogsForTitle,
   getRatingSummary,
@@ -10,6 +11,7 @@ import {
   isOnWatchlist,
   type BestEpisode,
   type Log,
+  type TitleCard,
   type Top5Row,
   yearOf,
 } from "@screenbuff/db";
@@ -42,11 +44,13 @@ export async function TitleRoute({ mediaType, param }: { mediaType: MediaType; p
 
   const client = await createClient();
   const viewer = await loadViewer().catch(() => null);
-  const [rating, reviews, bestEpisodes, myLogs] = await Promise.all([
+  const [rating, reviews, bestEpisodes, myLogs, moreLikeThis] = await Promise.all([
     getRatingSummary(client, title.id),
     getTitleReviews(client, title.id),
     mediaType === "tv" ? getBestEpisodes(client, title.id) : Promise.resolve<BestEpisode[]>([]),
     viewer ? getMyLogsForTitle(client, title.id) : Promise.resolve<Log[]>([]),
+    // Similar titles are extra: failing leaves the row off.
+    getMoreLikeThis(client, title.id).catch((): TitleCard[] => []),
   ]);
   const showLog = myLogs.find((log) => log.kind === "show");
   const [myTop5, watched, onWatchlist] = await Promise.all([
@@ -70,6 +74,7 @@ export async function TitleRoute({ mediaType, param }: { mediaType: MediaType; p
         myTop5={myTop5}
         watchedEpisodeIds={[...watched]}
         onWatchlist={onWatchlist}
+        moreLikeThis={moreLikeThis}
       />
     </>
   );

@@ -12,6 +12,7 @@ import {
   type Log,
   type RatingSummary,
   type SeasonWithEpisodes,
+  type TitleCard,
   type TitleDetail,
   type TitleReview,
   type Top5Row,
@@ -25,6 +26,7 @@ import {
   episodeCode,
   Heading,
   Poster,
+  PosterRow,
   Tabs,
   textLineHeight,
   type Top5EditorEpisode,
@@ -59,6 +61,8 @@ export interface TitlePageProps {
   watchedEpisodeIds: number[];
   /** Whether it is on their watchlist. */
   onWatchlist: boolean;
+  /** Similar titles for the "More like this" row (empty hides it). */
+  moreLikeThis: TitleCard[];
 }
 
 type Logging = { kind: "movie" | "show" } | { kind: "season"; season: SeasonWithEpisodes };
@@ -91,6 +95,7 @@ export function TitlePage({
   myTop5,
   watchedEpisodeIds,
   onWatchlist,
+  moreLikeThis,
 }: TitlePageProps) {
   const router = useRouter();
   const tv = title.media_type === "tv";
@@ -245,6 +250,27 @@ export function TitlePage({
           </YStack>
         </YStack>
       </div>
+
+      {moreLikeThis.length > 0 ? (
+        <section aria-label="More like this" style={{ marginTop: 48 }}>
+          <PosterRow
+            title="More like this"
+            items={moreLikeThis.map((t) => {
+              const media = t.media_type === "tv" ? "tv" : "movie";
+              return {
+                key: `${t.media_type}:${t.tmdb_id}`,
+                title: t.name,
+                kind: media === "tv" ? "tv" : "film",
+                imageUrl: imageUrl(t.poster_path, "w342"),
+                onPress: () => {
+                  track("pick_tapped", { row: "more_like_this", media });
+                  router.push(titlePath({ media_type: media, tmdb_id: t.tmdb_id, name: t.name }));
+                },
+              };
+            })}
+          />
+        </section>
+      ) : null}
 
       {logging ? (
         <LogDialog

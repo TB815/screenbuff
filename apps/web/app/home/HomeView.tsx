@@ -5,6 +5,7 @@ import {
   type AccountNotice,
   type DiaryEntry,
   type FeedItem,
+  type PicksResult,
   type TitleCard,
   diaryDay,
   homeEmpty,
@@ -25,6 +26,7 @@ import { YStack } from "tamagui";
 import { createClient } from "../../lib/supabase/browser";
 import { Content } from "../components/Content";
 import { FriendsFeed } from "./FriendsFeed";
+import { PicksSection } from "./PicksSection";
 
 export type HomeRow = { key: string; title: string; titles: TitleCard[] };
 
@@ -39,6 +41,7 @@ export function HomeView({
   feed,
   failed,
   notices,
+  picks,
 }: {
   username: string;
   rows: HomeRow[];
@@ -49,6 +52,8 @@ export function HomeView({
   failed: boolean;
   /** Notes from Screenbuff the person hasn't dismissed yet (a removal, a warning...). */
   notices: AccountNotice[];
+  /** The picks row (null when it couldn't be loaded). */
+  picks: PicksResult | null;
 }) {
   const router = useRouter();
   const [shownNotices, setShownNotices] = useState(notices);
@@ -85,6 +90,8 @@ export function HomeView({
           </Heading>
           <Body color="$textMuted">Welcome, @{username}</Body>
         </YStack>
+
+        <PicksSection initial={picks} />
 
         {recent.length > 0 ? (
           <YStack gap={8} maxWidth={640}>

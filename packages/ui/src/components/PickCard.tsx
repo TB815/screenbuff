@@ -35,7 +35,7 @@ export function PickCard({
   busy = false,
 }: PickCardProps) {
   return (
-    <YStack width={140} gap={6}>
+    <YStack width={140} gap={6} role="group" aria-label={title}>
       <Poster title={title} kind={kind} imageUrl={imageUrl} size="md" onPress={onPress} />
       <Text
         color="$text"
