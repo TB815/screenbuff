@@ -60,7 +60,8 @@ jobs:
 
       # Copies the functions' own secrets from GitHub into Supabase, so GitHub is the one place
       # they're kept. Written to a temporary file (not the command line) and deleted afterwards.
-      # Skipped with a warning if either secret hasn't been saved in GitHub yet.
+      # Skipped with a warning if either of the first two hasn't been saved in GitHub yet. OPENAI_API_KEY
+      # is optional: without it the other two are still copied and recommendations make no new fingerprints.
       - name: Copy function secrets to screenbuff-prod
         run: |
           if [ -z "$TMDB_READ_ACCESS_TOKEN" ] || [ -z "$CATALOG_CRON_SECRET" ]; then
@@ -72,18 +73,24 @@ jobs:
           printf 'TMDB_READ_ACCESS_TOKEN=%s\nCATALOG_CRON_SECRET=%s\n' \
             "$(printf %s "$TMDB_READ_ACCESS_TOKEN" | tr -d '\r\n')" \
             "$(printf %s "$CATALOG_CRON_SECRET" | tr -d '\r\n')" > "$secrets_file"
+          if [ -n "$OPENAI_API_KEY" ]; then
+            printf 'OPENAI_API_KEY=%s\n' "$(printf %s "$OPENAI_API_KEY" | tr -d '\r\n')" >> "$secrets_file"
+          else
+            echo "::warning::OPENAI_API_KEY isn't set in GitHub; recommendations won't make new fingerprints."
+          fi
           pnpm exec supabase secrets set --env-file "$secrets_file" --remote=sxgpbmbfyqaerxruxsej --yes
           rm -f "$secrets_file"
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
           TMDB_READ_ACCESS_TOKEN: ${{ secrets.TMDB_READ_ACCESS_TOKEN }}
           CATALOG_CRON_SECRET: ${{ secrets.CATALOG_CRON_SECRET }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
 
       # Ships the Edge Functions (supabase/functions) after the database they rely on. Each
       # function's deno.json points at packages/catalog (import's also at packages/importers), and the
       # Supabase CLI bundles those files in.
       # Only the access token is needed here, not the database password.
       - name: Deploy Edge Functions to screenbuff-prod
-        run: pnpm exec supabase functions deploy catalog catalog-refresh import --remote=sxgpbmbfyqaerxruxsej --yes
+        run: pnpm exec supabase functions deploy catalog catalog-refresh import recs --remote=sxgpbmbfyqaerxruxsej --yes
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}

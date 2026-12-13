@@ -439,6 +439,12 @@ verify_jwt = false
 [functions.import]
 verify_jwt = false
 
+# recs: builds recommendation picks. Called by a GitHub Actions cron job and by itself (x-cron-secret
+# header), and by the app with the person's token. verify_jwt is off, as for import; the function
+# checks the secret or the user's token itself.
+[functions.recs]
+verify_jwt = false
+
 [analytics]
 enabled = true
 port = 54327

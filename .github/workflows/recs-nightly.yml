@@ -1,0 +1,36 @@
+# Every night at 10:30 UTC (after catalog-refresh), starts the live `recs` Edge Function, which grows
+# the recommendation pool, fetches extras, makes fingerprints and builds picks for active people. The
+# function answers 202 { "state": "accepted" } at once and does the work in the background, calling
+# itself again until the night's work is done, so this call takes a second or two.
+# Nothing is checked out or built.
+name: recs-nightly
+
+on:
+  schedule:
+    - cron: "30 10 * * *"
+  # A "Run workflow" button on GitHub (Actions → recs-nightly).
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: recs-nightly
+  cancel-in-progress: false
+
+jobs:
+  recs-nightly:
+    name: recs-nightly
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      # --fail-with-body makes any non-2xx answer fail the run (and prints the answer, which never
+      # contains the secret). The secret is passed through the environment, not the command line.
+      - name: Start the nightly recommendations run
+        run: |
+          curl --fail-with-body --silent --show-error --max-time 30 \
+            -X POST \
+            -H "x-cron-secret: ${CATALOG_CRON_SECRET}" \
+            https://sxgpbmbfyqaerxruxsej.supabase.co/functions/v1/recs
+        env:
+          CATALOG_CRON_SECRET: ${{ secrets.CATALOG_CRON_SECRET }}
