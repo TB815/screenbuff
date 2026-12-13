@@ -319,7 +319,11 @@ function TitleBody({
           ) : null}
           {top5.length > 0 ? (
             <XStack>
-              <ShareButton card={{ kind: "top5", logId: showLog.id }} label="Share your Top 5" />
+              <ShareButton
+                card={{ kind: "top5", logId: showLog.id }}
+                path={titlePath({ media_type: "tv", tmdb_id: title.tmdb_id, name: title.name })}
+                label="Share your Top 5"
+              />
             </XStack>
           ) : null}
           <Button

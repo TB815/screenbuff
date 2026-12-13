@@ -173,7 +173,10 @@ function ReviewBody({
         onReport={viewerId && author.id !== viewerId ? () => setReporting(true) : undefined}
       />
       <XStack>
-        <ShareButton card={{ kind: "review", logId: review.logId }} />
+        <ShareButton
+          card={{ kind: "review", logId: review.logId }}
+          path={`/review/${review.logId}`}
+        />
       </XStack>
       {reporting ? (
         <ReportFlow

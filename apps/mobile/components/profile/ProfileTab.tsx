@@ -43,6 +43,7 @@ function FavoriteRow({
         <XStack>
           <ShareButton
             card={{ kind: "favorites", username, media }}
+            path={`/u/${encodeURIComponent(username)}`}
             label={`Share favorite ${media === "movie" ? "movies" : "shows"}`}
           />
         </XStack>

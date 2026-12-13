@@ -188,8 +188,9 @@ Accounts A and B, plus `tylerb` for the moderator side.
       "Łódź"), then share it: they draw properly on the card, not as "?".
 - [ ] **Link previews.** Paste a public review link into iMessage, WhatsApp, Slack and X: the card
       shows as the preview. A private account's link shows no card.
-- [ ] **Phone Copy link** button in the app's share panel (once added; it's on the follow-up
-      list).
+- [ ] **Phone Copy link.** In the app's share panel, Copy link says "Link copied.". Paste it into
+      a note or message: it's the page's web address (a review, list, profile, or the show for a
+      Top 5; Wrapped copies the home page), not the picture's.
 
 ## 10. Import and export
 

@@ -1,3 +1,4 @@
+import * as Clipboard from "expo-clipboard";
 import { Directory, File, Paths } from "expo-file-system";
 import * as Sharing from "expo-sharing";
 import { publicEnv } from "./env";
@@ -13,7 +14,7 @@ function removeQuietly(file: File) {
   }
 }
 
-/** The phone's real powers for sharing a card (expo-file-system and expo-sharing). */
+/** The phone's real powers for sharing a card (expo-file-system, expo-sharing, expo-clipboard). */
 export function phoneShareEnv(): ShareEnv {
   return {
     siteUrl: publicEnv().SITE_URL,
@@ -42,6 +43,9 @@ export function phoneShareEnv(): ShareEnv {
     },
     remove(uri) {
       removeQuietly(new File(uri));
+    },
+    async copy(text) {
+      if (!(await Clipboard.setStringAsync(text))) throw new Error("copy failed");
     },
   };
 }

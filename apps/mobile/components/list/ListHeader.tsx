@@ -113,7 +113,7 @@ export function ListHeader({
         {onReport ? <IconButton icon="flag" label="Report" onPress={onReport} /> : null}
       </XStack>
       <XStack>
-        <ShareButton card={{ kind: "list", listId: list.id }} />
+        <ShareButton card={{ kind: "list", listId: list.id }} path={`/list/${list.id}`} />
       </XStack>
       <ErrorText>{error}</ErrorText>
     </YStack>

@@ -91,6 +91,7 @@ export default function WrappedRoute() {
             // A new slide is a new card: start from Story again.
             key={sharing}
             card={{ kind: "wrapped", year, slide: sharing + 1 }}
+            path="/"
             open
             onClose={() => setSharing(null)}
           />
