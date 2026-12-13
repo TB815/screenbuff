@@ -418,7 +418,7 @@ begin
 end;
 $$;
 
--- Titles never suggested to this person: logged (any kind), marked, or on their watchlist.
+-- Titles never suggested to this person: logged (any kind), favorited, marked, or on their watchlist.
 create function public.recs_hidden_ids(p_user uuid) returns table (title_id bigint)
 language sql
 stable
@@ -426,6 +426,8 @@ security definer
 set search_path = ''
 as $$
   select l.title_id from public.logs l where l.user_id = p_user
+  union
+  select f.title_id from public.favorites f where f.user_id = p_user
   union
   select m.title_id from public.recs_marks m where m.user_id = p_user
   union
@@ -699,8 +701,8 @@ begin
 end;
 $$;
 
--- People to build tonight: active (opened Home within 30 days) or waiting for picks, and not
--- built since the start of today (UTC) or since they asked. Those waiting come first.
+-- People to build tonight: active people (opened Home within 30 days) not built yet today (UTC),
+-- and anyone who asked for picks after their last build. Those still waiting come first.
 create function public.recs_users_to_build(p_max int) returns uuid[]
 language sql
 stable
@@ -710,12 +712,14 @@ as $$
   select coalesce(array_agg(x.user_id order by x.n), '{}')
   from (
     select u.user_id,
-           row_number() over (order by u.wanted_at is null, u.wanted_at, u.last_home_at desc nulls last, u.user_id) as n
+           row_number() over (
+             order by coalesce(u.wanted_at > coalesce(u.built_at, '-infinity'), false) desc,
+                      u.wanted_at, u.last_home_at desc nulls last, u.user_id) as n
     from public.recs_users u
-    where (u.last_home_at >= now() - interval '30 days' or u.wanted_at is not null)
-      and (u.built_at is null
-           or u.built_at < ((now() at time zone 'utc')::date)::timestamp at time zone 'utc'
-           or u.built_at < u.wanted_at)
+    where (u.last_home_at >= now() - interval '30 days'
+           and (u.built_at is null
+                or u.built_at < ((now() at time zone 'utc')::date)::timestamp at time zone 'utc'))
+       or u.wanted_at > coalesce(u.built_at, '-infinity')
     order by n
     limit p_max
   ) x;
@@ -799,9 +803,15 @@ begin
       into picks
     from (
       select t.id,
-             row_number() over (order by round(t.popularity) desc, public.recs_on_my_service(uid, t.id) desc,
+             row_number() over (order by round(t.popularity) desc, (mine.title_id is not null) desc,
                                          t.popularity desc, t.id) as n
       from public.titles t
+      left join (
+        select distinct a.title_id
+        from public.title_availability a
+        join public.user_streaming_services s on s.provider_id = a.provider_id
+        where s.user_id = uid and a.kind = 'stream' and a.country_code = 'US'
+      ) mine on mine.title_id = t.id
       where (t.id in (select p.title_id from public.recs_pool p) or not exists (select 1 from public.recs_pool))
         and t.release_date <= current_date
         and t.id not in (select h.title_id from public.recs_hidden_ids(uid) h)
@@ -840,7 +850,7 @@ grant execute on function public.tap_pick(bigint, text) to authenticated;
 
 -- ---------------------------------------------------------------- More like this (everyone)
 -- The released pool titles nearest a title's fingerprint. A signed-in viewer doesn't see titles
--- they logged or marked "Already seen". No fingerprint, no rows.
+-- they logged, favorited or marked "Already seen". No fingerprint, no rows.
 create function public.more_like_this(p_title bigint, p_limit int default 12)
 returns table (title_id bigint, media_type text, tmdb_id int, name text, slug text,
                poster_path text, release_date date)
@@ -864,6 +874,8 @@ as $$
       and t.release_date <= current_date
       and f.title_id not in (
         select l.title_id from public.logs l where l.user_id = auth.uid()
+        union all
+        select fv.title_id from public.favorites fv where fv.user_id = auth.uid()
         union all
         select m.title_id from public.recs_marks m where m.user_id = auth.uid() and m.mark = 'already_seen')
     order by f.embedding operator(extensions.<=>) (select s.embedding from source s)

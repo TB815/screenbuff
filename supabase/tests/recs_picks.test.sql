@@ -1,7 +1,7 @@
 -- Recommendations: choosing picks (recs_build), reading them (get_my_picks), More like this.
 -- Fingerprints here are tiny synthetic vectors: three weights, the other 509 numbers zero.
 begin;
-select plan(66);
+select plan(71);
 
 -- ---------------------------------------------------------------- fixtures
 -- Picks come only from this file's titles: the seeded pool is set aside (rolled back at the end).
@@ -13,7 +13,8 @@ values
   ('bbbbbbbb-0000-0000-0000-0000000000b2', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'rp-b@example.test', '{}', '{}', now(), now()),
   ('cccccccc-0000-0000-0000-0000000000c3', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'rp-c@example.test', '{}', '{}', now(), now()),
   ('dddddddd-0000-0000-0000-0000000000d4', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'rp-d@example.test', '{}', '{}', now(), now()),
-  ('eeeeeeee-0000-0000-0000-0000000000e5', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'rp-e@example.test', '{}', '{}', now(), now());
+  ('eeeeeeee-0000-0000-0000-0000000000e5', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'rp-e@example.test', '{}', '{}', now(), now()),
+  ('ffffffff-0000-0000-0000-0000000000f6', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'rp-f@example.test', '{}', '{}', now(), now());
 
 insert into public.streaming_providers (id, name, display_priority, country_code)
   values (990001, 'Pickflix', 1, 'US') on conflict do nothing;
@@ -74,9 +75,10 @@ select pg_temp.add_title('P1', 'movie', pg_temp.fp(1, 0.1, 0), '{Drama}', '2011-
 select pg_temp.add_title('P2', 'movie', pg_temp.fp(1, 0.2, 0), '{Drama}', '2011-05-01');
 select pg_temp.add_title('P3', 'movie', pg_temp.fp(1, 0.3, 0), '{Drama}', '2011-05-01');
 select pg_temp.add_title('P4', 'movie', pg_temp.fp(1, 0.4, 0), '{Drama}', '2011-05-01');
--- Near AM2: two equally near; Q1 streams on A's service.
-select pg_temp.add_title('Q1', 'movie', pg_temp.fp(0.1, 1, 0), '{Comedy}', '2013-05-01');
+-- Near AM2: two equally near; Q1 streams on A's service. Q1 is added second (higher id), so only
+-- the streaming boost can put it first.
 select pg_temp.add_title('Q2', 'movie', pg_temp.fp(0.1, 1, 0), '{Comedy}', '2013-05-01');
+select pg_temp.add_title('Q1', 'movie', pg_temp.fp(0.1, 1, 0), '{Comedy}', '2013-05-01');
 -- Near AT1.
 select pg_temp.add_title('R1', 'tv', pg_temp.fp(0, 0.1, 1), '{Crime}', '2016-05-01');
 select pg_temp.add_title('R2', 'tv', pg_temp.fp(0.1, 0, 1), '{Crime}', '2016-05-01');
@@ -267,13 +269,17 @@ select is(
   0, 'media_mix: no movies in the safe row, though they match the taste more closely');
 
 -- ---------------------------------------------------------------- recs_popular_when_too_little
--- C rated two pool titles 4 stars: two anchors, not enough. Those two are the most popular.
+-- C rated one pool title 4 stars and favorited another: two anchors, not enough. C also logged
+-- one without a rating. The logged ones are the most popular; the favorite comes next.
 update public.titles set popularity = 999999 where id in (pg_temp.id('MM11'), pg_temp.id('MM12'));
 update public.titles set popularity = 999998 where id in (pg_temp.id('S7'), pg_temp.id('S8'));
 update public.titles set popularity = 500 where id = pg_temp.id('MT11');
+update public.titles set popularity = 600 where id = pg_temp.id('MT12');
+insert into public.favorites (user_id, media_type, position, title_id)
+  values ('cccccccc-0000-0000-0000-0000000000c3', 'tv', 1, pg_temp.id('MT12'));
 insert into public.logs (user_id, title_id, kind, rating) values
   ('cccccccc-0000-0000-0000-0000000000c3', pg_temp.id('MM11'), 'movie', 4),
-  ('cccccccc-0000-0000-0000-0000000000c3', pg_temp.id('MM12'), 'movie', 4);
+  ('cccccccc-0000-0000-0000-0000000000c3', pg_temp.id('MM12'), 'movie', null);
 select is(public.recs_build('cccccccc-0000-0000-0000-0000000000c3'), 0, 'popular: too little saves nothing');
 
 set local role authenticated;
@@ -288,6 +294,8 @@ select is((pg_temp.pick_ids(current_setting('rp.c_home')::jsonb))[1], pg_temp.id
   'popular: most popular first, from the pool');
 select ok(not (pg_temp.pick_ids(current_setting('rp.c_home')::jsonb) && array[pg_temp.id('MM11'), pg_temp.id('MM12')]),
   'popular: no logged titles');
+select ok(not (pg_temp.id('MT12') = any (pg_temp.pick_ids(current_setting('rp.c_home')::jsonb))),
+  'popular: no favorited titles');
 select ok((select bool_and(p ->> 'reason_kind' = 'popular' and p -> 'anchor' = 'null'::jsonb)
            from jsonb_array_elements(current_setting('rp.c_home')::jsonb -> 'picks') p),
   'popular: reason popular, no anchor');
@@ -351,6 +359,15 @@ select ok(not ('dddddddd-0000-0000-0000-0000000000d4' = any (public.recs_users_t
 select is(public.recs_claim_kick('dddddddd-0000-0000-0000-0000000000d4'), true, 'claim_kick: first kick claimed');
 select is(public.recs_claim_kick('dddddddd-0000-0000-0000-0000000000d4'), false, 'claim_kick: not again within 10 minutes');
 
+-- F asked for picks 40 days ago and hasn't opened Home since.
+insert into public.recs_users (user_id, last_home_at, wanted_at)
+  values ('ffffffff-0000-0000-0000-0000000000f6', now() - interval '40 days', now() - interval '40 days');
+select is((public.recs_users_to_build(1000))[1], 'ffffffff-0000-0000-0000-0000000000f6'::uuid,
+  'users_to_build: an unmet request is queued, first');
+select is(public.recs_build('ffffffff-0000-0000-0000-0000000000f6'), 0, 'users_to_build: F built (nothing to go on)');
+select ok(not ('ffffffff-0000-0000-0000-0000000000f6' = any (public.recs_users_to_build(1000))),
+  'users_to_build: an old request already built for, from an inactive person, is not queued again');
+
 -- ---------------------------------------------------------------- more_like_this_rows
 select pg_temp.add_title('NF', 'movie', null, '{Drama}', '2011-05-01', '{}', null);
 set local role anon;
@@ -360,7 +377,7 @@ select ok(not exists (select 1 from public.more_like_this(pg_temp.id('P1'), 50)
                       where title_id in (pg_temp.id('P1'), pg_temp.id('S7'), pg_temp.id('S8'))),
   'more_like_this: never itself, never unreleased');
 select ok((select count(*) from public.more_like_this(pg_temp.id('P1'), 50)
-           where title_id in (pg_temp.id('Q1'), pg_temp.id('R1'))) = 2,
+           where title_id in (pg_temp.id('Q1'), pg_temp.id('R1'), pg_temp.id('R2'))) = 3,
   'more_like_this: signed out drops nothing personal');
 reset role;
 
@@ -369,11 +386,15 @@ insert into public.logs (user_id, title_id, kind)
 insert into public.recs_marks (user_id, title_id, mark) values
   ('eeeeeeee-0000-0000-0000-0000000000e5', pg_temp.id('Q1'), 'already_seen'),
   ('eeeeeeee-0000-0000-0000-0000000000e5', pg_temp.id('R1'), 'not_interested');
+insert into public.favorites (user_id, media_type, position, title_id)
+  values ('eeeeeeee-0000-0000-0000-0000000000e5', 'tv', 1, pg_temp.id('R2'));
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"eeeeeeee-0000-0000-0000-0000000000e5","role":"authenticated"}';
 select ok(not exists (select 1 from public.more_like_this(pg_temp.id('P1'), 50)
                       where title_id in (pg_temp.id('P4'), pg_temp.id('Q1'))),
   'more_like_this: signed in drops logged and already seen');
+select ok(not exists (select 1 from public.more_like_this(pg_temp.id('P1'), 50) where title_id = pg_temp.id('R2')),
+  'more_like_this: signed in drops favorited');
 select ok(exists (select 1 from public.more_like_this(pg_temp.id('P1'), 50) where title_id = pg_temp.id('R1')),
   'more_like_this: but keeps not interested');
 
