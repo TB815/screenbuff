@@ -80,7 +80,7 @@ If TMDB can't be reached, everything Screenbuff already saved still works. The o
 
 ### Edge Functions
 
-The two functions above are deployed automatically: `deploy-db` ships both right after the database changes, so a green `deploy-db` means both are live. Their two secrets (`TMDB_READ_ACCESS_TOKEN` and `CATALOG_CRON_SECRET`) are kept in one place, GitHub's repository secrets (Settings → Secrets and variables → Actions), never in the code. Every `deploy-db` run copies them into Supabase, and the nightly job uses `CATALOG_CRON_SECRET` to call `catalog-refresh`. To change one, update it in GitHub and rerun `deploy-db`. If anything about them looks wrong, ask Claude.
+The two functions above are deployed automatically: `deploy-db` ships both right after the database changes, so a green `deploy-db` means both are live. Their secrets (`TMDB_READ_ACCESS_TOKEN`, `CATALOG_CRON_SECRET`, and the optional `OPENAI_API_KEY` used by recommendations, see "Recommendations (piece 6)") are kept in one place, GitHub's repository secrets (Settings → Secrets and variables → Actions), never in the code. Every `deploy-db` run copies them into Supabase, and the nightly job uses `CATALOG_CRON_SECRET` to call `catalog-refresh`. To change one, update it in GitHub and rerun `deploy-db`. If anything about them looks wrong, ask Claude.
 
 #### For Claude / developers
 
@@ -308,7 +308,7 @@ Each title gets a "fingerprint": a list of numbers, made by OpenAI from the titl
 ### What runs when
 
 - **Every night at 10:30 UTC** (after the catalog refresh), the GitHub job `recs-nightly` wakes up the `recs` function. In order, it: grows the pool of titles that can be suggested; fetches extra details and "where to watch" data from TMDB; makes new fingerprints; and builds picks for people who opened Home in the last 30 days.
-- **It does its stages in order, and a lot of work fits in one go but not unlimited work.** The function works for about 100 seconds, then calls itself again, up to 40 times a night. The first nights, or right after someone imports a huge history, there can be more work than that. Then fingerprints and picks for some people can arrive a night late. Nobody is stuck meanwhile: when a person opens Home, the app asks for a fresh build for that person (at most once every 10 minutes each), so active people's picks stay fresh anyway.
+- **It does its stages in order, and a lot of work fits in one go but not unlimited work.** The function works for about 100 seconds, then calls itself again, up to 40 times a night. The first nights, or right after someone imports a huge history, there can be more work than that. Then fingerprints and picks for some people can arrive a night late. Nobody is stuck meanwhile: when a person opens Home, the app asks for a fresh build for that person (at most once every 10 minutes each), so active people's picks stay fresh anyway. An ask that comes too soon (say, an import finishing right after a Home visit) isn't lost: the next Home visit after the 10 minutes asks again, and the nightly run does that person first. An ask spends at most about a minute fetching details before it builds, so a slow TMDB can't stop the build.
 - **The first nights fill the pool.** Expect "Popular right now" instead of personal picks for everyone until the first fingerprints exist. That is normal.
 - **Picks stay a while.** A pick someone tapped stays on their row for 3 more days, so it doesn't vanish under them.
 
@@ -325,7 +325,7 @@ Pennies. TMDB calls are included in the TMDB plan (see the open business item ab
 
 ### Running it by hand
 
-GitHub, **Actions**, **recs-nightly**, **Run workflow**. It answers at once and keeps working in the background for a few minutes. Do this after adding the OpenAI key, or if the pool looks thin.
+GitHub, **Actions**, **recs-nightly**, **Run workflow**. It answers at once and keeps working in the background. A normal run is done in a few minutes, but the first fill (or the first run after adding the OpenAI key) can take much longer: the function works about 100 seconds at a time and hands on to itself, up to 40 times, so it can keep going for an hour or more. Do this after adding the OpenAI key, or if the pool looks thin.
 
 ### "No fingerprints": what that looks like and what to check
 
@@ -351,7 +351,7 @@ In **Moderation**, the **Recommendations** tab shows how well picks do, for the 
 
 ### Tuning
 
-The numbers that decide how picky or adventurous picks are sit together at the top of the `recs_build` function (how similar a pick must be, how many picks per liked title, the boost for titles on someone's own services, and so on). Tell Claude what feels off (too samey, too random) and it can change them with a small database update. Changes take effect the next time each person's picks are built.
+The numbers that decide how picky or adventurous picks are sit together at the top of the `recs_build` function (how similar a pick must be, how many picks per liked title, the boost for titles on someone's own services, and so on). Tell Claude what feels off (too samey, too random) and it can change them with a small database change (a new migration: a short file of database instructions that `deploy-db` applies, like every other database change). Changes take effect the next time each person's picks are built.
 
 ### Where to watch needs a credit
 
