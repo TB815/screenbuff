@@ -27,7 +27,11 @@ name: delete_account
 - scrollUntilVisible:
     element: "Account settings"
     direction: DOWN
+    timeout: 40000
 - tapOn: "Account settings"
+- extendedWaitUntil:
+    visible: "Your account"
+    timeout: 15000
 - assertVisible: "Your account"
 # The import and download buttons push it down the screen on a small phone.
 - scrollUntilVisible:

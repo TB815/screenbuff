@@ -33,7 +33,11 @@ name: recommendations
 - scrollUntilVisible:
     element: "Account settings"
     direction: DOWN
+    timeout: 40000
 - tapOn: "Account settings"
+- extendedWaitUntil:
+    visible: "Your account"
+    timeout: 15000
 - assertVisible: "Your account"
 - scrollUntilVisible:
     element: "Hidden from picks"

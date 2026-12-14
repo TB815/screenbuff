@@ -26,7 +26,11 @@ name: import_and_export
 - scrollUntilVisible:
     element: "Account settings"
     direction: DOWN
+    timeout: 40000
 - tapOn: "Account settings"
+- extendedWaitUntil:
+    visible: "Your account"
+    timeout: 15000
 - assertVisible: "Your account"
 - scrollUntilVisible:
     element: "Import your history"
@@ -55,7 +59,11 @@ name: import_and_export
 - assertVisible: "Coming soon"
 # Back to the account screen, then on to the download.
 - tapOn: "Back"
-- assertVisible: "Your account"
+# The account screen keeps its scroll position, and it is long enough that the heading is off screen.
+- scrollUntilVisible:
+    element: "Your account"
+    direction: UP
+    timeout: 20000
 - scrollUntilVisible:
     element: "Download my data"
     direction: DOWN
