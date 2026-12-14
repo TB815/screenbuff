@@ -39,7 +39,7 @@ export function secretsMatch(a: string, b: string): boolean {
 }
 
 /** Runs `tasks` with at most `limit` running at once; results keep the tasks' order. */
-async function pooled<T>(
+export async function pooled<T>(
   tasks: (() => Promise<T>)[],
   limit: number,
 ): Promise<PromiseSettledResult<T>[]> {

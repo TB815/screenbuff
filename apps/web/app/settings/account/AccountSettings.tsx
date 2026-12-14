@@ -50,6 +50,7 @@ export function AccountSettings({
       <PrivateAccountSwitch initial={isPrivate} />
       <YStack gap={8}>
         <TextLink href="/settings/profile">Edit profile</TextLink>
+        <TextLink href="/settings/hidden-picks">Hidden from picks</TextLink>
         <TextLink href="/settings/requests">Follow requests</TextLink>
         <TextLink href="/settings/notifications">Notifications</TextLink>
         <TextLink href="/settings/safety">Blocking, muting and comments</TextLink>

@@ -43,8 +43,10 @@ export type AnalyticsEvent =
   | "comment_hidden"
   | "mod_action"
   // Recommendations (piece 6)
-  | "recommendation_opened"
-  | "recommendation_dismissed"
+  | "pick_tapped"
+  | "pick_dismissed"
+  | "pick_undone"
+  | "bolder_opened"
   // Sharing and Wrapped (piece 7)
   | "stats_viewed"
   | "wrapped_opened"

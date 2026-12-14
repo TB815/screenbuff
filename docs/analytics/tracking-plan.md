@@ -94,8 +94,12 @@ Each chart has a one-line description. Charts for features that aren't built yet
 
 | Moment | When it's counted | Details |
 |---|---|---|
-| `recommendation_opened` | Opens a recommended title | `media_type` |
-| `recommendation_dismissed` | Taps "Not interested" or "Already seen" | `reason` |
+| `pick_tapped` | Opens a pick from Home, "Something different" or a title page's "More like this" | `row`: `safe`, `bold`, `popular`, `more_like_this`; `media`: `movie`, `tv` |
+| `pick_dismissed` | Taps "Not interested" or "Already seen" on a pick | `row`: `safe`, `bold`, `popular`; `mark`: `not_interested`, `already_seen` |
+| `pick_undone` | Taps Undo in "Hidden from picks" | `mark`: `not_interested`, `already_seen` |
+| `bolder_opened` | Opens "Something different" (the bold picks) | — |
+
+The older placeholder events `recommendation_opened` and `recommendation_dismissed` were never used. The four events above replace them, so ignore those two names if they show up in PostHog.
 
 ### Sharing and Wrapped (piece 7)
 

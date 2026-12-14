@@ -1,4 +1,11 @@
-import { getCatalogList, getDiary, getFeed, getNotices, withoutSpoilers } from "@screenbuff/db";
+import {
+  getCatalogList,
+  getDiary,
+  getFeed,
+  getMyPicks,
+  getNotices,
+  withoutSpoilers,
+} from "@screenbuff/db";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { loadViewer } from "../../lib/loaders";
@@ -38,7 +45,7 @@ export default async function HomePage() {
       return fallback;
     }
   }
-  const [rows, recent, feed, notices] = await Promise.all([
+  const [rows, recent, feed, notices, picks] = await Promise.all([
     Promise.all(
       ROWS.map(async (row): Promise<HomeRow> => ({
         ...row,
@@ -48,6 +55,8 @@ export default async function HomePage() {
     section(getDiary(client, profile.id, { limit: 5 }), []),
     section(getFeed(client), null, false),
     section(getNotices(client), [], false),
+    // Failing hides only the picks row.
+    section(getMyPicks(client, "home"), null, false),
   ]);
   if (!anyLoaded) throw new Error("home_unavailable");
   return (
@@ -58,6 +67,7 @@ export default async function HomePage() {
       failed={mainFailed}
       feed={feed?.map(withoutSpoilers) ?? null}
       notices={notices.filter((n) => !n.seen)}
+      picks={picks}
     />
   );
 }

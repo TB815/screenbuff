@@ -234,3 +234,156 @@ describe("createTmdb", () => {
     expect(urls[1]!.searchParams.get("watch_region")).toBe("US");
   });
 });
+
+describe("extras", () => {
+  const usProviders = {
+    results: {
+      US: {
+        link: "https://www.themoviedb.org/movie/693134-dune-part-two/watch?locale=US",
+        flatrate: [{ provider_id: 1899, provider_name: "Max", display_priority: 2 }],
+        free: [{ provider_id: 300, provider_name: "Pluto TV", display_priority: 30 }],
+        rent: [{ provider_id: 2, provider_name: "Apple TV", display_priority: 4 }],
+        buy: [
+          { provider_id: 2, provider_name: "Apple TV", display_priority: 4 },
+          { provider_id: 10, provider_name: "Amazon Video", display_priority: 6 },
+        ],
+      },
+      GB: { flatrate: [{ provider_id: 8, provider_name: "Netflix", display_priority: 1 }] },
+    },
+  };
+
+  it("extras maps a movie", async () => {
+    const body = {
+      ...movie,
+      production_countries: [{ iso_3166_1: "US", name: "United States of America" }, { iso_3166_1: "CA", name: "Canada" }],
+      keywords: { keywords: [{ id: 1, name: "desert" }, { id: 2, name: "messiah" }] },
+      "watch/providers": usProviders,
+    };
+    const fetchFn = vi.fn(async () => json(body));
+    const tmdb = createTmdb({ token: "t", fetch: fetchFn as unknown as typeof fetch });
+    const e = await tmdb.extras("movie", 693134);
+
+    const u = new URL((fetchFn.mock.calls[0] as unknown as [string])[0]);
+    expect(u.pathname).toBe("/3/movie/693134");
+    expect(u.searchParams.get("append_to_response")).toBe("keywords,credits,watch/providers");
+    expect(fetchFn).toHaveBeenCalledTimes(1);
+
+    expect(e).toEqual({
+      media: "movie",
+      tmdbId: 693134,
+      name: "Dune: Part Two",
+      year: 2024,
+      genres: ["Science Fiction", "Adventure"],
+      overview: movie.overview,
+      tagline: "Long live the fighters.",
+      keywords: ["desert", "messiah"],
+      originCountries: ["US", "CA"],
+      originalLanguage: "en",
+      makers: ["Denis Villeneuve"],
+      cast: ["Timothée Chalamet", "Zendaya", "Rebecca Ferguson", "Javier Bardem", "Josh Brolin"],
+      availability: [
+        { providerId: 1899, providerName: "Max", kind: "stream", displayPriority: 2 },
+        { providerId: 300, providerName: "Pluto TV", kind: "stream", displayPriority: 30 },
+        { providerId: 2, providerName: "Apple TV", kind: "rent", displayPriority: 4 },
+        { providerId: 2, providerName: "Apple TV", kind: "buy", displayPriority: 4 },
+        { providerId: 10, providerName: "Amazon Video", kind: "buy", displayPriority: 6 },
+      ],
+    });
+  });
+
+  it("extras prefers a movie's origin_country and orders cast by order", async () => {
+    const body = {
+      ...movie,
+      origin_country: ["FR"],
+      production_countries: [{ iso_3166_1: "US" }],
+      credits: {
+        cast: [
+          { name: "Sixth", order: 5 },
+          { name: "Second", order: 1 },
+          { name: "First", order: 0 },
+        ],
+        crew: [],
+      },
+    };
+    const fetchFn = vi.fn(async () => json(body));
+    const tmdb = createTmdb({ token: "t", fetch: fetchFn as unknown as typeof fetch });
+    const e = await tmdb.extras("movie", 1);
+    expect(e?.originCountries).toEqual(["FR"]);
+    expect(e?.cast).toEqual(["First", "Second", "Sixth"]);
+    expect(e?.makers).toEqual([]);
+    expect(e?.keywords).toEqual([]);
+    expect(e?.availability).toEqual([]);
+  });
+
+  it("extras maps a show", async () => {
+    const body = {
+      ...tv,
+      origin_country: ["US"],
+      keywords: { results: [{ id: 9, name: "drug cartel" }, { id: 10, name: "antihero" }] },
+      "watch/providers": {
+        results: { US: { ads: [{ provider_id: 207, provider_name: "Roku Channel", display_priority: 9 }] } },
+      },
+    };
+    const fetchFn = vi.fn(async () => json(body));
+    const tmdb = createTmdb({ token: "t", fetch: fetchFn as unknown as typeof fetch });
+    const e = await tmdb.extras("tv", 1396);
+
+    const u = new URL((fetchFn.mock.calls[0] as unknown as [string])[0]);
+    expect(u.pathname).toBe("/3/tv/1396");
+    expect(u.searchParams.get("append_to_response")).toBe("keywords,aggregate_credits,watch/providers");
+
+    expect(e).toMatchObject({
+      media: "tv",
+      tmdbId: 1396,
+      name: "Breaking Bad",
+      year: 2008,
+      keywords: ["drug cartel", "antihero"],
+      originCountries: ["US"],
+      makers: ["Vince Gilligan"],
+      cast: ["Bryan Cranston", "Aaron Paul", "Anna Gunn", "RJ Mitte", "Dean Norris"],
+      availability: [{ providerId: 207, providerName: "Roku Channel", kind: "stream", displayPriority: 9 }],
+    });
+  });
+
+  it("extras returns null for adult", async () => {
+    const fetchFn = vi.fn(async () => json({ ...movie, adult: true }));
+    const tmdb = createTmdb({ token: "t", fetch: fetchFn as unknown as typeof fetch });
+    expect(await tmdb.extras("movie", 1)).toBeNull();
+  });
+});
+
+describe("extras text cleaning", () => {
+  it("removes NUL and other control characters and lone surrogates from every string", async () => {
+    const lone = "\uD83C"; // half of an emoji
+    const body = {
+      ...movie,
+      title: `Dune${lone}: Part Two`,
+      overview: "Paul\u0000 unites\u0007 with\r the Fremen.\nA second line\u007F." + lone,
+      tagline: `\uDC00Long live\t the fighters.`,
+      genres: [{ name: "Science\u0001 Fiction" }],
+      origin_country: ["U\u0000S"],
+      keywords: { keywords: [{ id: 1, name: "des\u0000ert" }, { id: 2, name: "\u0000" }] },
+      credits: { cast: [{ name: "Zen\u0000daya", order: 0 }], crew: [{ name: "Denis\u001F Villeneuve", job: "Director" }] },
+      "watch/providers": {
+        results: { US: { flatrate: [{ provider_id: 1, provider_name: "Ma\u0000x" + lone, display_priority: 1 }] } },
+      },
+    };
+    const fetchFn = vi.fn(async () => json(body));
+    const tmdb = createTmdb({ token: "t", fetch: fetchFn as unknown as typeof fetch });
+    const e = await tmdb.extras("movie", 693134);
+    expect(e).toMatchObject({
+      name: "Dune: Part Two",
+      overview: "Paul unites with the Fremen.\nA second line.",
+      tagline: "Long live the fighters.",
+      genres: ["Science Fiction"],
+      originCountries: ["US"],
+      keywords: ["desert"],
+      cast: ["Zendaya"],
+      makers: ["Denis Villeneuve"],
+      availability: [{ providerId: 1, providerName: "Max", kind: "stream", displayPriority: 1 }],
+    });
+    // Real emoji (a full surrogate pair) are kept.
+    fetchFn.mockImplementationOnce(async () => json({ ...movie, overview: "Sand 🏜️ worms" }));
+    expect((await tmdb.extras("movie", 693134))?.overview).toBe("Sand 🏜️ worms");
+  });
+});

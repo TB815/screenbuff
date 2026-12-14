@@ -108,3 +108,40 @@ export type ProviderRow = {
   logo_path: string | null;
   display_priority: number | null;
 };
+
+/** Where a title can be watched in the US. TMDB's flatrate, free and ads all count as "stream". */
+export type Availability = {
+  providerId: number;
+  providerName: string;
+  kind: "stream" | "rent" | "buy";
+  displayPriority: number;
+};
+
+/** What recommendations need to know about a title, from one TMDB request (Tmdb.extras). */
+export type TitleExtras = {
+  media: MediaType;
+  tmdbId: number;
+  name: string;
+  year: number | null;
+  genres: string[];
+  overview: string | null;
+  tagline: string | null;
+  keywords: string[];
+  originCountries: string[];
+  originalLanguage: string | null;
+  /** Directors for a movie, creators for a show. */
+  makers: string[];
+  /** The first 5 cast members by billing order. */
+  cast: string[];
+  /** US only. */
+  availability: Availability[];
+};
+
+/** One row sent to public.recs_extras_upsert(p_rows). Arrays are never null (the SQL rejects that). */
+export type ExtrasRow = {
+  title_id: number;
+  keywords: string[];
+  origin_countries: string[];
+  fingerprint_text: string;
+  availability: { provider_id: number; provider_name: string; kind: Availability["kind"]; display_priority: number }[];
+};

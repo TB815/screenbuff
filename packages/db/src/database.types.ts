@@ -245,6 +245,20 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"feeling_keywords": {
+                  Row: {
+                    "feeling": string,"keyword": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "feeling": string,"keyword": string
+                  }
+                  Update: {
+                    "feeling"?: string,"keyword"?: string
+                  }
+                  Relationships: [
+                    
+                  ]
                 },"follows": {
                   Row: {
                     "accepted_at": string | null,"created_at": string,"followee_id": string,"follower_id": string,"status": string
@@ -703,6 +717,130 @@ isOneToOne: false
                   Relationships: [
                     
                   ]
+                },"recs_history": {
+                  Row: {
+                    "dismissed": string | null,"first_shown_at": string,"method": string,"row_kind": string,"tapped_at": string | null,"title_id": number,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "dismissed"?: string | null,"first_shown_at": string,"method": string,"row_kind": string,"tapped_at"?: string | null,"title_id": number,"user_id": string
+                  }
+                  Update: {
+                    "dismissed"?: string | null,"first_shown_at"?: string,"method"?: string,"row_kind"?: string,"tapped_at"?: string | null,"title_id"?: number,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "recs_history_title_id_fkey"
+      columns: ["title_id"]
+isOneToOne: false
+      referencedRelation: "titles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "recs_history_user_id_fkey"
+      columns: ["user_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"recs_marks": {
+                  Row: {
+                    "created_at": string,"mark": string,"title_id": number,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"mark": string,"title_id": number,"user_id": string
+                  }
+                  Update: {
+                    "created_at"?: string,"mark"?: string,"title_id"?: number,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "recs_marks_title_id_fkey"
+      columns: ["title_id"]
+isOneToOne: false
+      referencedRelation: "titles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "recs_marks_user_id_fkey"
+      columns: ["user_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"recs_picks": {
+                  Row: {
+                    "anchor_title_id": number | null,"built_at": string,"differences": (string)[],"feeling": string | null,"method": string,"position": number,"reason_kind": string,"row_kind": string,"score": number,"tapped_at": string | null,"title_id": number,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "anchor_title_id"?: number | null,"built_at"?: string,"differences"?: (string)[],"feeling"?: string | null,"method"?: string,"position": number,"reason_kind": string,"row_kind": string,"score": number,"tapped_at"?: string | null,"title_id": number,"user_id": string
+                  }
+                  Update: {
+                    "anchor_title_id"?: number | null,"built_at"?: string,"differences"?: (string)[],"feeling"?: string | null,"method"?: string,"position"?: number,"reason_kind"?: string,"row_kind"?: string,"score"?: number,"tapped_at"?: string | null,"title_id"?: number,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "recs_picks_anchor_title_id_fkey"
+      columns: ["anchor_title_id"]
+isOneToOne: false
+      referencedRelation: "titles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "recs_picks_title_id_fkey"
+      columns: ["title_id"]
+isOneToOne: false
+      referencedRelation: "titles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "recs_picks_user_id_fkey"
+      columns: ["user_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"recs_pool": {
+                  Row: {
+                    "added_at": string,"title_id": number
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "added_at"?: string,"title_id": number
+                  }
+                  Update: {
+                    "added_at"?: string,"title_id"?: number
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "recs_pool_title_id_fkey"
+      columns: ["title_id"]
+isOneToOne: true
+      referencedRelation: "titles"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"recs_users": {
+                  Row: {
+                    "built_at": string | null,"kicked_at": string | null,"last_home_at": string | null,"user_id": string,"wanted_at": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "built_at"?: string | null,"kicked_at"?: string | null,"last_home_at"?: string | null,"user_id": string,"wanted_at"?: string | null
+                  }
+                  Update: {
+                    "built_at"?: string | null,"kicked_at"?: string | null,"last_home_at"?: string | null,"user_id"?: string,"wanted_at"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "recs_users_user_id_fkey"
+      columns: ["user_id"]
+isOneToOne: true
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"reports": {
                   Row: {
                     "comment_id": number | null,"created_at": string,"id": number,"list_id": number | null,"log_id": number | null,"note": string | null,"reason": string,"reporter_id": string | null,"resolved_at": string | null,"snapshot": NonNullable<Json>,"status": string,"target_kind": string,"target_user_id": string
@@ -840,6 +978,66 @@ isOneToOne: true
                   }
                   Relationships: [
                     
+                  ]
+                },"title_availability": {
+                  Row: {
+                    "country_code": string,"display_priority": number | null,"kind": string,"provider_id": number,"provider_name": string,"title_id": number
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "country_code": string,"display_priority"?: number | null,"kind": string,"provider_id": number,"provider_name": string,"title_id": number
+                  }
+                  Update: {
+                    "country_code"?: string,"display_priority"?: number | null,"kind"?: string,"provider_id"?: number,"provider_name"?: string,"title_id"?: number
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "title_availability_title_id_fkey"
+      columns: ["title_id"]
+isOneToOne: false
+      referencedRelation: "titles"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"title_extras": {
+                  Row: {
+                    "extras_synced_at": string,"fingerprint_text": string,"keywords": (string)[],"origin_countries": (string)[],"title_id": number
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "extras_synced_at"?: string,"fingerprint_text": string,"keywords"?: (string)[],"origin_countries"?: (string)[],"title_id": number
+                  }
+                  Update: {
+                    "extras_synced_at"?: string,"fingerprint_text"?: string,"keywords"?: (string)[],"origin_countries"?: (string)[],"title_id"?: number
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "title_extras_title_id_fkey"
+      columns: ["title_id"]
+isOneToOne: true
+      referencedRelation: "titles"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"title_fingerprints": {
+                  Row: {
+                    "created_at": string,"embedding": unknown,"model": string,"text_md5": string,"title_id": number
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"embedding": unknown,"model": string,"text_md5": string,"title_id": number
+                  }
+                  Update: {
+                    "created_at"?: string,"embedding"?: unknown,"model"?: string,"text_md5"?: string,"title_id"?: number
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "title_fingerprints_title_id_fkey"
+      columns: ["title_id"]
+isOneToOne: true
+      referencedRelation: "titles"
+      referencedColumns: ["id"]
+    }
                   ]
                 },"titles": {
                   Row: {
@@ -1098,6 +1296,9 @@ isOneToOne: false
 "follow_user":
 { Args: { "p_username": string }; Returns: string
                            },
+"get_my_picks":
+{ Args: { "p_limit"?: number,"p_row": string }; Returns: Json
+                           },
 "hide_comment":
 { Args: { "p_comment_id": number,"p_hidden": boolean }; Returns: undefined
                            },
@@ -1158,6 +1359,9 @@ isOneToOne: false
 "mark_notifications_read":
 { Args: { "p_before"?: string }; Returns: undefined
                            },
+"mark_pick":
+{ Args: { "p_mark": string,"p_title": number }; Returns: undefined
+                           },
 "match_import_item":
 { Args: { "p_item": number,"p_title": number }; Returns: undefined
                            },
@@ -1195,12 +1399,22 @@ isOneToOne: false
 "mod_undo":
 { Args: { "p_action_id": number }; Returns: undefined
                            },
+"more_like_this":
+{ Args: { "p_limit"?: number,"p_title": number }; Returns: {
+              "media_type": string,"name": string,"poster_path": string,"release_date": string,"slug": string,"title_id": number,"tmdb_id": number
+            }[]
+                           },
 "mute_user":
 { Args: { "p_username": string }; Returns: undefined
                            },
 "my_blocks":
 { Args: Record<PropertyKey, never>; Returns: {
               "avatar_url": string,"created_at": string,"display_name": string,"username": string
+            }[]
+                           },
+"my_hidden_picks":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "created_at": string,"mark": string,"media_type": string,"name": string,"poster_path": string,"release_date": string,"slug": string,"title_id": number,"tmdb_id": number
             }[]
                            },
 "my_mutes":
@@ -1244,6 +1458,61 @@ isOneToOne: false
                            },
 "profile_stats":
 { Args: { "p_username": string,"p_year"?: number }; Returns: Json
+                           },
+"recs_anchor_ids":
+{ Args: { "p_user": string }; Returns: {
+              "title_id": number
+            }[]
+                           },
+"recs_anchor_weights":
+{ Args: { "p_user": string }; Returns: {
+              "title_id": number,"weight": number
+            }[]
+                           },
+"recs_build":
+{ Args: { "p_user": string }; Returns: number
+                           },
+"recs_claim_kick":
+{ Args: { "p_user": string }; Returns: boolean
+                           },
+"recs_extras_todo":
+{ Args: { "p_max": number,"p_user"?: string }; Returns: {
+              "media_type": string,"title_id": number,"tmdb_id": number
+            }[]
+                           },
+"recs_extras_upsert":
+{ Args: { "p_rows": Json }; Returns: number
+                           },
+"recs_fingerprint_todo":
+{ Args: { "p_max": number,"p_user"?: string }; Returns: {
+              "fingerprint_text": string,"title_id": number
+            }[]
+                           },
+"recs_fingerprints_store":
+{ Args: { "p_model": string,"p_rows": Json }; Returns: number
+                           },
+"recs_hidden_ids":
+{ Args: { "p_user": string }; Returns: {
+              "title_id": number
+            }[]
+                           },
+"recs_on_my_service":
+{ Args: { "p_title": number,"p_user": string }; Returns: boolean
+                           },
+"recs_pick_json":
+{ Args: { "p_anchor": number,"p_differences": (string)[],"p_feeling": string,"p_reason_kind": string,"p_title": number,"p_user": string }; Returns: Json
+                           },
+"recs_pool_add":
+{ Args: { "p_title_ids": (number)[] }; Returns: number
+                           },
+"recs_stats":
+{ Args: Record<PropertyKey, never>; Returns: Json
+                           },
+"recs_users_to_build":
+{ Args: { "p_max": number }; Returns: (string)[]
+                           },
+"recs_watch":
+{ Args: { "p_title": number,"p_user": string }; Returns: Json
                            },
 "remove_collaborator":
 { Args: { "p_list_id": number,"p_username": string }; Returns: undefined
@@ -1326,6 +1595,9 @@ isOneToOne: false
 "stats_minutes_for_show":
 { Args: { "p_title": number,"p_user": string,"p_year": number }; Returns: number
                            },
+"tap_pick":
+{ Args: { "p_row": string,"p_title": number }; Returns: undefined
+                           },
 "title_rating_summary":
 { Args: { "p_title_id": number }; Returns: {
               "average": number,"histogram": (number)[],"total": number
@@ -1341,6 +1613,9 @@ isOneToOne: false
                            },
 "unfollow_user":
 { Args: { "p_username": string }; Returns: undefined
+                           },
+"unmark_pick":
+{ Args: { "p_title": number }; Returns: undefined
                            },
 "unmatched_import_items":
 { Args: { "p_job": number }; Returns: {

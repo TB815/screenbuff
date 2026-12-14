@@ -1,0 +1,60 @@
+# Someone new sees Popular right now on Home (no personal picks yet), taps Not interested on
+# The Quiet Ferry and it goes. Profile > Account settings > Hidden from picks lists it; Undo
+# empties the list.
+appId: app.screenbuff
+name: recommendations
+---
+- evalScript: ${output.id = 'm_' + Date.now()} # 15 characters; usernames allow at most 20
+- runFlow:
+    file: common/sign_in.yaml
+    env:
+      EMAIL: ${output.id + '@example.test'}
+- tapOn:
+    id: "username"
+- inputText: ${output.id}
+- tapOn: "Save username"
+- runFlow: common/skip_setup.yaml
+
+- extendedWaitUntil:
+    visible: "Popular right now"
+    timeout: 20000
+# The card may be off-screen in the sideways row; its button is found by its label.
+- extendedWaitUntil:
+    visible: "Not interested in The Quiet Ferry"
+    timeout: 20000
+- tapOn: "Not interested in The Quiet Ferry"
+- extendedWaitUntil:
+    notVisible: "The Quiet Ferry"
+    timeout: 20000
+
+# Settings live on the Profile tab.
+- tapOn:
+    id: "tab-profile"
+- scrollUntilVisible:
+    element: "Account settings"
+    direction: DOWN
+    timeout: 40000
+- tapOn: "Account settings"
+- extendedWaitUntil:
+    visible: "Your account"
+    timeout: 15000
+- assertVisible: "Your account"
+- scrollUntilVisible:
+    element: "Hidden from picks"
+    direction: DOWN
+- tapOn: "Hidden from picks"
+# The row reads "The Quiet Ferry (2024)", so match the whole text with a pattern.
+- extendedWaitUntil:
+    visible: "The Quiet Ferry.*"
+    timeout: 20000
+- assertVisible: "Not interested"
+- tapOn: "Undo for The Quiet Ferry"
+- extendedWaitUntil:
+    visible: "Nothing hidden.*"
+    timeout: 20000
+
+# Back on Home, the restored title is a pick again.
+- openLink: "screenbuff://home"
+- extendedWaitUntil:
+    visible: "Not interested in The Quiet Ferry"
+    timeout: 20000

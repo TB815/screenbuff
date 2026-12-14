@@ -18,9 +18,9 @@ Name chosen 2026-11-19 (working name was "Marquee"); see `docs/naming.md`.
 - Safety tools (piece 5 part 1) are done and live (2026-12-11; PRs #18, #20, #19). Moderator account: tylerb. Its plan: `docs/superpowers/plans/2026-12-10-safety-tools.md`. Part 2 (automatic AI checks: OpenAI/Anthropic screening, spoiler detection, review-bomb alerts, Turnstile) needs OpenAI, Anthropic and Cloudflare accounts first.
 - Stats, Wrapped, share cards and SEO (piece 7) is done and live (2026-12-12; PRs #22, #23). Its plan: `docs/superpowers/plans/2026-12-12-stats-wrapped-sharing-seo.md`. Its hands-on checks (real phones, link previews) are in step 6 of the going-live checklist in `docs/runbook.md`; turning on search engines is step 8.
 - Edit profile and username changes (a gap from the original plan) are built, pending merge (2026-12-12). Plan: `docs/superpowers/plans/2026-12-12-profile-editing.md`. Profile pictures wait for piece 5 part 2's image checks.
-- Recommendations (piece 6) design approved 2026-12-12, build waits for Tyler: `docs/superpowers/specs/2026-12-12-recommendations-design.md`. Needs an OpenAI account.
+- Recommendations (piece 6) is built, pending merge (2026-12-13). Design: `docs/superpowers/specs/2026-12-12-recommendations-design.md`. Plan: `docs/superpowers/plans/2026-12-13-recommendations.md`. The OpenAI key is already saved in GitHub (secret `OPENAI_API_KEY`). Runbook section: "Recommendations (piece 6)".
 - Launch test checklist (go through together near launch): `docs/launch-test-checklist.md`.
-- Still to come: pieces 5 part 2, 6 and 8–10 (listed below).
+- Still to come: pieces 5 part 2 and 8–10 (listed below). Piece 6 is built and waits to be merged.
 
 ## Next steps
 1. Business items, which are still open:
@@ -31,5 +31,5 @@ Name chosen 2026-11-19 (working name was "Marquee"); see `docs/naming.md`.
 2. Pricing research for streaming data, showtimes, and box office.
 3. Write implementation plans one piece at a time (superpowers:writing-plans). Pieces left:
    0 Business/pricing ·
-   5 Moderation · 6 Recommendations · 8 Streaming/showtimes/box office ·
+   5 Moderation (part 2) · 8 Streaming/showtimes/box office ·
    9 Supporter tier + feature board · 10 Launch prep

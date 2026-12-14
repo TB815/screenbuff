@@ -16,10 +16,14 @@ name: feed_and_notifications
 # pressing Back, which closes the screen instead.)
 - tapOn: "Save username"
 - runFlow: common/skip_setup.yaml
-# Following nobody yet.
+# Following nobody yet. (The picks row sits above the feed on Home, so scroll down to it.)
 - extendedWaitUntil:
-    visible: "Follow people to see what they're watching."
+    visible: "What did you watch?"
     timeout: 15000
+- scrollUntilVisible:
+    element: "Follow people to see what they're watching."
+    direction: DOWN
+    timeout: 20000
 
 # Follow @alice. The button is found by id, because the count beside it also says "Following".
 - openLink: "screenbuff://u/alice"
@@ -53,9 +57,10 @@ name: feed_and_notifications
 # Home: her review is in the feed.
 - tapOn:
     id: "tab-home"
-- extendedWaitUntil:
-    visible: "Alice reviewed Am.lie R.ve.*"
-    timeout: 15000
+- scrollUntilVisible:
+    element: "Alice reviewed Am.lie R.ve.*"
+    direction: DOWN
+    timeout: 20000
 # The whole headline is one link, read out as "Alice reviewed Amélie Rêve, rated 4 out of 5, 2m".
 - tapOn: "Alice reviewed Am.lie R.ve.*"
 - extendedWaitUntil:
@@ -63,10 +68,11 @@ name: feed_and_notifications
     timeout: 15000
 - tapOn: "Back"
 
-# The bell.
-- extendedWaitUntil:
-    visible: "Notifications, 0 unread"
-    timeout: 15000
+# The bell, at the top of Home (scrolled away while reading the feed).
+- scrollUntilVisible:
+    element: "Notifications, 0 unread"
+    direction: UP
+    timeout: 20000
 - tapOn: "Notifications, 0 unread"
 - extendedWaitUntil:
     visible: "No notifications yet."

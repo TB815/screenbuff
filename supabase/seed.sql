@@ -122,3 +122,59 @@ update public.profiles
   where id = '44444444-4444-4444-4444-444444444444';
 
 insert into public.staff (user_id) values ('44444444-4444-4444-4444-444444444444');
+
+-- ---------------------------------------------------------------- recommendations
+-- Four pool-only titles (no test uses them) plus extras and synthetic fingerprints for them and the
+-- three fictional titles above (which are not in the pool). Fingerprints are 512 numbers with a few
+-- non-zero positions, so similarity is easy to reason about:
+--   * The Quiet Ferry is the closest pool title to The Long Intermission (cosine about 0.96), then
+--     Midnight Cartographers (about 0.53).
+--   * A taste of 2.5 x Long Intermission + 2 x Amelie Reve + 2 x Harbor Lights is closest to The
+--     Quiet Ferry of the four pool titles (about 0.75; next is Midnight Cartographers, about 0.57).
+--   * Lantern Season is under 0.33 similar to all three original titles (about 0.16 at most).
+insert into public.titles
+  (media_type, tmdb_id, name, slug, overview, release_date, status, runtime_minutes, genres, popularity, number_of_seasons, details_synced_at)
+values
+  ('movie', 900000062, 'The Quiet Ferry', 'the-quiet-ferry',
+   'A night-shift ferry pilot ferries strangers across a foggy bay and learns their secrets.',
+   '2025-04-18', 'Released', 101, '{Drama}', 30, null, now()),
+  ('tv', 900000063, 'Saltwater Kings', 'saltwater-kings',
+   'Rival fishing families in a cold harbor town fight for one last season of quota.',
+   '2024-10-03', 'Returning Series', 50, '{Drama,Crime}', 25, 1, now()),
+  ('movie', 900000064, 'Midnight Cartographers', 'midnight-cartographers',
+   'Two mapmakers redraw a city after dark, one rooftop at a time.',
+   '2025-07-25', 'Released', 112, '{Mystery,Adventure}', 22, null, now()),
+  ('tv', 900000065, 'Lantern Season', 'lantern-season',
+   'A village festival is overtaken by a very long, very strange winter.',
+   '2025-01-10', 'Returning Series', 40, '{Fantasy,Drama}', 18, 1, now());
+
+insert into public.recs_pool (title_id)
+select id from public.titles where tmdb_id between 900000062 and 900000065;
+
+-- Netflix (id 8) is not in streaming_providers; title_availability keeps its own provider names.
+create temp table seed_recs (tmdb_id int, media_type text, text_for_vec text, kws text[], positions int[], vals real[]);
+insert into seed_recs values
+  (900000001, 'movie', 'A projectionist keeps an empty cinema running through one very long night.', '{loneliness}',        '{1,2}',   '{4,3}'),
+  (900000002, 'tv',    'Two seasons in a small port town where the lighthouse keeper knows everyone''s secrets.', '{small town}', '{3,4}', '{4,3}'),
+  (900000003, 'movie', 'A daydreaming courier maps the city by the dreams of its residents.', '{romance}',               '{5,6}',   '{4,3}'),
+  (900000062, 'movie', 'A night-shift ferry pilot ferries strangers across a foggy bay.',  '{loneliness,friendship}',     '{1,2,3}', '{3,2,1}'),
+  (900000063, 'tv',    'Rival fishing families in a cold harbor town fight for one last season.', '{organized crime}',    '{2,6,7}', '{1,2,3}'),
+  (900000064, 'movie', 'Two mapmakers redraw a city after dark, one rooftop at a time.',  '{investigation}',              '{1,4,7}', '{2,2,1}'),
+  (900000065, 'tv',    'A village festival is overtaken by a very long, very strange winter.', '{supernatural}',          '{1,7,8}', '{1,3,4}');
+
+insert into public.title_extras (title_id, keywords, origin_countries, fingerprint_text)
+select t.id, s.kws, '{US}', s.text_for_vec
+from seed_recs s join public.titles t on t.tmdb_id = s.tmdb_id and t.media_type = s.media_type;
+
+insert into public.title_fingerprints (title_id, embedding, text_md5, model)
+select t.id,
+       (select array_agg(coalesce((select s.vals[i] from generate_subscripts(s.positions, 1) i where s.positions[i] = g), 0)::real order by g)
+          from generate_series(1, 512) g)::extensions.halfvec(512),
+       md5(s.text_for_vec), 'seed'
+from seed_recs s join public.titles t on t.tmdb_id = s.tmdb_id and t.media_type = s.media_type;
+
+drop table seed_recs;
+
+insert into public.title_availability (title_id, country_code, provider_id, provider_name, kind, display_priority)
+select id, 'US', 8, 'Netflix', 'stream', 1
+from public.titles where tmdb_id = 900000062 and media_type = 'movie';

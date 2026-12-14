@@ -13,6 +13,7 @@ describe("routeFor", () => {
     expect(routeFor(signedOut, "/settings/account")).toBe("/sign-in");
     expect(routeFor(signedOut, "/notifications")).toBe("/sign-in");
     expect(routeFor(signedOut, "/lists/new")).toBe("/sign-in");
+    expect(routeFor(signedOut, "/for-you")).toBe("/sign-in");
   });
 
   it("keeps list pages (/list/...) public", () => {

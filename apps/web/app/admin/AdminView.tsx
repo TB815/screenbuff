@@ -16,8 +16,9 @@ import { XStack, YStack } from "tamagui";
 import { createClient } from "../../lib/supabase/browser";
 import { Content } from "../components/Content";
 import { RelativeTime } from "../components/RelativeTime";
+import { RecsPanel } from "./RecsPanel";
 
-const TABS = ["Queue", "Recent actions"];
+const TABS = ["Queue", "Recent actions", "Recommendations"];
 
 export function AdminView({ queue, recent }: { queue: QueueCase[]; recent: RecentAction[] }) {
   const router = useRouter();
@@ -69,6 +70,8 @@ export function AdminView({ queue, recent }: { queue: QueueCase[]; recent: Recen
               ))}
             </YStack>
           </section>
+        ) : tab === "Recommendations" ? (
+          <RecsPanel />
         ) : (
           <YStack role="list" aria-label="Recent actions" gap={8}>
             {recent.length === 0 ? <Body color="$textMuted">Nothing yet.</Body> : null}
