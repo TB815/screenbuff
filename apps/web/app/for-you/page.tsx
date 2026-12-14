@@ -1,4 +1,4 @@
-import { getMyPicks, type PicksResult } from "@screenbuff/db";
+import { getMyPicks, picksLimit, type PicksResult } from "@screenbuff/db";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { loadViewer } from "../../lib/loaders";
@@ -17,7 +17,7 @@ export default async function ForYouPage() {
 
   let picks: PicksResult | null = null;
   try {
-    picks = await getMyPicks(await createClient(), "bold");
+    picks = await getMyPicks(await createClient(), "bold", picksLimit("bold"));
   } catch (error) {
     console.error("The bold picks failed to load", error);
   }

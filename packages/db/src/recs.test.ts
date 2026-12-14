@@ -8,6 +8,7 @@ import {
   kickPicks,
   markPick,
   pickReason,
+  picksLimit,
   tapPick,
   unmarkPick,
   watchLabel,
@@ -97,6 +98,13 @@ describe("winRateText", () => {
     expect(winRateText({ wins: 1, misses: 2 })).toBe("33%");
     expect(winRateText({ wins: 2, misses: 1 })).toBe("67%");
     expect(winRateText({ wins: 5, misses: 7 })).toBe("42%");
+  });
+});
+
+describe("picksLimit", () => {
+  it("asks for all 20 bold picks, and the default 10 on Home", () => {
+    expect(picksLimit("bold")).toBe(20);
+    expect(picksLimit("home")).toBeUndefined();
   });
 });
 

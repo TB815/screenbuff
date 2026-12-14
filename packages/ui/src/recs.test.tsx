@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { pickCardWidth } from "./components/PickCard";
 import {
   HiddenPickRow,
   JustWatchCredit,
@@ -47,6 +48,12 @@ describe("PickCard", () => {
     wrap(<PickCard {...c} />);
     fireEvent.click(screen.getByRole("button", { name: /Quiet Ferry, Film poster/ }));
     expect(c.onPress).toHaveBeenCalledTimes(1);
+  });
+  it("grows with bigger text, up to 200, so the button labels fit", () => {
+    expect(pickCardWidth(1)).toBe(140);
+    expect(pickCardWidth(0.85)).toBe(140);
+    expect(pickCardWidth(1.3)).toBe(182);
+    expect(pickCardWidth(2)).toBe(200);
   });
   it("disables the buttons while busy", () => {
     const c = card();

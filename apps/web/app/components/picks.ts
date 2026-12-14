@@ -8,6 +8,7 @@ import {
   kickPicks,
   markPick,
   pickReason,
+  picksLimit,
   tapPick,
   watchLabel,
   yearOf,
@@ -39,7 +40,7 @@ export function usePicks(which: "home" | "bold", initial: PicksResult | null) {
 
   async function reload() {
     try {
-      setResult(await getMyPicks(createClient(), which));
+      setResult(await getMyPicks(createClient(), which, picksLimit(which)));
     } catch {
       // Keep what's on screen; the next visit loads fresh picks.
     }

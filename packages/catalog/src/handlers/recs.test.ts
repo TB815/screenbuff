@@ -332,6 +332,25 @@ describe("handleRecsNightly", () => {
     expect(r.next).toEqual({ hop: 6, poolPage: TOTAL_PAGES });
   });
 
+  it("chain stops when every pool page in the run failed", async () => {
+    const c = clock();
+    // TMDB is down: every list page fails, slowly enough that the budget runs out in the pool step.
+    const tmdb = workingTmdb({
+      list: vi.fn(async () => {
+        c.advance(1_000);
+        throw new TmdbError(503, "down");
+      }),
+    });
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const r = await handleRecsNightly(
+      { tmdb, db: fakeRecsDb(), embedder: null, now: c.now, budgetMs: 5_000 },
+      { hop: 0, poolPage: 0 },
+    );
+    warn.mockRestore();
+    expect(tmdb.list).toHaveBeenCalledTimes(8);
+    expect(r.next).toBeNull();
+  });
+
   it("chain stops at hop 40", async () => {
     const run = (hop: number) => {
       const c = clock();
@@ -404,6 +423,28 @@ describe("handleRecsKick", () => {
     expect(r).toEqual({ status: 200, body: { state: "built", built: 12 } });
     expect(db.upsertExtras).not.toHaveBeenCalled();
     expect(db.storeFingerprints).not.toHaveBeenCalled();
+  });
+
+  it("kick stops TMDB after 60 seconds, skips fingerprints, and still builds", async () => {
+    const c = clock();
+    // Each TMDB answer takes 20 s: requests start at 0, 20 and 40 s; none after 60 s.
+    const tmdb = workingTmdb({
+      extras: vi.fn(async (media: MediaType, id: number) => {
+        c.advance(20_000);
+        return extrasFor(media, id);
+      }),
+    });
+    const db = fakeRecsDb({
+      extrasTodo: { u1: Array.from({ length: 10 }, (_, i) => todo(i + 1)) },
+      fingerprintTodo: { u1: [{ titleId: 1, text: "One" }] },
+    });
+    const embedder = fakeEmbedder();
+    const r = await handleRecsKick({ tmdb, db, embedder, now: c.now, budgetMs: 140_000 }, "u1");
+    expect(tmdb.extras).toHaveBeenCalledTimes(3);
+    expect(db.upsertExtras.mock.calls[0]![0]).toHaveLength(3);
+    expect(db.fingerprintTodo).not.toHaveBeenCalled();
+    expect(embedder.embed).not.toHaveBeenCalled();
+    expect(r).toEqual({ status: 200, body: { state: "built", built: 12 } });
   });
 
   it("kick skips TMDB and OpenAI when they are not set up", async () => {

@@ -56,6 +56,8 @@ export function Button({
       fontFamily={fontFamilies.ui}
       fontSize={fontSize.body}
       fontWeight={fontWeight.semibold}
+      // A label that wraps (bigger text in a narrow card) stays centered.
+      textAlign="center"
     >
       {label}
     </TamaguiButton>

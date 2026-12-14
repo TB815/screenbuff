@@ -94,6 +94,11 @@ function toPick(r: RawPick): RecPick {
   };
 }
 
+/** How many picks each page asks for: Home's row shows the default 10, the bold page all 20 built. */
+export function picksLimit(row: "home" | "bold"): number | undefined {
+  return row === "bold" ? 20 : undefined;
+}
+
 /** The signed-in person's picks. "home" is the safe row (popular titles when there are no personal picks). */
 export async function getMyPicks(
   client: ScreenbuffClient,

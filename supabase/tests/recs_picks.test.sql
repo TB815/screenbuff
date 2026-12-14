@@ -1,7 +1,7 @@
 -- Recommendations: choosing picks (recs_build), reading them (get_my_picks), More like this.
 -- Fingerprints here are tiny synthetic vectors: three weights, the other 509 numbers zero.
 begin;
-select plan(71);
+select plan(80);
 
 -- ---------------------------------------------------------------- fixtures
 -- Picks come only from this file's titles: the seeded pool is set aside (rolled back at the end).
@@ -14,7 +14,8 @@ values
   ('cccccccc-0000-0000-0000-0000000000c3', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'rp-c@example.test', '{}', '{}', now(), now()),
   ('dddddddd-0000-0000-0000-0000000000d4', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'rp-d@example.test', '{}', '{}', now(), now()),
   ('eeeeeeee-0000-0000-0000-0000000000e5', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'rp-e@example.test', '{}', '{}', now(), now()),
-  ('ffffffff-0000-0000-0000-0000000000f6', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'rp-f@example.test', '{}', '{}', now(), now());
+  ('ffffffff-0000-0000-0000-0000000000f6', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'rp-f@example.test', '{}', '{}', now(), now()),
+  ('abababab-0000-0000-0000-0000000000a7', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'rp-g@example.test', '{}', '{}', now(), now());
 
 insert into public.streaming_providers (id, name, display_priority, country_code)
   values (990001, 'Pickflix', 1, 'US') on conflict do nothing;
@@ -357,7 +358,36 @@ reset role;
 select ok(not ('dddddddd-0000-0000-0000-0000000000d4' = any (public.recs_users_to_build(1000))),
   'needs_build: not queued after the build');
 select is(public.recs_claim_kick('dddddddd-0000-0000-0000-0000000000d4'), true, 'claim_kick: first kick claimed');
+-- D's picks were built a minute ago; a second kick now (say, after an import) is refused but remembered.
+update public.recs_users set built_at = now() - interval '1 minute'
+  where user_id = 'dddddddd-0000-0000-0000-0000000000d4';
 select is(public.recs_claim_kick('dddddddd-0000-0000-0000-0000000000d4'), false, 'claim_kick: not again within 10 minutes');
+select is((select wanted_at from public.recs_users where user_id = 'dddddddd-0000-0000-0000-0000000000d4'), now(),
+  'claim_kick: a refused kick records that picks are wanted');
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"dddddddd-0000-0000-0000-0000000000d4","role":"authenticated"}';
+select is((public.get_my_picks('home') ->> 'needs_build')::boolean, true,
+  'claim_kick: after a refused kick, Home asks for a build again');
+reset role;
+select ok('dddddddd-0000-0000-0000-0000000000d4' = any (public.recs_users_to_build(1000)),
+  'claim_kick: after a refused kick, the nightly run builds them');
+
+-- G opened Home with two favorites and was built (nothing to go on). Then a third favorite.
+insert into public.favorites (user_id, media_type, position, title_id) values
+  ('abababab-0000-0000-0000-0000000000a7', 'movie', 1, pg_temp.id('AM1')),
+  ('abababab-0000-0000-0000-0000000000a7', 'movie', 2, pg_temp.id('AM2'));
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"abababab-0000-0000-0000-0000000000a7","role":"authenticated"}';
+select public.get_my_picks('home');
+reset role;
+select public.recs_build('abababab-0000-0000-0000-0000000000a7');
+insert into public.favorites (user_id, media_type, position, title_id)
+  values ('abababab-0000-0000-0000-0000000000a7', 'tv', 1, pg_temp.id('AT1'));
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"abababab-0000-0000-0000-0000000000a7","role":"authenticated"}';
+select is((public.get_my_picks('home') ->> 'needs_build')::boolean, true,
+  'needs_build: true on the third favorite, though a too-little build ran today');
+reset role;
 
 -- F asked for picks 40 days ago and hasn't opened Home since.
 insert into public.recs_users (user_id, last_home_at, wanted_at)
@@ -401,6 +431,30 @@ select ok(exists (select 1 from public.more_like_this(pg_temp.id('P1'), 50) wher
 -- ---------------------------------------------------------------- more_like_this_empty_without_fingerprint
 select is((select count(*)::int from public.more_like_this(pg_temp.id('NF'))), 0,
   'more_like_this: no fingerprint, no rows');
+reset role;
+
+-- ---------------------------------------------------------------- limits
+-- Sixty released pool titles, far from every other fixture.
+select pg_temp.add_title('X' || n, 'movie', pg_temp.fp(0, 0, -1 - n * 0.01), '{Drama}', '2011-05-01', '{}', 3)
+from generate_series(1, 60) n;
+set local role anon;
+select is((select count(*)::int from public.more_like_this(pg_temp.id('X1'), 1000)), 24,
+  'limits: more_like_this returns at most 24');
+select is((select count(*)::int from public.more_like_this(pg_temp.id('X1'), 0)), 1,
+  'limits: more_like_this returns at least 1');
+reset role;
+delete from public.recs_picks where user_id = 'abababab-0000-0000-0000-0000000000a7';
+insert into public.recs_picks (user_id, row_kind, position, title_id, reason_kind, score)
+  select 'abababab-0000-0000-0000-0000000000a7', 'safe', n, pg_temp.id('X' || n), 'because', 0
+  from generate_series(1, 60) n;
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"abababab-0000-0000-0000-0000000000a7","role":"authenticated"}';
+select is(jsonb_array_length(public.get_my_picks('home', 1000) -> 'picks'), 50,
+  'limits: get_my_picks returns at most 50');
+select is(public.get_my_picks('home', 0) -> 'picks' -> 0 ->> 'title_id', pg_temp.id('X1')::text,
+  'limits: get_my_picks returns at least 1 (the saved pick, not popular)');
+select is(jsonb_array_length(public.get_my_picks('home', -5) -> 'picks'), 1,
+  'limits: a negative limit is treated as 1');
 reset role;
 
 -- ---------------------------------------------------------------- recs_build_locked

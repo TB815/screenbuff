@@ -725,19 +725,29 @@ as $$
   ) x;
 $$;
 
--- Claims a "build my picks now" kick for this person, at most once every 10 minutes.
+-- Claims a "build my picks now" kick for this person, at most once every 10 minutes. A refused
+-- kick (say, an import finishing right after a Home kick) is remembered in wanted_at, so the next
+-- Home load after the 10 minutes asks again and the nightly run puts this person first.
 create function public.recs_claim_kick(p_user uuid) returns boolean
-language sql
+language plpgsql
 security definer
 set search_path = ''
 as $$
-  with claimed as (
+declare
+  claimed boolean;
+begin
+  with c as (
     insert into public.recs_users as u (user_id, kicked_at) values (p_user, now())
     on conflict (user_id) do update set kicked_at = excluded.kicked_at
       where u.kicked_at is null or u.kicked_at < now() - interval '10 minutes'
     returning true
   )
-  select exists (select 1 from claimed);
+  select exists (select 1 from c) into claimed;
+  if not claimed then
+    update public.recs_users u set wanted_at = now() where u.user_id = p_user;
+  end if;
+  return claimed;
+end;
 $$;
 
 revoke execute on function public.recs_build(uuid) from public, anon, authenticated;
@@ -850,7 +860,7 @@ grant execute on function public.tap_pick(bigint, text) to authenticated;
 
 -- ---------------------------------------------------------------- More like this (everyone)
 -- The released pool titles nearest a title's fingerprint. A signed-in viewer doesn't see titles
--- they logged, favorited or marked "Already seen". No fingerprint, no rows.
+-- they logged, favorited or marked "Already seen". No fingerprint, no rows. 1 to 24 rows.
 create function public.more_like_this(p_title bigint, p_limit int default 12)
 returns table (title_id bigint, media_type text, tmdb_id int, name text, slug text,
                poster_path text, release_date date)
@@ -879,7 +889,7 @@ as $$
         union all
         select m.title_id from public.recs_marks m where m.user_id = auth.uid() and m.mark = 'already_seen')
     order by f.embedding operator(extensions.<=>) (select s.embedding from source s)
-    limit p_limit
+    limit least(greatest(coalesce(p_limit, 12), 1), 24)
   )
   select t.id, t.media_type, t.tmdb_id, t.name, t.slug, t.poster_path, t.release_date
   from nearest n
@@ -955,6 +965,8 @@ end;
 $$;
 
 -- Same as above, plus: the first time a safe or bold pick is returned, it goes into the history.
+-- Also: 1 to 50 picks, and a build is asked for when a person with enough to go on has no saved
+-- picks (their last build may have run before their third rating).
 create or replace function public.get_my_picks(p_row text, p_limit int default 10) returns jsonb
 language plpgsql
 security definer
@@ -973,13 +985,16 @@ begin
   if p_row is null or p_row not in ('home', 'bold') then
     raise exception 'row_invalid';
   end if;
+  p_limit := least(greatest(coalesce(p_limit, 10), 1), 50);
 
   insert into public.recs_users (user_id, last_home_at) values (uid, now())
     on conflict (user_id) do update set last_home_at = excluded.last_home_at;
 
-  -- Worth asking for a build: enough to go on, and picks missing, asked for, or older than yesterday.
+  -- Worth asking for a build: enough to go on, and picks missing (never built, or the last build
+  -- had too little to go on), asked for, or older than yesterday.
   select (select count(*) from public.recs_anchor_weights(uid) w where w.weight > 0) >= min_anchors
          and (u.built_at is null
+              or not exists (select 1 from public.recs_picks k where k.user_id = uid)
               or coalesce(u.wanted_at > u.built_at, false)
               or u.built_at < ((now() at time zone 'utc')::date - 1)::timestamp at time zone 'utc')
     into needs_build

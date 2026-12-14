@@ -77,6 +77,11 @@ const EXTRAS_BATCH = 40;
 const FINGERPRINT_BATCH = 100;
 const BUILD_BATCH = 50;
 const KICK_EXTRAS = 30;
+/**
+ * How long a kick keeps starting TMDB and OpenAI requests, in milliseconds. Supabase stops a function
+ * after 150 s, so a hanging TMDB must not keep the build from running.
+ */
+export const KICK_BUDGET_MS = 60_000;
 
 export function extrasRow(titleId: number, e: TitleExtras): ExtrasRow {
   return {
@@ -175,6 +180,9 @@ export async function handleRecsNightly(deps: RecsDeps, state: RecsCursor): Prom
             console.warn("recs: a pool list page failed", r.reason);
             continue;
           }
+          // Only a page that answered counts as progress: a night with TMDB down must not use
+          // up every run walking past failed pages.
+          progressed = true;
           for (const stub of r.value) {
             const key = `${stub.media_type}:${stub.tmdb_id}`;
             if (stub.kind !== "title" || seen.has(key)) continue;
@@ -187,7 +195,6 @@ export async function handleRecsNightly(deps: RecsDeps, state: RecsCursor): Prom
           done.pool += await db.poolAdd([...new Set(ids)]);
         }
         poolPage += group.length;
-        progressed = true;
       }
 
       // (2) Extras. Titles TMDB refused or failed on stay queued, so they are skipped for this run. Only
@@ -262,17 +269,20 @@ export async function handleRecsNightly(deps: RecsDeps, state: RecsCursor): Prom
 
 /**
  * Builds one person's picks now: extras and fingerprints for their own loved titles first, then the
- * build. A failing TMDB or OpenAI call is logged and skipped; the build always runs.
+ * build. A failing TMDB or OpenAI call is logged and skipped; the build always runs. No new TMDB
+ * request starts after KICK_BUDGET_MS, and fingerprints are skipped once it has passed.
  */
 export async function handleRecsKick(deps: RecsDeps, userId: string): Promise<RecsKickResult> {
-  const { tmdb, db, embedder } = deps;
+  const { tmdb, db, embedder, now } = deps;
   if (!(await db.claimKick(userId))) return { status: 429, body: { state: "recent" } };
+  const deadline = now() + KICK_BUDGET_MS;
+  const hasTime = () => now() < deadline;
 
   if (tmdb) {
     try {
       const todo = await db.extrasTodo(KICK_EXTRAS, userId);
       if (todo.length > 0) {
-        const { rows } = await fetchExtras(tmdb, todo, () => true);
+        const { rows } = await fetchExtras(tmdb, todo, hasTime);
         if (rows.length > 0) await db.upsertExtras(rows);
       }
     } catch (err) {
@@ -280,7 +290,7 @@ export async function handleRecsKick(deps: RecsDeps, userId: string): Promise<Re
     }
   }
 
-  if (embedder) {
+  if (embedder && hasTime()) {
     try {
       const todo = await db.fingerprintTodo(FINGERPRINT_BATCH, userId);
       if (todo.length > 0) await fingerprintBatch(embedder, db, todo);

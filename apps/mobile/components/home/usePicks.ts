@@ -5,6 +5,7 @@ import {
   kickPicks,
   markPick,
   pickReason,
+  picksLimit,
   tapPick,
   watchLabel,
   yearOf,
@@ -40,7 +41,7 @@ export function usePicks(which: "home" | "bold") {
   const load = useCallback(async () => {
     const mine = ++run.current;
     try {
-      const next = await getMyPicks(supabase(), which);
+      const next = await getMyPicks(supabase(), which, picksLimit(which));
       if (mine === run.current && mounted.current) setResult(next);
     } catch (e) {
       // Keep what's on screen; the next visit loads fresh picks.

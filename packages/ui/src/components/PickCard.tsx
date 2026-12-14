@@ -1,3 +1,4 @@
+import { useWindowDimensions } from "react-native";
 import { Text, YStack } from "tamagui";
 import { fontFamilies } from "../fonts";
 import { textLineHeight } from "../textLineHeight";
@@ -21,6 +22,14 @@ export interface PickCardProps {
   busy?: boolean;
 }
 
+/**
+ * The card's width: 140 at normal text size, growing with the phone's text size setting up to 200
+ * (every card in a row the same width). Past that the button labels wrap onto a second line.
+ */
+export function pickCardWidth(fontScale: number): number {
+  return Math.min(200, Math.round(140 * Math.max(1, fontScale)));
+}
+
 /** One recommended title: poster, why, where to watch, and two quiet ways to dismiss it. */
 export function PickCard({
   title,
@@ -34,8 +43,9 @@ export function PickCard({
   onAlreadySeen,
   busy = false,
 }: PickCardProps) {
+  const { fontScale } = useWindowDimensions();
   return (
-    <YStack width={140} gap={6} role="group" aria-label={title}>
+    <YStack width={pickCardWidth(fontScale)} gap={6} role="group" aria-label={title}>
       <Poster title={title} kind={kind} imageUrl={imageUrl} size="md" onPress={onPress} />
       <Text
         color="$text"
