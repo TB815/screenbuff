@@ -15,17 +15,8 @@ name: follow_and_private
 # pressing Back, which closes the screen instead.)
 - tapOn: "Save username"
 - runFlow: common/skip_setup.yaml
-- tapOn:
-    id: "tab-profile"
-
 # Private on. Looking at the follow requests first gives the switch time to save.
-- scrollUntilVisible:
-    element: "Account settings"
-    direction: DOWN
-- tapOn: "Account settings"
-- extendedWaitUntil:
-    visible: "Your account"
-    timeout: 15000
+- runFlow: common/open_account_settings.yaml
 - extendedWaitUntil:
     visible: "Private account.*"
     timeout: 15000

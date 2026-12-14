@@ -1,0 +1,28 @@
+# Shared steps: from anywhere signed in, open Profile > Account settings and end on "Your account".
+# The Profile tab fills in its sections (favorites, reviews, diary) a moment after it opens, and
+# the page shifts while that happens, so a tap on "Account settings" made too early can miss. So:
+# wait for the last section to load before scrolling, and if the tap still missed, try once more.
+appId: app.screenbuff
+---
+- tapOn:
+    id: "tab-profile"
+- extendedWaitUntil:
+    visible: "No reviews yet|Recent reviews"
+    timeout: 20000
+- scrollUntilVisible:
+    element: "Account settings"
+    direction: DOWN
+    timeout: 40000
+- tapOn: "Account settings"
+- runFlow:
+    when:
+      notVisible: "Your account"
+    commands:
+      - scrollUntilVisible:
+          element: "Account settings"
+          direction: DOWN
+          timeout: 40000
+      - tapOn: "Account settings"
+- extendedWaitUntil:
+    visible: "Your account"
+    timeout: 20000
