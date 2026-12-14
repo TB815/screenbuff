@@ -18,9 +18,10 @@ name: recommendations
 - extendedWaitUntil:
     visible: "Popular right now"
     timeout: 20000
-- scrollUntilVisible:
-    element: "The Quiet Ferry"
-    direction: DOWN
+# The card may be off-screen in the sideways row; its button is found by its label.
+- extendedWaitUntil:
+    visible: "Not interested in The Quiet Ferry"
+    timeout: 20000
 - tapOn: "Not interested in The Quiet Ferry"
 - extendedWaitUntil:
     notVisible: "The Quiet Ferry"
@@ -38,11 +39,18 @@ name: recommendations
     element: "Hidden from picks"
     direction: DOWN
 - tapOn: "Hidden from picks"
+# The row reads "The Quiet Ferry (2024)", so match the whole text with a pattern.
 - extendedWaitUntil:
-    visible: "The Quiet Ferry"
+    visible: "The Quiet Ferry.*"
     timeout: 20000
 - assertVisible: "Not interested"
 - tapOn: "Undo for The Quiet Ferry"
 - extendedWaitUntil:
     visible: "Nothing hidden.*"
+    timeout: 20000
+
+# Back on Home, the restored title is a pick again.
+- openLink: "screenbuff://home"
+- extendedWaitUntil:
+    visible: "Not interested in The Quiet Ferry"
     timeout: 20000

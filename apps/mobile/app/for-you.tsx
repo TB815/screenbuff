@@ -1,7 +1,7 @@
 import { track } from "@screenbuff/analytics";
 import { EmptyState, Heading, JustWatchCredit, PickCard } from "@screenbuff/ui";
 import { useEffect } from "react";
-import { YStack } from "tamagui";
+import { XStack } from "tamagui";
 import { ErrorText } from "../components/ErrorText";
 import { usePicks } from "../components/home/usePicks";
 import { Loading, Unavailable } from "../components/LoadStates";
@@ -26,12 +26,12 @@ export default function ForYou() {
         <EmptyState title="Nothing bold yet">Rate a few more titles and check back tomorrow.</EmptyState>
       ) : null}
       {result && picks.length > 0 ? (
-        <YStack gap={24} alignItems="flex-start">
+        <XStack gap={16} flexWrap="wrap" alignItems="flex-start">
           {picks.map((pick) => {
             const { key, ...card } = cardProps(pick);
             return <PickCard key={key} {...card} />;
           })}
-        </YStack>
+        </XStack>
       ) : null}
       <JustWatchCredit />
     </Scroller>

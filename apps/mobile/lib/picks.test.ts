@@ -1,6 +1,6 @@
 import type { RecPick } from "@screenbuff/db";
 import { describe, expect, it } from "vitest";
-import { visiblePicks, withId, withoutId } from "./picks";
+import { noneRemoved, visiblePicks, withId, withoutId } from "./picks";
 
 const pick = (id: number) => ({ title: { id } }) as unknown as RecPick;
 
@@ -13,6 +13,13 @@ describe("picks state helpers", () => {
     const c = withoutId(b, 3);
     expect([...b]).toEqual([3]);
     expect(c.size).toBe(0);
+  });
+
+  it("shows a restored title again once the hidden set is reset", () => {
+    const picks = [pick(1), pick(2)];
+    const removed = withId(noneRemoved(), 2);
+    expect(visiblePicks(picks, removed)).toHaveLength(1);
+    expect(visiblePicks(picks, noneRemoved())).toHaveLength(2);
   });
 
   it("hides removed cards and brings one back when its id is removed from the set", () => {

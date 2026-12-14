@@ -15,7 +15,7 @@ import type { PickCardProps } from "@screenbuff/ui";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { supabase } from "../../lib/supabase";
-import { PICK_FAILED, visiblePicks, withId, withoutId } from "../../lib/picks";
+import { noneRemoved, PICK_FAILED, visiblePicks, withId, withoutId } from "../../lib/picks";
 
 type Mark = "not_interested" | "already_seen";
 
@@ -60,6 +60,9 @@ export function usePicks(which: "home" | "bold") {
 
   useFocusEffect(
     useCallback(() => {
+      // Coming back into view (say after an Undo in Hidden from picks): start from what the
+      // server says. Not cleared inside load(), so a load overlapping a hide can't bring the card back.
+      setRemoved(noneRemoved());
       void load();
     }, [load]),
   );

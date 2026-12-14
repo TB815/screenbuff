@@ -10,6 +10,11 @@ export const MARK_LABELS: Record<HiddenPick["mark"], string> = {
   already_seen: "Already seen",
 };
 
+/** Nothing hidden on this screen yet (what a screen starts from each time it comes into view). */
+export function noneRemoved(): ReadonlySet<number> {
+  return new Set();
+}
+
 /** The set with `id` added (a new set; the old one is left alone). */
 export function withId(set: ReadonlySet<number>, id: number): ReadonlySet<number> {
   return new Set(set).add(id);

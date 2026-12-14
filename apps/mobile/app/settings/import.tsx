@@ -148,7 +148,9 @@ export default function ImportScreen() {
             reported.current.add(id);
             track("import_completed", { source: source ?? "unknown", items: next.applied });
             // Rebuild picks now from the imported history, not at the next nightly run.
-            void kickPicks(client);
+            void kickPicks(client).then((state) => {
+              if (state === "failed") console.warn("Couldn't rebuild picks after import");
+            });
           }
         }
       } catch {
