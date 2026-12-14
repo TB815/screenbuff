@@ -297,6 +297,79 @@ SEO ("search engine optimization") just means making the site easy for Google an
 - **Phone share panel:** Share and Copy link (`expo-clipboard`, added 2026-12-12; it copies the same page address as the website). There's no "Save image" button (`expo-media-library` isn't installed): the system share sheet offers Save Image instead. Adding `expo-clipboard` means phones need a new app build to get Copy link.
 - **Tests:** the Maestro flow `stats_and_share.yaml` was written but not run on a local machine; CI's `mobile-e2e` runs it. It doesn't cover Wrapped, because its fresh test user has no logs.
 
+## Recommendations (piece 6)
+
+Piece 6 adds personal picks. Home shows a "Picked for you" row, "Want something bolder?" opens the "Something different" page, every title page has "More like this", and people can hide titles with "Not interested" or "Already seen" (and undo that under Settings, "Hidden from picks"). Plan: `docs/superpowers/plans/2026-12-13-recommendations.md`. Design: `docs/superpowers/specs/2026-12-12-recommendations-design.md`.
+
+### How it works, in plain words
+
+Each title gets a "fingerprint": a list of numbers, made by OpenAI from the title's description, genres and keywords, that captures what it feels like. Titles with similar fingerprints feel alike. A person's picks are the titles whose fingerprints sit close to the ones they rated highly (and far from the ones they rated low). Nothing a person writes is sent to OpenAI, only public information about titles.
+
+### What runs when
+
+- **Every night at 10:30 UTC** (after the catalog refresh), the GitHub job `recs-nightly` wakes up the `recs` function. In order, it: grows the pool of titles that can be suggested; fetches extra details and "where to watch" data from TMDB; makes new fingerprints; and builds picks for people who opened Home in the last 30 days.
+- **It does its stages in order, and a lot of work fits in one go but not unlimited work.** The function works for about 100 seconds, then calls itself again, up to 40 times a night. The first nights, or right after someone imports a huge history, there can be more work than that. Then fingerprints and picks for some people can arrive a night late. Nobody is stuck meanwhile: when a person opens Home, the app asks for a fresh build for that person (at most once every 10 minutes each), so active people's picks stay fresh anyway.
+- **The first nights fill the pool.** Expect "Popular right now" instead of personal picks for everyone until the first fingerprints exist. That is normal.
+- **Picks stay a while.** A pick someone tapped stays on their row for 3 more days, so it doesn't vanish under them.
+
+### The OpenAI key
+
+- The key lives in GitHub as the secret `OPENAI_API_KEY` (already saved). `deploy-db` copies it into Supabase every time it runs. If it isn't saved, `deploy-db` shows a warning and carries on.
+- **Removing the key from GitHub does not remove it from Supabase.** To really take it away, ask Claude.
+- The OpenAI project has a **hard cap of $10 a month**: OpenAI refuses further requests once it is reached. Nothing breaks: fingerprinting just pauses and everything else keeps working.
+- Without a key the whole feature still runs, just without new fingerprints.
+
+### What it costs
+
+Pennies. TMDB calls are included in the TMDB plan (see the open business item about the commercial plan). The OpenAI fingerprints cost a tiny fraction of a cent per title, so even a big first fill is a few cents, and a normal night is far less than that. The OpenAI usage page (platform.openai.com, **Usage**) shows the real number.
+
+### Running it by hand
+
+GitHub, **Actions**, **recs-nightly**, **Run workflow**. It answers at once and keeps working in the background for a few minutes. Do this after adding the OpenAI key, or if the pool looks thin.
+
+### "No fingerprints": what that looks like and what to check
+
+If Home shows "Popular right now" for everyone, even for people who rated many titles, fingerprints are missing. Check, in order:
+
+1. The GitHub secret `OPENAI_API_KEY` exists, and `deploy-db` ran afterwards (it copies the key).
+2. The Supabase function logs for `recs` (Supabase dashboard, **Edge Functions**, **recs**, **Logs**). Logs never contain the key.
+3. The OpenAI usage page: no usage means the key isn't reaching the function; a "limit reached" message means the $10 cap was hit.
+
+Then run `recs-nightly` by hand and look again after a few minutes. If you're stuck, tell Claude what you saw.
+
+### The staff panel and the win rate
+
+In **Moderation**, the **Recommendations** tab shows how well picks do, for the last 30 and 90 days, as totals only (never anyone's name). Rows are **Safe picks** and **Bold picks**. Columns:
+
+- **Win rate:** of the picks that are decided, how many turned into a win. It shows a dash until something is decided.
+- **A win** counts on the day the person logged the title in the app and rated it 3.5 or higher, within 60 days of first being shown it.
+- **A miss** counts on the day its 60 days ran out with no win.
+- **Still open:** picks younger than 60 days with no win yet. They are neither wins nor misses.
+- **Shown, Tapped, Not interested, Already seen** and **Still open** count picks that were first shown in that window.
+- Only things logged in the app count. Imported history never counts as a win.
+- Favorites count as already seen, so a favorite title is never suggested.
+
+### Tuning
+
+The numbers that decide how picky or adventurous picks are sit together at the top of the `recs_build` function (how similar a pick must be, how many picks per liked title, the boost for titles on someone's own services, and so on). Tell Claude what feels off (too samey, too random) and it can change them with a small database update. Changes take effect the next time each person's picks are built.
+
+### Where to watch needs a credit
+
+The where-to-watch information comes from JustWatch through TMDB. Their terms require a credit wherever it shows: "Where to watch: data from JustWatch." The app puts it under every picks row and on the bold page. Never remove it.
+
+### Analytics note
+
+PostHog gets four new events: `pick_tapped`, `pick_dismissed`, `pick_undone` and `bolder_opened` (listed in `docs/analytics/tracking-plan.md`). They replace two older names that were never used, `recommendation_opened` and `recommendation_dismissed`. None carries a username.
+
+### For Claude / developers
+
+- **Migration:** `20261215000000_recommendations.sql` (new tables and functions, plus a `create or replace` of `export_my_data` that keeps every existing key). Needs pgvector: `halfvec(512)` fingerprints in `title_fingerprints`, cosine distance, HNSW index.
+- **Tables:** `recs_pool` (titles eligible to be suggested), `title_extras`, `title_availability`, `title_fingerprints`, `feeling_keywords`, `recs_marks` (Not interested / Already seen), `recs_users` (build state), `recs_picks`, `recs_history` (every shown pick, for the win rate). All private to their owner by RLS; staff see only totals through `recs_stats()`.
+- **Functions:** `recs_build(user)` (tunable constants at its top), `recs_users_to_build` (people who asked for a fresh build first, then the stale active ones), `recs_claim_kick` (once per 10 minutes per person), `get_my_picks`, `tap_pick`, `mark_pick` / `unmark_pick` / `my_hidden_picks`, `more_like_this`, `recs_stats`. Every pick is saved with `method = 'fingerprint_v1'`.
+- **Edge Function** `supabase/functions/recs/index.ts` with the logic in `packages/catalog/src/handlers/recs.ts`. The cron path (header `x-cron-secret`) answers 202 and chains itself (cap 40 runs a night). The person path (their sign-in) is the "kick". `RECS_BUDGET_MS` (default 100 000, allowed 5 000 to 140 000) sets how long one run keeps starting new work. Without `OPENAI_API_KEY` the fingerprint stage is skipped.
+- **Win-rate rulings (R6):** wins are grouped by the day the winning log was created, misses by `first_shown_at + 60 days`; Shown, Tapped, Not interested, Already seen and Still open are grouped by `first_shown_at`. Favorites are in the hidden set (R5).
+- **Known small gaps (deferred):** a rating added after 60 days still counts as a win; rewatches stack a title's weight; adult or removed titles are re-fetched from TMDB every night; a permanently failing build only shows as warnings in the logs; a Home load can wait briefly on a build holding the person's row; `/for-you` isn't in `robots.txt` disallow.
+
 ## Piece 7 go-live
 
 Right after the screens pull request goes live (once `deploy-db` has gone green), check these on the live site and your phone:

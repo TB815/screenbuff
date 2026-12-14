@@ -192,6 +192,35 @@ Accounts A and B, plus `tylerb` for the moderator side.
       a note or message: it's the page's web address (a review, list, profile, or the show for a
       Top 5; Wrapped copies the home page), not the picture's.
 
+## 9b. Recommendations
+
+- [ ] **Personal picks.** On a fresh account, Home shows "Popular right now" with the line about
+      rating a few titles. Rate and log several titles you like (and one you dislike). Open Home
+      again: "Picked for you" appears, and the picks fit your taste. Try it with two or three very
+      different tastes; each gets different picks.
+- [ ] **The reasons are honest.** "Because you loved …" names a title you really rated high. "Same
+      … as …" and "Like …, but …" read sensibly.
+- [ ] **Not interested and Already seen.** Press each on a pick: the card disappears and a gap
+      fills in. Both show up under Settings, "Hidden from picks", with Undo. Undo brings the title
+      back as eligible.
+- [ ] **Something different.** "Want something bolder?" opens the bold page (`/for-you` on the
+      website). The picks are further from your usual taste but still interesting. It is hidden
+      while Home shows the popular fallback.
+- [ ] **More like this.** On a title page, signed out and signed in: the row appears and the
+      titles are related. Signed in, it leaves out titles you logged or marked "Already seen".
+- [ ] **Nothing you've done shows up.** Picks never include a title you logged, put on your
+      watchlist, marked, or one that isn't released yet. A favorite counts as already seen.
+- [ ] **Where to watch.** The labels ("On …", "Rent on …", "Buy on …", "Not streaming") match what
+      the real services show today. "Where to watch: data from JustWatch." appears under every
+      picks row and on the bold page.
+- [ ] **Staff panel.** As `tylerb`, the Moderation "Recommendations" tab shows totals only (Safe
+      picks and Bold picks, last 30 and 90 days), never names or who picked what. A win rate with
+      nothing decided yet shows a dash.
+- [ ] **After an import,** picks turn personal within about a minute of opening Home (the app asks
+      for a fresh build).
+- [ ] **Phones.** The same checks pass on both phones (picks, the two buttons, Hidden from picks,
+      the bold page).
+
 ## 10. Import and export
 
 - [ ] **A big import finishes on its own.** Import a file with a few thousand entries, including
@@ -251,7 +280,6 @@ Accounts A and B, plus `tylerb` for the moderator side.
 
 Add their checks here as each piece is finished:
 
-- [ ] **Recommendations (piece 6):** personalized picks make sense for a few different tastes.
 - [ ] **Streaming, showtimes and box office (piece 8):** where-to-stream matches the real
       services; showtimes and ticket links work near you; box office numbers show.
 - [ ] **Supporter tier and feature board (piece 9):** subscribing and cancelling work (with the

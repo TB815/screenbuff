@@ -99,6 +99,8 @@ Each chart has a one-line description. Charts for features that aren't built yet
 | `pick_undone` | Taps Undo in "Hidden from picks" | `mark`: `not_interested`, `already_seen` |
 | `bolder_opened` | Opens "Something different" (the bold picks) | — |
 
+The older placeholder events `recommendation_opened` and `recommendation_dismissed` were never used. The four events above replace them, so ignore those two names if they show up in PostHog.
+
 ### Sharing and Wrapped (piece 7)
 
 | Moment | When it's counted | Details |
