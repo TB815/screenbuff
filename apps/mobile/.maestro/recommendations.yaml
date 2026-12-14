@@ -28,17 +28,7 @@ name: recommendations
     timeout: 20000
 
 # Settings live on the Profile tab.
-- tapOn:
-    id: "tab-profile"
-- scrollUntilVisible:
-    element: "Account settings"
-    direction: DOWN
-    timeout: 40000
-- tapOn: "Account settings"
-- extendedWaitUntil:
-    visible: "Your account"
-    timeout: 15000
-- assertVisible: "Your account"
+- runFlow: common/open_account_settings.yaml
 - scrollUntilVisible:
     element: "Hidden from picks"
     direction: DOWN

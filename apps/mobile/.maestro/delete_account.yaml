@@ -21,18 +21,7 @@ name: delete_account
     visible: ${'Welcome, @' + output.id}
     timeout: 15000
 # Settings live on the Profile tab.
-- tapOn:
-    id: "tab-profile"
-# Below your profile and diary.
-- scrollUntilVisible:
-    element: "Account settings"
-    direction: DOWN
-    timeout: 40000
-- tapOn: "Account settings"
-- extendedWaitUntil:
-    visible: "Your account"
-    timeout: 15000
-- assertVisible: "Your account"
+- runFlow: common/open_account_settings.yaml
 # The import and download buttons push it down the screen on a small phone.
 - scrollUntilVisible:
     element: "Delete my account"
