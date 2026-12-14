@@ -24,6 +24,7 @@ import { useCallback, useRef, useState } from "react";
 import { XStack, YStack } from "tamagui";
 import { Bell } from "../../components/Bell";
 import { FriendsFeed, loadFeed } from "../../components/home/FriendsFeed";
+import { PicksSection } from "../../components/home/PicksSection";
 import { Loading, Unavailable } from "../../components/LoadStates";
 import { Scroller } from "../../components/Scroller";
 import { useAuth } from "../../lib/auth";
@@ -162,6 +163,9 @@ export default function Home() {
         />
       ) : null}
       {!data && !failed ? <Loading /> : null}
+
+      {/* A failure here hides only this row, never the rest of Home. */}
+      <PicksSection />
 
       {recent.length > 0 ? (
         <YStack gap={8}>

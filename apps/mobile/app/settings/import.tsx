@@ -5,6 +5,7 @@ import {
   getLatestImport,
   getUnmatched,
   IMPORT_POLL_MS,
+  kickPicks,
   ImportError,
   importSummary,
   skipItem,
@@ -146,6 +147,8 @@ export default function ImportScreen() {
           if (sawRunning.current.has(id) && !reported.current.has(id)) {
             reported.current.add(id);
             track("import_completed", { source: source ?? "unknown", items: next.applied });
+            // Rebuild picks now from the imported history, not at the next nightly run.
+            void kickPicks(client);
           }
         }
       } catch {

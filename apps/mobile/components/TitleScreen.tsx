@@ -4,6 +4,7 @@ import {
   formatRating,
   getBestEpisodes,
   getMyEpisodeWatches,
+  getMoreLikeThis,
   getMyLogsForTitle,
   getTop5,
   likeReview,
@@ -28,6 +29,7 @@ import {
   type Log,
   type RatingSummary,
   type SeasonWithEpisodes,
+  type TitleCard,
   type TitleDetail,
   type TitleReview,
   type TitleRow,
@@ -43,6 +45,7 @@ import {
   episodeCode,
   Heading,
   Poster,
+  PosterRow,
   RatingDisplay,
   ReviewCard,
   Tabs,
@@ -82,6 +85,8 @@ interface TitleData {
   watchedEpisodeIds: number[];
   /** Whether it is on their watchlist. */
   onWatchlist: boolean;
+  /** Titles with a similar feel (empty when they couldn't load). */
+  moreLikeThis: TitleCard[];
 }
 
 /** Everything the screen shows, loaded the same way as the web's title page (titleRoute.tsx). */
@@ -102,12 +107,14 @@ async function loadTitleScreen(
       signedIn ? getMyLogsForTitle(client, title.id) : Promise.resolve<Log[]>([]),
     ]);
     const { showLog } = myTitleLogs(myLogs, mediaType === "tv");
-    const [myTop5, watched, onWatchlist] = await Promise.all([
+    const [myTop5, watched, onWatchlist, moreLikeThis] = await Promise.all([
       showLog ? getTop5(client, showLog.id) : Promise.resolve<Top5Row[]>([]),
       signedIn && mediaType === "tv"
         ? getMyEpisodeWatches(client, title.id)
         : Promise.resolve(new Set<number>()),
       signedIn ? isOnWatchlist(client, title.id) : Promise.resolve(false),
+      // A failure here only hides the More like this row.
+      getMoreLikeThis(client, title.id).catch((): TitleCard[] => []),
     ]);
     return {
       status: "ok",
@@ -120,6 +127,7 @@ async function loadTitleScreen(
         myTop5,
         watchedEpisodeIds: [...watched],
         onWatchlist,
+        moreLikeThis,
       },
     };
   } catch {
@@ -381,6 +389,25 @@ function TitleBody({
         ) : null}
         {tab === "Details" ? <DetailsTab title={title} /> : null}
       </YStack>
+
+      {data.moreLikeThis.length > 0 ? (
+        <PosterRow
+          title="More like this"
+          items={data.moreLikeThis.map((t) => {
+            const media = t.media_type === "tv" ? "tv" : "movie";
+            return {
+              key: `${t.media_type}:${t.tmdb_id}`,
+              title: t.name,
+              kind: media === "tv" ? "tv" : "film",
+              imageUrl: imageUrl(t.poster_path, "w342"),
+              onPress: () => {
+                track("pick_tapped", { row: "more_like_this", media });
+                router.push(titlePath({ media_type: media, tmdb_id: t.tmdb_id, name: t.name }));
+              },
+            };
+          })}
+        />
+      ) : null}
 
       {logging ? (
         <LogSheet

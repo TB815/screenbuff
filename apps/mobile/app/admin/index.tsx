@@ -2,17 +2,20 @@ import { track } from "@screenbuff/analytics";
 import {
   getQueue,
   getRecent,
+  getRecsStats,
   isStaff,
   MOD_ACTION_LABELS,
   REASON_LABELS,
   STAFF_FAILED,
   timeAgo,
   undo,
+  winRateText,
   type Loaded,
   type QueueCase,
   type RecentAction,
+  type RecsStats,
 } from "@screenbuff/db";
-import { Body, Button, EmptyState, Heading, ModCaseCard, Tabs } from "@screenbuff/ui";
+import { Body, Button, EmptyState, Heading, ModCaseCard, RecsStatsPanel, Tabs } from "@screenbuff/ui";
 import { useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import { XStack, YStack } from "tamagui";
@@ -34,7 +37,7 @@ async function loadAdmin(): Promise<Loaded<AdminData>> {
   return { status: "ok", data: { staff: true, queue, recent } };
 }
 
-const TABS = ["Queue", "Recent actions"];
+const TABS = ["Queue", "Recent actions", "Recommendations"];
 
 /** The moderation queue and Recent actions. Staff only: anyone else is sent back. */
 export default function Admin() {
@@ -105,6 +108,8 @@ function AdminBody({ data, onChanged }: { data: AdminData; onChanged: () => void
             />
           ))}
         </YStack>
+      ) : tab === "Recommendations" ? (
+        <RecsPanel />
       ) : (
         <YStack role="list" aria-label="Recent actions" gap={8}>
           {data.recent.length === 0 ? <Body color="$textMuted">Nothing yet.</Body> : null}
@@ -144,6 +149,35 @@ function AdminBody({ data, onChanged }: { data: AdminData; onChanged: () => void
           })}
         </YStack>
       )}
+    </YStack>
+  );
+}
+
+/** How the safe and bold picks are doing. Loads only when the tab opens. */
+function RecsPanel() {
+  const [stats, setStats] = useState<RecsStats | null>(null);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    let stale = false;
+    getRecsStats(supabase()).then(
+      (loaded) => {
+        if (!stale) setStats(loaded);
+      },
+      () => {
+        if (!stale) setFailed(true);
+      },
+    );
+    return () => {
+      stale = true;
+    };
+  }, []);
+
+  if (failed) return <ErrorText>We couldn&apos;t load this right now.</ErrorText>;
+  if (!stats) return <Loading />;
+  return (
+    <YStack role="region" aria-label="Recommendations">
+      <RecsStatsPanel stats={stats} winRate={winRateText} />
     </YStack>
   );
 }

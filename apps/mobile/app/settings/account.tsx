@@ -67,6 +67,11 @@ export default function AccountSettings() {
           onPress={() => router.push("/settings/profile")}
         />
         <Button
+          label="Hidden from picks"
+          variant="secondary"
+          onPress={() => router.push("/settings/hidden-picks")}
+        />
+        <Button
           label="Follow requests"
           variant="secondary"
           onPress={() => router.push("/settings/requests")}
