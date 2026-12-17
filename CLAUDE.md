@@ -17,10 +17,11 @@ Name chosen 2026-11-19 (working name was "Marquee"); see `docs/naming.md`.
 - Import & export (piece 4) is done and live (2026-12-10). Its plan: `docs/superpowers/plans/2026-12-09-import-export.md`. Its hands-on checks (big import, real Letterboxd/IMDb/Trakt files, phone) wait for the full app test before launch: step 6 of the going-live checklist in `docs/runbook.md`.
 - Safety tools (piece 5 part 1) are done and live (2026-12-11; PRs #18, #20, #19). Moderator account: tylerb. Its plan: `docs/superpowers/plans/2026-12-10-safety-tools.md`. Part 2 (automatic AI checks: OpenAI/Anthropic screening, spoiler detection, review-bomb alerts, Turnstile) needs OpenAI, Anthropic and Cloudflare accounts first.
 - Stats, Wrapped, share cards and SEO (piece 7) is done and live (2026-12-12; PRs #22, #23). Its plan: `docs/superpowers/plans/2026-12-12-stats-wrapped-sharing-seo.md`. Its hands-on checks (real phones, link previews) are in step 6 of the going-live checklist in `docs/runbook.md`; turning on search engines is step 8.
-- Edit profile and username changes (a gap from the original plan) are built, pending merge (2026-12-12). Plan: `docs/superpowers/plans/2026-12-12-profile-editing.md`. Profile pictures wait for piece 5 part 2's image checks.
-- Recommendations (piece 6) is built, pending merge (2026-12-13). Design: `docs/superpowers/specs/2026-12-12-recommendations-design.md`. Plan: `docs/superpowers/plans/2026-12-13-recommendations.md`. The OpenAI key is already saved in GitHub (secret `OPENAI_API_KEY`). Runbook section: "Recommendations (piece 6)".
+- Edit profile and username changes (a gap from the original plan) are done and live (#25). Plan: `docs/superpowers/plans/2026-12-12-profile-editing.md`. Profile pictures wait for piece 5 part 2's image checks.
+- Recommendations (piece 6) is done and live (2026-12-14; PRs #27, #28). Design: `docs/superpowers/specs/2026-12-12-recommendations-design.md`. Plan: `docs/superpowers/plans/2026-12-13-recommendations.md`. The OpenAI key is already saved in GitHub (secret `OPENAI_API_KEY`). Runbook section: "Recommendations (piece 6)".
 - Launch test checklist (go through together near launch): `docs/launch-test-checklist.md`.
-- Still to come: pieces 5 part 2 and 8–10 (listed below). Piece 6 is built and waits to be merged.
+- Where to watch (piece 8) is built, pending merge (2026-12-16): labels on every title page, "My streaming services" in Settings, and the watchlist's "On my services" filter. Design: `docs/superpowers/specs/2026-12-16-where-to-watch-design.md`. Plan: `docs/superpowers/plans/2026-12-16-where-to-watch.md`. No showtimes or streaming-app buttons at launch (Tyler's decisions, 2026-12-14; see the pricing doc).
+- Still to come: pieces 5 part 2, 9 and 10 (listed below). Business items are discussed together once the build is done.
 
 ## Next steps
 1. Business items, which are still open:
@@ -28,8 +29,8 @@ Name chosen 2026-11-19 (working name was "Marquee"); see `docs/naming.md`.
    - Set up the LLC and get a D-U-N-S number.
    - Get trademark clearance from an attorney before filing the LLC (see `docs/naming.md`).
    - Pick a TMDB commercial plan before launch.
-2. Pricing research for streaming data, showtimes, and box office.
+2. Pricing research for streaming data, showtimes and box office: done (2026-12-14), in `docs/business/data-pricing-research.md`.
 3. Write implementation plans one piece at a time (superpowers:writing-plans). Pieces left:
    0 Business/pricing ·
-   5 Moderation (part 2) · 8 Streaming/showtimes/box office ·
+   5 Moderation (part 2) ·
    9 Supporter tier + feature board · 10 Launch prep

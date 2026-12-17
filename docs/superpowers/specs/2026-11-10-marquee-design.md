@@ -67,7 +67,7 @@
 
 ### Discovery
 - Fast, typo-tolerant search across movies, shows, people, users, lists.
-- **Title pages:** poster, trailer, synopsis, cast & crew, community rating + distribution, popular reviews, fan-ranked best episodes (TV), **where to stream**, **playing near you** (showtimes + ticket links), box office (budget + total gross).
+- **Title pages:** poster, trailer, synopsis, cast & crew, community rating + distribution, popular reviews, fan-ranked best episodes (TV), **where to stream** (labels only), box office (budget + total gross). *Update 2026-12-14 (Tyler): "playing near you" (showtimes + ticket links) is not at launch; it is a feature-board idea for later. See `docs/superpowers/specs/2026-12-16-where-to-watch-design.md`.*
 - **Person pages** (actors, directors, writers): full filmography, "you've seen X of Y," filter to unseen.
 - Trending this week, new releases, coming soon.
 - **Personalized recommendations: a flagship feature** (§6).
@@ -106,7 +106,7 @@
 ### Money
 - Free, **no ads**.
 - Optional **supporter tier** (~$3–5/mo): advanced stats, profile themes, supporter badge, early access to features. Future AI features would live here if users ask for them.
-- Ticket affiliate links on showtimes (Fandango / theater programs).
+- Ticket affiliate links on showtimes (Fandango / theater programs): post-launch, with showtimes.
 
 ### Behind the scenes
 - Moderation system (§7), block/mute, accessibility (screen readers, dynamic text), dark mode.
@@ -131,7 +131,7 @@ Tyler asked whether a shared codebase means all platforms update together. **The
 | Rec model service | Python on Modal, retrained nightly |
 | Catalog data | TMDB (commercial license) — titles, posters, cast/crew, seasons/episodes, budget/gross, streaming availability (JustWatch-sourced) |
 | Box office | Budget + gross from TMDB at launch; The Numbers license for weekend charts later, after quote |
-| Showtimes | MovieGlu or International Showtimes (pick after quotes); Gracenote too expensive for now |
+| Showtimes | Not at launch (2026-12-14). If added later: API Cinéma (~€49/mo) or International Showtimes; see the pricing doc |
 | Hosting | Vercel (web) |
 | App builds | Expo EAS (build + submit), EAS Update for OTA fixes |
 | Subscriptions | RevenueCat (in-app) + Stripe (web) |

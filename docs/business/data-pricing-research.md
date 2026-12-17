@@ -4,6 +4,32 @@
 
 Screenbuff needs four kinds of outside data. This page covers what each costs, the catch with each, and what I recommend.
 
+## Update 2026-12-14: piece 8 research and decisions
+
+Researched 2026-12-14 from vendor pages and TMDB staff forum posts. Treat every figure as a quote to confirm in writing.
+
+**Decisions (Tyler, 2026-12-14):**
+
+- **Where to watch = labels only**, from TMDB's free JustWatch-sourced data (JustWatch credit required). No "Watch on Netflix" buttons, so no Streaming Availability API (would be $59/mo).
+- **No showtimes or ticket links at launch.** They become a feature-board idea for supporters.
+- **Box office:** budget and total gross from TMDB (already shown). Weekend charts later, if ever.
+
+**What things cost now:**
+
+| Item | Price found | Change since November |
+|---|---|---|
+| TMDB commercial plan | **$149/mo** under $1M revenue (staff forum posts, Mar 2026); free key allowed until the app earns revenue (Sept 2026) | Confirmed twice by staff; still no official price page |
+| Streaming Availability API (deep links) | Free (1,000 requests/mo), then **$59**, $99, $299/mo | Was $49/$99/$299; the "$29" figure is unconfirmed. Not used. |
+| Watchmode | **$349/mo** (40k credits), $599 (100k) | Was about $249. Not used. |
+| API Cinéma (showtimes, 3,327 US cinemas) | Starter **€49/mo**, Pro €179, Business €499 | Was €12–49. Not at launch. One-person business. |
+| International Showtimes | €149 / €299 per month per market | Unchanged; ticket links may need the quoted Enterprise tier |
+| Ticket affiliates (Fandango, Atom) | Fandango about $0.10/ticket, possibly paused; Atom terms private | Treat as about $0 income |
+| Weekend box office charts | The Numbers via OpusData, **from about $150/mo** (start-ups); the $15 Pro plan forbids app use | New |
+
+**Launch cost for outside data: about $0/mo** until the supporter tier charges anyone; then TMDB's $149/mo.
+
+**Open questions for TMDB (email held until the business discussion):** the price, free-until-revenue, whether sending TMDB descriptions to OpenAI for recommendation fingerprints counts as restricted AI use (TMDB's 2023 terms say AI/ML training or validation needs a written agreement), the exact JustWatch credit, the six-month caching rule, and any startup grace period.
+
 ## Update 2026-12-12
 
 - **No TMDB bill before revenue.** In a September 2026 forum reply, TMDB staff said an app earning no revenue can use the free developer key, and can upgrade to the commercial plan once it starts earning. So the commercial plan starts with the supporter tier, not on launch day. Staff gave no price; the $149/mo figure is still unconfirmed.

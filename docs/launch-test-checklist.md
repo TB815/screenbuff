@@ -74,7 +74,11 @@ Use the unused email from step 0.
       Screenbuff…"; signed in, it says "Pick your Top 5" and opens the show.
 - [ ] **Person page:** full filmography, "you've seen X of Y", the filter to unseen titles.
 - [ ] **TMDB credit** shows in the footer (and the official TMDB logo, once swapped in).
-- [ ] **Where to stream / playing near you / box office** (once piece 8 is built).
+- [ ] **Where to watch** (piece 8) on several movie and TV pages: the lines match what the real
+      services show today; your own services say "· one of your services"; something not streaming
+      says "Not streaming right now."; the JustWatch credit shows. Same on the phone.
+- [ ] **Budget and box office** show in a movie's Details tab when TMDB knows them, and are hidden
+      when it doesn't. (No showtimes or ticket links at launch: Tyler's decision, 2026-12-14.)
 
 ## 4. Logging, rating and reviewing
 
@@ -280,8 +284,9 @@ Accounts A and B, plus `tylerb` for the moderator side.
 
 Add their checks here as each piece is finished:
 
-- [ ] **Streaming, showtimes and box office (piece 8):** where-to-stream matches the real
-      services; showtimes and ticket links work near you; box office numbers show.
+- [ ] **Where to watch (piece 8):** Settings > "My streaming services" changes your services (web
+      and phone), and title pages update to match; the watchlist's "On my services" filter shows
+      only what streams on your services, and points you to pick services if you have none.
 - [ ] **Supporter tier and feature board (piece 9):** subscribing and cancelling work (with the
       payment provider's test cards first); the supporter badge appears; suggesting and
       upvoting features works; you can mark items planned, in progress or shipped.

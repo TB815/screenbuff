@@ -370,6 +370,20 @@ PostHog gets four new events: `pick_tapped`, `pick_dismissed`, `pick_undone` and
 - **Win-rate rulings (R6):** wins are grouped by the day the winning log was created, misses by `first_shown_at + 60 days`; Shown, Tapped, Not interested, Already seen and Still open are grouped by `first_shown_at`. Favorites are in the hidden set (R5).
 - **Known small gaps (deferred):** a rating added after 60 days still counts as a win; rewatches stack a title's weight; adult or removed titles are re-fetched from TMDB every night; a permanently failing build only shows as warnings in the logs; a Home load can wait briefly on a build holding the person's row; `/for-you` isn't in `robots.txt` disallow.
 
+## Where to watch (piece 8)
+
+Every movie and TV page has a **Where to watch** section: your own services first ("On Netflix · one of your services"), then other services streaming it, then where to rent or buy, or "Not streaming right now." These are labels only. There are no buttons that open the streaming apps (your decision: labels are enough, and it saves about $59 a month).
+
+- **Where the data comes from:** TMDB's free "watch providers" data, which TMDB gets from JustWatch. TMDB requires crediting JustWatch wherever it shows, so "Where to watch: data from JustWatch." sits under the section. Don't remove it.
+- **When it refreshes:** whenever a title's page is opened and its details are older than a week, and every night for titles in the recommendations pool, on anyone's watchlist, or opened before.
+- **Changing services:** Settings > "My streaming services" (website and phone) opens the same screen as sign-up.
+- **Watchlist filter:** on your own watchlist, "On my services" shows only what streams on your services.
+- **Not at launch, on purpose:** showtimes ("Playing near you") and ticket links. They would cost about $55 a month and earn almost nothing from tickets; they are an idea for the supporter feature board. Weekend box office charts also wait (about $150 a month). Budget and total gross already show in a movie's Details tab. See `docs/business/data-pricing-research.md`.
+
+#### For Claude / developers
+
+- Rows live in `title_availability` (US). The catalog function stores them with `catalog_set_availability` right after `catalog_upsert` (failure is logged, never fails the page). Reads: `where_to_watch(title)` (anon + signed in; `mine` marks your services) and `get_watchlist_on_my_services(...)` (own watchlist only). `recs_extras_todo` includes watchlist titles. Migration: `20261217000000_where_to_watch.sql`.
+
 ## Piece 7 go-live
 
 Right after the screens pull request goes live (once `deploy-db` has gone green), check these on the live site and your phone:
