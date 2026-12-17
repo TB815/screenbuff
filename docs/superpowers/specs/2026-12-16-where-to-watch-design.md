@@ -10,8 +10,8 @@ watch this tonight?" at a glance, and the watchlist should narrow to what's watc
 
 ## Decisions (Tyler, 2026-12-14)
 
-- **Labels, not buttons.** No "Watch on Netflix" buttons that open streaming apps (saves the
-  Streaming Availability API, $59/mo). Labels come from TMDB's free, JustWatch-sourced data, with
+- **Labels, not buttons.** No "Watch on Netflix" buttons that open streaming apps (avoids a paid
+  deep-link data service). Labels come from TMDB's free, JustWatch-sourced data, with
   the JustWatch credit TMDB requires.
 - **No showtimes at launch.** "Playing near you" and ticket links become an idea for the supporter
   feature board (piece 9), built when there is demand and money for it.

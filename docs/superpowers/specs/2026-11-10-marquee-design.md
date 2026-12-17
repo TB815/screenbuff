@@ -10,10 +10,7 @@
 
 **What it is:** a social app where film and TV buffs log, rate, review, and share **both movies and TV shows** in one place.
 
-**Why now:** In November 2026 the New York Times Company entered exclusive talks to buy Letterboxd for about $330M, more than 20x its projected ~$15M 2026 earnings. A24, Netflix, Sony, Skydance, TPG, and Alexis Ohanian were also reportedly interested. Two takeaways:
-
-1. **This category is valuable to buyers.** Tyler's goal is a long bet to build a large, loyal audience and **eventually sell the company**. Early revenue is secondary.
-2. **Some Letterboxd users are uneasy.** The common reaction is "resigned relief," but users fear ads, data collection, price increases, a forced NYT account, and losing the independent vibe. A vocal minority says it will leave. **This is a window, not a mass exodus.** The product has to be ready to catch people when the NYT makes an unpopular change.
+**Why now:** Letterboxd is being sold to a large media company, and some of its users are uneasy about what comes next. Screenbuff aims to be ready to welcome them. Business goals and the full reasoning are in (the private strategy notes, `G:\Screenbuff-private\strategy-and-costs.md`, outside the repo).
 
 **The hook:** Letterboxd is movies-only, and TV support is its most-requested missing feature. Screenbuff is the one home for both. Its signature TV feature is **whole-show reviews with a ranked Top 5 episodes**, which adds up into **fan-ranked best-episode lists** for every show.
 
@@ -48,7 +45,7 @@
 ## 3. Constraints
 
 - **Tyler has no coding experience** and relies entirely on Claude to build and maintain it. Favor boring, well-documented, managed services; fewer moving parts; strong automated tests; safe deploys.
-- **Solo founder, between jobs.** Keep fixed monthly costs low (target ~$50–150/mo pre-traction, excluding data-license costs still to be quoted).
+- **Solo founder.** Keep fixed monthly costs low (budget target in (the private strategy notes, `G:\Screenbuff-private\strategy-and-costs.md`, outside the repo)).
 - **No existing audience, no on-camera presence.** Distribution must come from the product, creators, SEO, and faceless content.
 - **Tyler is the only moderator at launch**, so moderation tools must be fast for one person, phone-friendly, and AI-presorted.
 - **Data licensing:** TMDB requires a paid commercial license. Box office (The Numbers) and showtimes (MovieGlu / International Showtimes) are paid. Get quotes before committing.
@@ -105,7 +102,7 @@
 
 ### Money
 - Free, **no ads**.
-- Optional **supporter tier** (~$3–5/mo): advanced stats, profile themes, supporter badge, early access to features. Future AI features would live here if users ask for them.
+- Optional **supporter tier** (price to be decided): advanced stats, profile themes, supporter badge, early access to features. Future AI features would live here if users ask for them.
 - Ticket affiliate links on showtimes (Fandango / theater programs): post-launch, with showtimes.
 
 ### Behind the scenes
@@ -131,7 +128,7 @@ Tyler asked whether a shared codebase means all platforms update together. **The
 | Rec model service | Python on Modal, retrained nightly |
 | Catalog data | TMDB (commercial license) — titles, posters, cast/crew, seasons/episodes, budget/gross, streaming availability (JustWatch-sourced) |
 | Box office | Budget + gross from TMDB at launch; The Numbers license for weekend charts later, after quote |
-| Showtimes | Not at launch (2026-12-14). If added later: API Cinéma (~€49/mo) or International Showtimes; see the private pricing notes |
+| Showtimes | Not at launch (2026-12-14). If added later, a showtimes provider; see the private pricing notes |
 | Hosting | Vercel (web) |
 | App builds | Expo EAS (build + submit), EAS Update for OTA fixes |
 | Subscriptions | RevenueCat (in-app) + Stripe (web) |
@@ -180,7 +177,7 @@ Layered so it's good on day one with no community data and gets better as usage 
 3. **Built-in sharing loops:** share cards, Wrapped.
 4. **SEO:** server-rendered public pages, especially per-show **fan-ranked best episodes**, plus reviews, lists, profiles, person pages.
 5. **Reddit and forums (written, never spam):** genuinely helpful posts in r/television, r/movies, and show subreddits.
-6. **Launch timing:** line up with a major series finale or awards season; keep "switch from Letterboxd in one tap" messaging ready for the moment the NYT makes an unpopular change (ads, forced NYT login, price hikes).
+6. **Launch timing:** line up with a major series finale or awards season; keep "switch from Letterboxd in one tap" messaging ready.
 
 ## 9. Success looks like
 

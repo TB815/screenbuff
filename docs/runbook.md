@@ -316,7 +316,7 @@ Each title gets a "fingerprint": a list of numbers, made by OpenAI from the titl
 
 - The key lives in GitHub as the secret `OPENAI_API_KEY` (already saved). `deploy-db` copies it into Supabase every time it runs. If it isn't saved, `deploy-db` shows a warning and carries on.
 - **Removing the key from GitHub does not remove it from Supabase.** To really take it away, ask Claude.
-- The OpenAI project has a **hard cap of $10 a month**: OpenAI refuses further requests once it is reached. Nothing breaks: fingerprinting just pauses and everything else keeps working.
+- The OpenAI project has a **hard monthly spending cap** (the amount is in the private strategy notes): OpenAI refuses further requests once it is reached. Nothing breaks: fingerprinting just pauses and everything else keeps working.
 - Without a key the whole feature still runs, just without new fingerprints.
 
 ### What it costs
@@ -333,7 +333,7 @@ If Home shows "Popular right now" for everyone, even for people who rated many t
 
 1. The GitHub secret `OPENAI_API_KEY` exists, and `deploy-db` ran afterwards (it copies the key).
 2. The Supabase function logs for `recs` (Supabase dashboard, **Edge Functions**, **recs**, **Logs**). Logs never contain the key.
-3. The OpenAI usage page: no usage means the key isn't reaching the function; a "limit reached" message means the $10 cap was hit.
+3. The OpenAI usage page: no usage means the key isn't reaching the function; a "limit reached" message means the monthly cap was hit.
 
 Then run `recs-nightly` by hand and look again after a few minutes. If you're stuck, tell Claude what you saw.
 
@@ -372,13 +372,13 @@ PostHog gets four new events: `pick_tapped`, `pick_dismissed`, `pick_undone` and
 
 ## Where to watch (piece 8)
 
-Every movie and TV page has a **Where to watch** section: your own services first ("On Netflix · one of your services"), then other services streaming it, then where to rent or buy, or "Not streaming right now." These are labels only. There are no buttons that open the streaming apps (your decision: labels are enough, and it saves about $59 a month).
+Every movie and TV page has a **Where to watch** section: your own services first ("On Netflix · one of your services"), then other services streaming it, then where to rent or buy, or "Not streaming right now." These are labels only. There are no buttons that open the streaming apps (your decision: labels are enough, and it avoids a paid data service).
 
 - **Where the data comes from:** TMDB's free "watch providers" data, which TMDB gets from JustWatch. TMDB requires crediting JustWatch wherever it shows, so "Where to watch: data from JustWatch." sits under the section. Don't remove it.
 - **When it refreshes:** whenever a title's page is opened and its details are older than a week, and every night for titles in the recommendations pool, on anyone's watchlist, or opened before.
 - **Changing services:** Settings > "My streaming services" (website and phone) opens the same screen as sign-up.
 - **Watchlist filter:** on your own watchlist, "On my services" shows only what streams on your services.
-- **Not at launch, on purpose:** showtimes ("Playing near you") and ticket links. They would cost about $55 a month and earn almost nothing from tickets; they are an idea for the supporter feature board. Weekend box office charts also wait (about $150 a month). Budget and total gross already show in a movie's Details tab. See the private pricing notes (`G:\Screenbuff-private\business\data-pricing-research.md`, outside the repo).
+- **Not at launch, on purpose:** showtimes ("Playing near you") and ticket links. They would add a monthly data cost and earn almost nothing from tickets; they are an idea for the supporter feature board. Weekend box office charts also wait (they need a paid license). Budget and total gross already show in a movie's Details tab. See the private pricing notes (`G:\Screenbuff-private\business\data-pricing-research.md`, outside the repo).
 
 #### For Claude / developers
 
