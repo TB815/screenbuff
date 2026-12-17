@@ -1,6 +1,7 @@
 // What the Edge Function handlers need from the database. The Deno wrappers in
 // supabase/functions implement this with a service-role Supabase client; tests use a fake.
 import type {
+  AvailabilityRow,
   CatalogBundle,
   CatalogStub,
   FilmographyCreditRow,
@@ -45,6 +46,8 @@ export type CatalogDb = {
   upsertPerson(payload: PersonPayload): Promise<number | null>;
   replaceList(listKey: CatalogListKey, titleIds: number[]): Promise<void>;
   upsertProviders(rows: ProviderRow[]): Promise<void>;
+  /** public.catalog_set_availability: replaces the title's US where-to-watch rows. */
+  setAvailability(titleId: number, rows: AvailabilityRow[]): Promise<void>;
 };
 
 export type HandlerResult<T> = { status: number; body: T };

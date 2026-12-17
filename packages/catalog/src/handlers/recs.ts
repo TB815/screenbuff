@@ -6,6 +6,7 @@
 // - a signed-in person asking for their picks now (handleRecsKick), at most once every 10 minutes.
 // Logs never include user ids.
 import { fingerprintText, textMd5 } from "../fingerprint.ts";
+import { availabilityRows } from "../map.ts";
 import { EMBEDDING_MODEL, type Embedder } from "../openai.ts";
 import { TmdbError, type Tmdb } from "../tmdb.ts";
 import type { CatalogStub, ExtrasRow, MediaType, TitleExtras } from "../types.ts";
@@ -89,12 +90,7 @@ export function extrasRow(titleId: number, e: TitleExtras): ExtrasRow {
     keywords: e.keywords,
     origin_countries: e.originCountries,
     fingerprint_text: fingerprintText(e),
-    availability: e.availability.map((a) => ({
-      provider_id: a.providerId,
-      provider_name: a.providerName,
-      kind: a.kind,
-      display_priority: a.displayPriority,
-    })),
+    availability: availabilityRows(e.availability),
   };
 }
 

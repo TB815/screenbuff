@@ -21,7 +21,7 @@ describe("createTmdb", () => {
     const u = new URL(url);
     expect(u.pathname).toBe("/3/movie/693134");
     expect(u.searchParams.get("language")).toBe("en-US");
-    expect(u.searchParams.get("append_to_response")).toBe("credits,videos,release_dates");
+    expect(u.searchParams.get("append_to_response")).toBe("credits,videos,release_dates,watch/providers");
     expect((init.headers as Record<string, string>).Authorization).toBe("Bearer tok");
   });
 
@@ -97,6 +97,7 @@ describe("createTmdb", () => {
     const b = await tmdb.show(1396);
     expect(fetchFn).toHaveBeenCalledTimes(1 + Math.ceil(seasons.length / 20));
     expect(calls[0]).toContain("aggregate_credits");
+    expect(new URL(`https://x${calls[0]}`).searchParams.get("append_to_response")).toContain("watch/providers");
     expect(b.seasons.length).toBe(seasons.length);
     expect(b.episodes.length).toBe(seasons.length);
   });

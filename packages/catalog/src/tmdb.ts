@@ -120,11 +120,11 @@ export function createTmdb(options: TmdbOptions): Tmdb {
 
   return {
     async movie(id) {
-      return mapMovie(await get(`/movie/${id}`, { append_to_response: "credits,videos,release_dates" }));
+      return mapMovie(await get(`/movie/${id}`, { append_to_response: "credits,videos,release_dates,watch/providers" }));
     },
 
     async show(id) {
-      const json = await get(`/tv/${id}`, { append_to_response: "aggregate_credits,content_ratings,videos" });
+      const json = await get(`/tv/${id}`, { append_to_response: "aggregate_credits,content_ratings,videos,watch/providers" });
       const numbers: number[] = (Array.isArray(json.seasons) ? json.seasons : [])
         .map((s: { season_number?: unknown }) => s.season_number)
         .filter((n: unknown): n is number => typeof n === "number");
