@@ -1,6 +1,6 @@
 # Screenbuff — Movie & TV Social Logging App (Design)
 
-> **Name:** Screenbuff (chosen 2026-11-19, replacing the working name "Marquee"). See `docs/naming.md`. Still keep the name in one config/constant so it's cheap to change if the trademark attorney's search turns something up.
+> **Name:** Screenbuff (chosen 2026-11-19, replacing the working name "Marquee"). See the private naming notes (`G:\Screenbuff-private\naming.md`, outside the repo). Still keep the name in one config/constant so it's cheap to change if the trademark attorney's search turns something up.
 >
 > **Date:** 2026-11-10 · **Owner:** Tyler Brown · **Status:** Draft for approval
 
@@ -131,7 +131,7 @@ Tyler asked whether a shared codebase means all platforms update together. **The
 | Rec model service | Python on Modal, retrained nightly |
 | Catalog data | TMDB (commercial license) — titles, posters, cast/crew, seasons/episodes, budget/gross, streaming availability (JustWatch-sourced) |
 | Box office | Budget + gross from TMDB at launch; The Numbers license for weekend charts later, after quote |
-| Showtimes | Not at launch (2026-12-14). If added later: API Cinéma (~€49/mo) or International Showtimes; see the pricing doc |
+| Showtimes | Not at launch (2026-12-14). If added later: API Cinéma (~€49/mo) or International Showtimes; see the private pricing notes |
 | Hosting | Vercel (web) |
 | App builds | Expo EAS (build + submit), EAS Update for OTA fixes |
 | Subscriptions | RevenueCat (in-app) + Stripe (web) |

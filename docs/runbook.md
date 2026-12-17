@@ -378,7 +378,7 @@ Every movie and TV page has a **Where to watch** section: your own services firs
 - **When it refreshes:** whenever a title's page is opened and its details are older than a week, and every night for titles in the recommendations pool, on anyone's watchlist, or opened before.
 - **Changing services:** Settings > "My streaming services" (website and phone) opens the same screen as sign-up.
 - **Watchlist filter:** on your own watchlist, "On my services" shows only what streams on your services.
-- **Not at launch, on purpose:** showtimes ("Playing near you") and ticket links. They would cost about $55 a month and earn almost nothing from tickets; they are an idea for the supporter feature board. Weekend box office charts also wait (about $150 a month). Budget and total gross already show in a movie's Details tab. See `docs/business/data-pricing-research.md`.
+- **Not at launch, on purpose:** showtimes ("Playing near you") and ticket links. They would cost about $55 a month and earn almost nothing from tickets; they are an idea for the supporter feature board. Weekend box office charts also wait (about $150 a month). Budget and total gross already show in a movie's Details tab. See the private pricing notes (`G:\Screenbuff-private\business\data-pricing-research.md`, outside the repo).
 
 #### For Claude / developers
 
