@@ -29,7 +29,11 @@ name: where_to_watch
     direction: DOWN
     timeout: 20000
 
-# Settings: change your services.
+# Settings: change your services. Back to Home first (a title screen hides the tab bar).
+- openLink: "screenbuff://home"
+- extendedWaitUntil:
+    visible: "What did you watch?"
+    timeout: 20000
 - runFlow: common/open_account_settings.yaml
 - scrollUntilVisible:
     element: "My streaming services"
