@@ -47,6 +47,7 @@ export type AnalyticsEvent =
   | "pick_dismissed"
   | "pick_undone"
   | "bolder_opened"
+  | "watchlist_filtered"
   // Sharing and Wrapped (piece 7)
   | "stats_viewed"
   | "wrapped_opened"

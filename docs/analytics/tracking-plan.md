@@ -98,6 +98,7 @@ Each chart has a one-line description. Charts for features that aren't built yet
 | `pick_dismissed` | Taps "Not interested" or "Already seen" on a pick | `row`: `safe`, `bold`, `popular`; `mark`: `not_interested`, `already_seen` |
 | `pick_undone` | Taps Undo in "Hidden from picks" | `mark`: `not_interested`, `already_seen` |
 | `bolder_opened` | Opens "Something different" (the bold picks) | — |
+| `watchlist_filtered` | Turns on "On my services" on their watchlist | — |
 
 The older placeholder events `recommendation_opened` and `recommendation_dismissed` were never used. The four events above replace them, so ignore those two names if they show up in PostHog.
 

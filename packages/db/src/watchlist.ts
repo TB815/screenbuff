@@ -41,6 +41,38 @@ export async function isOnWatchlist(client: ScreenbuffClient, titleId: number): 
 }
 
 /**
+ * Your own watchlist, narrowed to titles streaming on one of your services (newest first, same
+ * cursor as the plain list). Who it is for comes from the sign-in, not from a user id.
+ */
+async function getWatchlistOnMyServices(
+  client: ScreenbuffClient,
+  options: { before?: WatchlistCursor; limit?: number },
+): Promise<WatchlistCard[]> {
+  const { before, limit } = options;
+  if (before && (!isIsoTimestamp(before.addedAt) || !Number.isInteger(before.titleId))) {
+    throw new Error("invalid_watchlist_cursor");
+  }
+  const { data, error } = await client.rpc("get_watchlist_on_my_services", {
+    p_limit: limit ?? 50,
+    ...(before ? { p_before_added_at: before.addedAt, p_before_title: before.titleId } : {}),
+  });
+  if (error) throw error;
+  const rows = data ?? [];
+  if (rows.length === 0) return [];
+  const ids = rows.map((r) => r.title_id);
+  const { data: titles, error: titlesError } = await client
+    .from("titles")
+    .select(TITLE_CARD_COLUMNS)
+    .in("id", ids);
+  if (titlesError) throw titlesError;
+  const byId = new Map((titles as unknown as TitleCard[]).map((t) => [t.id, t]));
+  return rows.flatMap((r) => {
+    const title = byId.get(r.title_id);
+    return title ? [{ ...title, addedAt: r.added_at }] : [];
+  });
+}
+
+/**
  * A person's watchlist, most recently added first. Pass the last card of a page as `before` to
  * get the next page (the cursor holds the title id too, so titles added in the same instant are
  * never skipped or repeated).
@@ -48,8 +80,9 @@ export async function isOnWatchlist(client: ScreenbuffClient, titleId: number): 
 export async function getWatchlist(
   client: ScreenbuffClient,
   userId: string,
-  options: { before?: WatchlistCursor; limit?: number } = {},
+  options: { before?: WatchlistCursor; limit?: number; onMyServices?: boolean } = {},
 ): Promise<WatchlistCard[]> {
+  if (options.onMyServices) return getWatchlistOnMyServices(client, options);
   let query = client
     .from("watchlist")
     .select(`added_at, title:titles!inner(${TITLE_CARD_COLUMNS})`)
