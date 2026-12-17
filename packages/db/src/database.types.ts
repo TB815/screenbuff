@@ -1210,6 +1210,9 @@ isOneToOne: false
 "catalog_replace_list":
 { Args: { "list_key": string,"title_ids": (number)[] }; Returns: undefined
                            },
+"catalog_set_availability":
+{ Args: { "p_rows": Json,"p_title": number }; Returns: number
+                           },
 "catalog_slug":
 { Args: { "input": string }; Returns: string
                            },
@@ -1298,6 +1301,11 @@ isOneToOne: false
                            },
 "get_my_picks":
 { Args: { "p_limit"?: number,"p_row": string }; Returns: Json
+                           },
+"get_watchlist_on_my_services":
+{ Args: { "p_before_added_at"?: string,"p_before_title"?: number,"p_limit"?: number }; Returns: {
+              "added_at": string,"title_id": number
+            }[]
                            },
 "hide_comment":
 { Args: { "p_comment_id": number,"p_hidden": boolean }; Returns: undefined
@@ -1633,6 +1641,11 @@ isOneToOne: false
                            },
 "username_redirect":
 { Args: { "p_name": string }; Returns: string
+                           },
+"where_to_watch":
+{ Args: { "p_title": number }; Returns: {
+              "display_priority": number,"kind": string,"mine": boolean,"provider_id": number,"provider_name": string
+            }[]
                            },
 "wrapped_today":
 { Args: Record<PropertyKey, never>; Returns: string
