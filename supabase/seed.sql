@@ -178,3 +178,7 @@ drop table seed_recs;
 insert into public.title_availability (title_id, country_code, provider_id, provider_name, kind, display_priority)
 select id, 'US', 8, 'Netflix', 'stream', 1
 from public.titles where tmdb_id = 900000062 and media_type = 'movie';
+-- Also on Orbit, a service people can pick at sign-up, so tests can see "one of your services".
+insert into public.title_availability (title_id, country_code, provider_id, provider_name, kind, display_priority)
+select id, 'US', 900002, 'Orbit', 'stream', 2
+from public.titles where tmdb_id = 900000062 and media_type = 'movie';

@@ -16,7 +16,9 @@ import {
   type TitleDetail,
   type TitleReview,
   type Top5Row,
+  type WhereToWatchRow,
   titleMetaLine,
+  whereToWatchGroups,
 } from "@screenbuff/db";
 import {
   Badge,
@@ -30,6 +32,7 @@ import {
   Tabs,
   textLineHeight,
   type Top5EditorEpisode,
+  WhereToWatch,
 } from "@screenbuff/ui";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -63,6 +66,8 @@ export interface TitlePageProps {
   onWatchlist: boolean;
   /** Similar titles for the "More like this" row (empty hides it). */
   moreLikeThis: TitleCard[];
+  /** Where it streams, rents or sells in the US (empty shows "Not streaming right now."). */
+  whereToWatch: WhereToWatchRow[];
 }
 
 type Logging = { kind: "movie" | "show" } | { kind: "season"; season: SeasonWithEpisodes };
@@ -96,6 +101,7 @@ export function TitlePage({
   watchedEpisodeIds,
   onWatchlist,
   moreLikeThis,
+  whereToWatch,
 }: TitlePageProps) {
   const router = useRouter();
   const tv = title.media_type === "tv";
@@ -231,6 +237,8 @@ export function TitlePage({
               }}
             />
           ) : null}
+
+          <WhereToWatch {...whereToWatchGroups(whereToWatch)} />
 
           <YStack gap={24}>
             <Tabs items={tabs} value={tab} onChange={setTab} />
