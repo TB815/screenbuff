@@ -26,12 +26,11 @@ name: follow_and_private
     visible: "No requests right now."
     timeout: 15000
 - tapOn: "Back"
-# The account screen keeps its scroll position and is long enough that its own Back is off screen.
-- scrollUntilVisible:
-    element: "Back"
-    direction: UP
-    timeout: 20000
-- tapOn: "Back"
+# The account screen has no on-screen Back button: leave it with the phone's own Back key.
+- extendedWaitUntil:
+    visible: "Your account"
+    timeout: 15000
+- pressKey: Back
 # The lock beside your name is read out as "Private account".
 - scrollUntilVisible:
     element: "Private account"
@@ -61,7 +60,10 @@ name: follow_and_private
     visible: "List invitations.*"
     timeout: 15000
 - tapOn: "Back"
-- tapOn: "Back"
+- extendedWaitUntil:
+    visible: "Your account"
+    timeout: 15000
+- pressKey: Back
 - scrollUntilVisible:
     element: "0 followers"
     direction: UP
