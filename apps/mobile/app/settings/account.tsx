@@ -72,6 +72,11 @@ export default function AccountSettings() {
           onPress={() => router.push("/settings/hidden-picks")}
         />
         <Button
+          label="My streaming services"
+          variant="secondary"
+          onPress={() => router.push("/welcome/services")}
+        />
+        <Button
           label="Follow requests"
           variant="secondary"
           onPress={() => router.push("/settings/requests")}

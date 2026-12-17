@@ -5,6 +5,7 @@ import {
   getBestEpisodes,
   getMyEpisodeWatches,
   getMoreLikeThis,
+  getWhereToWatch,
   getMyLogsForTitle,
   getTop5,
   likeReview,
@@ -34,6 +35,8 @@ import {
   type TitleReview,
   type TitleRow,
   type Top5Row,
+  type WhereToWatchRow,
+  whereToWatchGroups,
 } from "@screenbuff/db";
 import {
   Badge,
@@ -52,6 +55,7 @@ import {
   textLineHeight,
   Top5List,
   type Top5EditorEpisode,
+  WhereToWatch,
 } from "@screenbuff/ui";
 import { useFocusEffect, useRouter, type Href } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -87,6 +91,8 @@ interface TitleData {
   onWatchlist: boolean;
   /** Titles with a similar feel (empty when they couldn't load). */
   moreLikeThis: TitleCard[];
+  /** Where it streams, rents or sells in the US (empty shows "Not streaming right now."). */
+  whereToWatch: WhereToWatchRow[];
 }
 
 /** Everything the screen shows, loaded the same way as the web's title page (titleRoute.tsx). */
@@ -107,7 +113,7 @@ async function loadTitleScreen(
       signedIn ? getMyLogsForTitle(client, title.id) : Promise.resolve<Log[]>([]),
     ]);
     const { showLog } = myTitleLogs(myLogs, mediaType === "tv");
-    const [myTop5, watched, onWatchlist, moreLikeThis] = await Promise.all([
+    const [myTop5, watched, onWatchlist, moreLikeThis, whereToWatch] = await Promise.all([
       showLog ? getTop5(client, showLog.id) : Promise.resolve<Top5Row[]>([]),
       signedIn && mediaType === "tv"
         ? getMyEpisodeWatches(client, title.id)
@@ -115,6 +121,8 @@ async function loadTitleScreen(
       signedIn ? isOnWatchlist(client, title.id) : Promise.resolve(false),
       // A failure here only hides the More like this row.
       getMoreLikeThis(client, title.id).catch((): TitleCard[] => []),
+      // Where to watch is extra too: failing shows "Not streaming right now.".
+      getWhereToWatch(client, title.id).catch((): WhereToWatchRow[] => []),
     ]);
     return {
       status: "ok",
@@ -128,6 +136,7 @@ async function loadTitleScreen(
         watchedEpisodeIds: [...watched],
         onWatchlist,
         moreLikeThis,
+        whereToWatch,
       },
     };
   } catch {
@@ -367,6 +376,8 @@ function TitleBody({
           }))}
         />
       ) : null}
+
+      <WhereToWatch {...whereToWatchGroups(data.whereToWatch)} />
 
       <YStack gap={20}>
         <Tabs items={tabs} value={tab} onChange={setTab} />
