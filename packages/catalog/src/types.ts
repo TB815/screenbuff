@@ -73,8 +73,11 @@ export type CatalogBundle = {
   episodes: EpisodeRow[];
   people: PersonRow[];
   credits: CreditRow[];
-  /** US where-to-watch rows, stored with public.catalog_set_availability after the title. */
-  availability: AvailabilityRow[];
+  /**
+   * US where-to-watch rows, stored with public.catalog_set_availability after the title. null when
+   * the response had no where-to-watch part at all (then the stored rows are left alone).
+   */
+  availability: AvailabilityRow[] | null;
 };
 
 export type CatalogStub = {

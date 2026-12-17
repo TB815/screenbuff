@@ -242,8 +242,13 @@ describe("where to watch in title bundles", () => {
     expect(mapShow({ ...tv, ...WATCH }, tvSeasons).availability).toEqual(WATCH_ROWS);
   });
 
-  it("a title with no where-to-watch data has none", () => {
-    expect(mapMovie({ ...movie, "watch/providers": undefined }).availability).toEqual([]);
+  it("a title TMDB lists nowhere in the US has none", () => {
     expect(mapShow({ ...tv, "watch/providers": { results: {} } }, tvSeasons).availability).toEqual([]);
+    expect(mapMovie({ ...movie, "watch/providers": { results: { GB: { flatrate: [] } } } }).availability).toEqual([]);
+  });
+
+  it("a response without its where-to-watch part says nothing (null), not nowhere", () => {
+    expect(mapMovie({ ...movie, "watch/providers": undefined }).availability).toBeNull();
+    expect(mapShow({ ...tv, "watch/providers": null }, tvSeasons).availability).toBeNull();
   });
 });

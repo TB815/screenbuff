@@ -3,12 +3,13 @@ import { imageUrl } from "@screenbuff/catalog";
 import {
   getMyStreamingServices,
   getWatchlist,
+  latestOnly,
   WATCHLIST_PAGE_SIZE,
   type WatchlistCard,
 } from "@screenbuff/db";
 import { Body, Button, Chip, EmptyState, Poster } from "@screenbuff/ui";
 import { useRouter } from "expo-router";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { XStack, YStack } from "tamagui";
 import { supabase } from "../../lib/supabase";
 import { titleLink } from "../../lib/titleLink";
@@ -36,18 +37,23 @@ export function WatchlistTab({
   const [failed, setFailed] = useState(false);
   // Turning the filter on with no services picked shows a pointer to the services screen.
   const [noServices, setNoServices] = useState(false);
+  // A slow answer from before the filter changed is dropped, never shown.
+  const latest = useRef(latestOnly()).current;
 
   // A fresh first page (the profile reloaded) starts the grid over, unfiltered.
   useEffect(() => {
+    latest.cancel();
+    setLoading(false);
     setOnMyServices(false);
     setNoServices(false);
     setCards(initial);
     setHasMore(initial.length === WATCHLIST_PAGE_SIZE);
-  }, [initial]);
+  }, [initial, latest]);
 
   async function showMore() {
     const last = cards[cards.length - 1];
     if (!last) return;
+    const request = latest.start();
     setLoading(true);
     setFailed(false);
     try {
@@ -56,30 +62,36 @@ export function WatchlistTab({
         limit: WATCHLIST_PAGE_SIZE,
         onMyServices,
       });
+      if (!latest.isCurrent(request)) return;
       setCards((current) => [...current, ...next]);
       setHasMore(next.length === WATCHLIST_PAGE_SIZE);
     } catch {
-      setFailed(true);
+      if (latest.isCurrent(request)) setFailed(true);
     } finally {
-      setLoading(false);
+      if (latest.isCurrent(request)) setLoading(false);
     }
   }
 
   async function toggle() {
     setFailed(false);
     if (onMyServices) {
+      latest.cancel();
       setOnMyServices(false);
       setNoServices(false);
+      setLoading(false);
       setCards(initial);
       setHasMore(initial.length === WATCHLIST_PAGE_SIZE);
       return;
     }
+    const request = latest.start();
     setOnMyServices(true);
     track("watchlist_filtered");
     setLoading(true);
     try {
       const client = supabase();
-      if ((await getMyStreamingServices(client)).length === 0) {
+      const services = await getMyStreamingServices(client);
+      if (!latest.isCurrent(request)) return;
+      if (services.length === 0) {
         setNoServices(true);
         setCards([]);
         setHasMore(false);
@@ -89,14 +101,16 @@ export function WatchlistTab({
         limit: WATCHLIST_PAGE_SIZE,
         onMyServices: true,
       });
+      if (!latest.isCurrent(request)) return;
       setCards(next);
       setHasMore(next.length === WATCHLIST_PAGE_SIZE);
     } catch {
+      if (!latest.isCurrent(request)) return;
       setFailed(true);
       setCards([]);
       setHasMore(false);
     } finally {
-      setLoading(false);
+      if (latest.isCurrent(request)) setLoading(false);
     }
   }
 
@@ -118,7 +132,6 @@ export function WatchlistTab({
           <Chip
             selected={onMyServices}
             icon={onMyServices ? "check" : undefined}
-            disabled={loading && !onMyServices}
             onPress={() => void toggle()}
           >
             On my services

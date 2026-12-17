@@ -193,7 +193,8 @@ export async function ensureTitle(
     (tmdb) => (mediaType === "movie" ? tmdb.movie(tmdbId) : tmdb.show(tmdbId)),
     async (bundle) => {
       const id = await deps.db.upsertTitle(bundle);
-      if (id !== null) {
+      // null availability: the response had no where-to-watch part, so keep what is stored.
+      if (id !== null && bundle.availability !== null) {
         // Where to watch is a bonus: failing to store it never fails the page.
         try {
           await deps.db.setAvailability(id, bundle.availability);

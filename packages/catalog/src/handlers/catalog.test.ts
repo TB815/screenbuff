@@ -76,6 +76,15 @@ describe("handleCatalog ensure_title", () => {
     expect(db.upsertTitle.mock.invocationCallOrder[0]).toBeLessThan(db.setAvailability.mock.invocationCallOrder[0]!);
   });
 
+  it("keeps availability when the response had no where-to-watch part", async () => {
+    const db = fakeDb();
+    const tmdb = fakeTmdb({ movie: vi.fn(async () => ({ ...mapMovie(movie), availability: null })) });
+    db.upsertTitle.mockResolvedValueOnce(7);
+    const res = await handleCatalog({ action: "ensure_title", media_type: "movie", tmdb_id: 693134 }, { tmdb, db, now });
+    expect(res.body).toEqual({ status: "ok", title_id: 7 });
+    expect(db.setAvailability).not.toHaveBeenCalled();
+  });
+
   it("keeps availability when TMDB fails", async () => {
     const db = fakeDb({ titles: { "movie:693134": { id: 7, details_synced_at: daysAgo(NOW, 30) } } });
     const tmdb = fakeTmdb({ movie: vi.fn(async () => Promise.reject(new TmdbError(500, "boom"))) });
@@ -86,7 +95,7 @@ describe("handleCatalog ensure_title", () => {
 
   it("availability failure doesn't fail the page", async () => {
     const db = fakeDb();
-    const tmdb = fakeTmdb({ movie: vi.fn(async () => mapMovie(movie)) });
+    const tmdb = fakeTmdb({ movie: vi.fn(async () => ({ ...mapMovie(movie), availability: [] })) });
     db.upsertTitle.mockResolvedValueOnce(7);
     db.setAvailability.mockRejectedValueOnce(new Error("db down"));
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});

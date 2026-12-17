@@ -148,7 +148,7 @@ export function mapMovie(json: Json): CatalogBundle {
     episodes: [],
     people: [...collector.people.values()],
     credits: collector.credits,
-    availability: availabilityRows(mapAvailability(json)),
+    availability: hasWatchProviders(json) ? availabilityRows(mapAvailability(json)) : null,
   };
 }
 
@@ -257,7 +257,7 @@ export function mapShow(json: Json, seasons: Json[]): CatalogBundle {
     episodes,
     people: [...collector.people.values()],
     credits: collector.credits,
-    availability: availabilityRows(mapAvailability(json)),
+    availability: hasWatchProviders(json) ? availabilityRows(mapAvailability(json)) : null,
   };
 }
 
@@ -477,4 +477,10 @@ export function availabilityRows(availability: Availability[]): AvailabilityRow[
     kind: a.kind,
     display_priority: a.displayPriority,
   }));
+}
+
+/** Whether a title response carries its `watch/providers` part (an empty one still counts). */
+function hasWatchProviders(json: Json): boolean {
+  const part = json?.["watch/providers"];
+  return typeof part === "object" && part !== null;
 }

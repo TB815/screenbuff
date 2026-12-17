@@ -14,6 +14,7 @@ export * from "./load";
 export * from "./log-form";
 export * from "./setup";
 export * from "./social";
+export * from "./latest";
 export * from "./watchlist";
 export * from "./where-to-watch";
 export * from "./lists";
