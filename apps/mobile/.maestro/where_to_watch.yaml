@@ -1,0 +1,45 @@
+# Where to watch (piece 8): someone new opens The Quiet Ferry (supabase/seed.sql: it streams on
+# Netflix and Orbit) and sees the "Where to watch" section with the JustWatch credit, then opens
+# Settings > My streaming services and lands on the services screen.
+appId: app.screenbuff
+name: where_to_watch
+---
+- evalScript: ${output.id = 'm_' + Date.now()} # 15 characters; usernames allow at most 20
+- runFlow:
+    file: common/sign_in.yaml
+    env:
+      EMAIL: ${output.id + '@example.test'}
+- tapOn:
+    id: "username"
+- inputText: ${output.id}
+- tapOn: "Save username"
+- runFlow: common/skip_setup.yaml
+
+- openLink: "screenbuff://movie/900000062-the-quiet-ferry"
+- extendedWaitUntil:
+    visible: "The Quiet Ferry"
+    timeout: 20000
+- scrollUntilVisible:
+    element: "Streaming on Netflix, Orbit"
+    direction: DOWN
+    timeout: 20000
+- assertVisible: "Where to watch"
+- scrollUntilVisible:
+    element: "Where to watch: data from JustWatch."
+    direction: DOWN
+    timeout: 20000
+
+# Settings: change your services. Back to Home first (a title screen hides the tab bar).
+- openLink: "screenbuff://home"
+- extendedWaitUntil:
+    visible: "What did you watch?"
+    timeout: 20000
+- runFlow: common/open_account_settings.yaml
+- scrollUntilVisible:
+    element: "My streaming services"
+    direction: DOWN
+    timeout: 20000
+- tapOn: "My streaming services"
+- extendedWaitUntil:
+    visible: "Which services do you have?"
+    timeout: 20000

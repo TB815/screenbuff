@@ -73,6 +73,11 @@ export type CatalogBundle = {
   episodes: EpisodeRow[];
   people: PersonRow[];
   credits: CreditRow[];
+  /**
+   * US where-to-watch rows, stored with public.catalog_set_availability after the title. null when
+   * the response had no where-to-watch part at all (then the stored rows are left alone).
+   */
+  availability: AvailabilityRow[] | null;
 };
 
 export type CatalogStub = {
@@ -143,5 +148,13 @@ export type ExtrasRow = {
   keywords: string[];
   origin_countries: string[];
   fingerprint_text: string;
-  availability: { provider_id: number; provider_name: string; kind: Availability["kind"]; display_priority: number }[];
+  availability: AvailabilityRow[];
+};
+
+/** One US where-to-watch row as the SQL functions store it (title_availability). */
+export type AvailabilityRow = {
+  provider_id: number;
+  provider_name: string;
+  kind: Availability["kind"];
+  display_priority: number;
 };

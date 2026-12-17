@@ -1,6 +1,7 @@
 import { slugify } from "./slug.ts";
 import type {
   Availability,
+  AvailabilityRow,
   CatalogBundle,
   CatalogStub,
   CreditRow,
@@ -141,7 +142,14 @@ export function mapMovie(json: Json): CatalogBundle {
     collector.add(c, "crew", c.job, str(c.department), crewIndex++);
   }
 
-  return { title, seasons: [], episodes: [], people: [...collector.people.values()], credits: collector.credits };
+  return {
+    title,
+    seasons: [],
+    episodes: [],
+    people: [...collector.people.values()],
+    credits: collector.credits,
+    availability: hasWatchProviders(json) ? availabilityRows(mapAvailability(json)) : null,
+  };
 }
 
 function seasonRow(s: Json): SeasonRow {
@@ -249,6 +257,7 @@ export function mapShow(json: Json, seasons: Json[]): CatalogBundle {
     episodes,
     people: [...collector.people.values()],
     credits: collector.credits,
+    availability: hasWatchProviders(json) ? availabilityRows(mapAvailability(json)) : null,
   };
 }
 
@@ -421,18 +430,7 @@ export function mapExtras(json: Json, media: MediaType): TitleExtras | null {
       .map(({ c }) => c),
   ).slice(0, MAX_EXTRAS_CAST);
 
-  const us = json["watch/providers"]?.results?.US;
-  const availability: Availability[] = [];
-  const seen = new Set<string>();
-  for (const [key, kind] of AVAILABILITY_KINDS) {
-    for (const p of arr(us?.[key])) {
-      const providerId = num(p?.provider_id);
-      const providerName = text(p?.provider_name);
-      if (providerId === null || providerName === null || seen.has(`${providerId}:${kind}`)) continue;
-      seen.add(`${providerId}:${kind}`);
-      availability.push({ providerId, providerName, kind, displayPriority: num(p.display_priority) ?? 999 });
-    }
-  }
+  const availability = mapAvailability(json);
 
   return {
     media,
@@ -449,4 +447,40 @@ export function mapExtras(json: Json, media: MediaType): TitleExtras | null {
     cast,
     availability,
   };
+}
+
+/**
+ * The US where-to-watch part of a title response (its appended `watch/providers`): TMDB's
+ * flatrate, free and ads count as streaming. Each provider appears once per kind.
+ */
+export function mapAvailability(json: Json): Availability[] {
+  const us = json?.["watch/providers"]?.results?.US;
+  const availability: Availability[] = [];
+  const seen = new Set<string>();
+  for (const [key, kind] of AVAILABILITY_KINDS) {
+    for (const p of arr(us?.[key])) {
+      const providerId = num(p?.provider_id);
+      const providerName = text(p?.provider_name);
+      if (providerId === null || providerName === null || seen.has(`${providerId}:${kind}`)) continue;
+      seen.add(`${providerId}:${kind}`);
+      availability.push({ providerId, providerName, kind, displayPriority: num(p.display_priority) ?? 999 });
+    }
+  }
+  return availability;
+}
+
+/** The rows the database stores for `mapAvailability`'s result. */
+export function availabilityRows(availability: Availability[]): AvailabilityRow[] {
+  return availability.map((a) => ({
+    provider_id: a.providerId,
+    provider_name: a.providerName,
+    kind: a.kind,
+    display_priority: a.displayPriority,
+  }));
+}
+
+/** Whether a title response carries its `watch/providers` part (an empty one still counts). */
+function hasWatchProviders(json: Json): boolean {
+  const part = json?.["watch/providers"];
+  return typeof part === "object" && part !== null;
 }

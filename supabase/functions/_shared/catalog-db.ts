@@ -65,6 +65,12 @@ export function catalogDbFromEnv(): CatalogDb {
         await sb.rpc("catalog_replace_list", { list_key: listKey, title_ids: titleIds }),
       );
     },
+    async setAvailability(titleId, rows) {
+      check(
+        "catalog_set_availability",
+        await sb.rpc("catalog_set_availability", { p_title: titleId, p_rows: rows }),
+      );
+    },
     async upsertProviders(rows) {
       const withCountry = rows.map((r) => ({ ...r, country_code: "US" }));
       check(

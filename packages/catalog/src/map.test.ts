@@ -212,3 +212,43 @@ describe("mapProviders", () => {
     });
   });
 });
+
+const WATCH = {
+  "watch/providers": {
+    results: {
+      US: {
+        flatrate: [{ provider_id: 8, provider_name: "Netflix", display_priority: 1 }],
+        ads: [{ provider_id: 300, provider_name: "Pluto TV", display_priority: 9 }],
+        rent: [{ provider_id: 2, provider_name: "Apple TV", display_priority: 3 }],
+        buy: [{ provider_id: 2, provider_name: "Apple TV", display_priority: 3 }],
+      },
+      GB: { flatrate: [{ provider_id: 39, provider_name: "Now TV", display_priority: 1 }] },
+    },
+  },
+};
+const WATCH_ROWS = [
+  { provider_id: 8, provider_name: "Netflix", kind: "stream", display_priority: 1 },
+  { provider_id: 300, provider_name: "Pluto TV", kind: "stream", display_priority: 9 },
+  { provider_id: 2, provider_name: "Apple TV", kind: "rent", display_priority: 3 },
+  { provider_id: 2, provider_name: "Apple TV", kind: "buy", display_priority: 3 },
+];
+
+describe("where to watch in title bundles", () => {
+  it("movie bundle carries US availability", () => {
+    expect(mapMovie({ ...movie, ...WATCH }).availability).toEqual(WATCH_ROWS);
+  });
+
+  it("show bundle carries US availability", () => {
+    expect(mapShow({ ...tv, ...WATCH }, tvSeasons).availability).toEqual(WATCH_ROWS);
+  });
+
+  it("a title TMDB lists nowhere in the US has none", () => {
+    expect(mapShow({ ...tv, "watch/providers": { results: {} } }, tvSeasons).availability).toEqual([]);
+    expect(mapMovie({ ...movie, "watch/providers": { results: { GB: { flatrate: [] } } } }).availability).toEqual([]);
+  });
+
+  it("a response without its where-to-watch part says nothing (null), not nowhere", () => {
+    expect(mapMovie({ ...movie, "watch/providers": undefined }).availability).toBeNull();
+    expect(mapShow({ ...tv, "watch/providers": null }, tvSeasons).availability).toBeNull();
+  });
+});

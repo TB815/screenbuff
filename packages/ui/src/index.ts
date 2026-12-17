@@ -136,6 +136,7 @@ export { ShareSheet } from "./components/ShareSheet";
 export type { ShareShape, ShareSheetProps } from "./components/ShareSheet";
 
 export { JUSTWATCH_CREDIT, JustWatchCredit } from "./components/JustWatchCredit";
+export * from "./components/WhereToWatch";
 export { PickCard } from "./components/PickCard";
 export type { PickCardProps } from "./components/PickCard";
 export { PickRow } from "./components/PickRow";

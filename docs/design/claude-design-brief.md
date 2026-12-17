@@ -122,7 +122,7 @@ Total: under a minute. No walls of text, no tour of every feature.
 
 ### G. Community & money
 25. **Feature board**: users suggest features and upvote; statuses (Planned / In progress / Shipped).
-26. **Supporter tier page**: what you get (advanced stats, profile themes, supporter badge, early features), ~$3–5/mo, **no ads ever**. Warm and community-minded, not a hard sell.
+26. **Supporter tier page**: what you get (advanced stats, profile themes, supporter badge, early features), price to be decided, **no ads ever**. Warm and community-minded, not a hard sell.
 27. **Settings**: account, privacy (public/private account, who can comment), muted words, blocked users, streaming services, notifications, import/export data, appearance (dark/light), accessibility.
 
 ### H. Safety & moderation

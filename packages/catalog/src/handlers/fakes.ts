@@ -48,6 +48,7 @@ export function fakeDb(
       lists.set(key, ids);
     }),
     upsertProviders: vi.fn<CatalogDb["upsertProviders"]>(async () => {}),
+    setAvailability: vi.fn<CatalogDb["setAvailability"]>(async () => {}),
   } satisfies CatalogDb & { lists: Map<string, number[]> };
   return db;
 }

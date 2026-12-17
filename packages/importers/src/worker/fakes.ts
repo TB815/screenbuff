@@ -54,6 +54,7 @@ export function fakeCatalog(tmdb: Tmdb | null, known: Record<string, number> = {
     upsertPerson: vi.fn(async () => null),
     replaceList: vi.fn(async () => {}),
     upsertProviders: vi.fn(async () => {}),
+    setAvailability: vi.fn(async () => {}),
   };
   return { tmdb, db, now: () => new Date() };
 }
@@ -66,6 +67,7 @@ export function bundleFor(media: "movie" | "tv", tmdbId: number) {
     episodes: [],
     people: [],
     credits: [],
+    availability: [],
   };
 }
 

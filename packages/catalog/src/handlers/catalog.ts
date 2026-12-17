@@ -191,7 +191,19 @@ export async function ensureTitle(
     row,
     deps,
     (tmdb) => (mediaType === "movie" ? tmdb.movie(tmdbId) : tmdb.show(tmdbId)),
-    (bundle) => deps.db.upsertTitle(bundle),
+    async (bundle) => {
+      const id = await deps.db.upsertTitle(bundle);
+      // null availability: the response had no where-to-watch part, so keep what is stored.
+      if (id !== null && bundle.availability !== null) {
+        // Where to watch is a bonus: failing to store it never fails the page.
+        try {
+          await deps.db.setAvailability(id, bundle.availability);
+        } catch (err) {
+          console.warn("catalog ensure: storing where-to-watch failed", err);
+        }
+      }
+      return id;
+    },
   );
   return r.status === "ok" ? { status: "ok", title_id: r.id } : r;
 }

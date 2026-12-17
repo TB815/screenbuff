@@ -25,7 +25,7 @@
 ## Before you start (Claude, one-time)
 
 - Copy `G:\Marquee\.claude\worktrees\marquee-kickoff-7a5ef6\.env.local` into this worktree. It holds `TMDB_READ_ACCESS_TOKEN`. Never print the value. Copy just that line into `supabase/functions/.env` (git-ignored) so local Edge Functions can read it.
-- **TMDB licence reminder:** the free key is fine for building and testing. Before the public launch, the LLC needs the TMDB commercial plan (see `docs/business/data-pricing-research.md`).
+- **TMDB licence reminder:** the free key is fine for building and testing. Before the public launch, the LLC needs the TMDB commercial plan (see the private pricing notes (`G:\Screenbuff-private\business\data-pricing-research.md`, outside the repo)).
 
 ## Global Constraints
 
