@@ -647,14 +647,14 @@ isOneToOne: false
                   ]
                 },"moderation_actions": {
                   Row: {
-                    "action": string,"comment_id": number | null,"created_at": string,"ends_at": string | null,"id": number,"list_id": number | null,"log_id": number | null,"reason": string | null,"snapshot": Json | null,"staff_id": string | null,"target_kind": string | null,"target_user_id": string,"undone_at": string | null
+                    "action": string,"comment_id": number | null,"created_at": string,"ends_at": string | null,"id": number,"idea_id": number | null,"list_id": number | null,"log_id": number | null,"reason": string | null,"snapshot": Json | null,"staff_id": string | null,"target_kind": string | null,"target_user_id": string,"undone_at": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "action": string,"comment_id"?: number | null,"created_at"?: string,"ends_at"?: string | null,"id"?: never,"list_id"?: number | null,"log_id"?: number | null,"reason"?: string | null,"snapshot"?: Json | null,"staff_id"?: string | null,"target_kind"?: string | null,"target_user_id": string,"undone_at"?: string | null
+                    "action": string,"comment_id"?: number | null,"created_at"?: string,"ends_at"?: string | null,"id"?: never,"idea_id"?: number | null,"list_id"?: number | null,"log_id"?: number | null,"reason"?: string | null,"snapshot"?: Json | null,"staff_id"?: string | null,"target_kind"?: string | null,"target_user_id": string,"undone_at"?: string | null
                   }
                   Update: {
-                    "action"?: string,"comment_id"?: number | null,"created_at"?: string,"ends_at"?: string | null,"id"?: never,"list_id"?: number | null,"log_id"?: number | null,"reason"?: string | null,"snapshot"?: Json | null,"staff_id"?: string | null,"target_kind"?: string | null,"target_user_id"?: string,"undone_at"?: string | null
+                    "action"?: string,"comment_id"?: number | null,"created_at"?: string,"ends_at"?: string | null,"id"?: never,"idea_id"?: number | null,"list_id"?: number | null,"log_id"?: number | null,"reason"?: string | null,"snapshot"?: Json | null,"staff_id"?: string | null,"target_kind"?: string | null,"target_user_id"?: string,"undone_at"?: string | null
                   }
                   Relationships: [
                     {
@@ -935,14 +935,14 @@ isOneToOne: true
                   ]
                 },"reports": {
                   Row: {
-                    "comment_id": number | null,"created_at": string,"id": number,"list_id": number | null,"log_id": number | null,"note": string | null,"reason": string,"reporter_id": string | null,"resolved_at": string | null,"snapshot": NonNullable<Json>,"status": string,"target_kind": string,"target_user_id": string
+                    "comment_id": number | null,"created_at": string,"id": number,"idea_id": number | null,"list_id": number | null,"log_id": number | null,"note": string | null,"reason": string,"reporter_id": string | null,"resolved_at": string | null,"snapshot": NonNullable<Json>,"status": string,"target_kind": string,"target_user_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "comment_id"?: number | null,"created_at"?: string,"id"?: never,"list_id"?: number | null,"log_id"?: number | null,"note"?: string | null,"reason": string,"reporter_id"?: string | null,"resolved_at"?: string | null,"snapshot": NonNullable<Json>,"status"?: string,"target_kind": string,"target_user_id": string
+                    "comment_id"?: number | null,"created_at"?: string,"id"?: never,"idea_id"?: number | null,"list_id"?: number | null,"log_id"?: number | null,"note"?: string | null,"reason": string,"reporter_id"?: string | null,"resolved_at"?: string | null,"snapshot": NonNullable<Json>,"status"?: string,"target_kind": string,"target_user_id": string
                   }
                   Update: {
-                    "comment_id"?: number | null,"created_at"?: string,"id"?: never,"list_id"?: number | null,"log_id"?: number | null,"note"?: string | null,"reason"?: string,"reporter_id"?: string | null,"resolved_at"?: string | null,"snapshot"?: NonNullable<Json>,"status"?: string,"target_kind"?: string,"target_user_id"?: string
+                    "comment_id"?: number | null,"created_at"?: string,"id"?: never,"idea_id"?: number | null,"list_id"?: number | null,"log_id"?: number | null,"note"?: string | null,"reason"?: string,"reporter_id"?: string | null,"resolved_at"?: string | null,"snapshot"?: NonNullable<Json>,"status"?: string,"target_kind"?: string,"target_user_id"?: string
                   }
                   Relationships: [
                     {
@@ -950,6 +950,12 @@ isOneToOne: true
       columns: ["comment_id"]
 isOneToOne: false
       referencedRelation: "comments"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "reports_idea_id_fkey"
+      columns: ["idea_id"]
+isOneToOne: false
+      referencedRelation: "ideas"
       referencedColumns: ["id"]
     },{
       foreignKeyName: "reports_list_id_fkey"
