@@ -126,7 +126,7 @@ reset role;
 
 select is(
   (select array_agg(k order by k) from jsonb_object_keys((select j from x5_out where who = 'a')) k),
-  array['comments','favorites','followers','following','likes','lists','logs','notification_settings','pick_marks','picks_shown','profile','streaming_services','top5','watchlist'],
+  array['comments','favorites','followers','following','likes','lists','logs','notification_settings','pick_marks','picks_shown','profile','streaming_services','supporter','top5','watchlist'],
   'export_only_mine: the documented keys');
 select is((select j #>> '{profile,username}' from x5_out where who = 'a'), 'x5_alice', 'export_only_mine: profile username');
 select is((select j #>> '{profile,bio}' from x5_out where who = 'a'), 'Hi there', 'export_only_mine: profile bio');

@@ -63,6 +63,46 @@ isOneToOne: true
       referencedColumns: ["id"]
     }
                   ]
+                },"billing_customers": {
+                  Row: {
+                    "created_at": string,"stripe_customer_id": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"stripe_customer_id": string,"user_id": string
+                  }
+                  Update: {
+                    "created_at"?: string,"stripe_customer_id"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "billing_customers_user_id_fkey"
+      columns: ["user_id"]
+isOneToOne: true
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"billing_subscriptions": {
+                  Row: {
+                    "cancel_at_period_end": boolean,"current_period_end": string | null,"event_at": string,"price_id": string | null,"status": string,"stripe_subscription_id": string,"updated_at": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "cancel_at_period_end"?: boolean,"current_period_end"?: string | null,"event_at": string,"price_id"?: string | null,"status": string,"stripe_subscription_id": string,"updated_at"?: string,"user_id": string
+                  }
+                  Update: {
+                    "cancel_at_period_end"?: boolean,"current_period_end"?: string | null,"event_at"?: string,"price_id"?: string | null,"status"?: string,"stripe_subscription_id"?: string,"updated_at"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "billing_subscriptions_user_id_fkey"
+      columns: ["user_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"blocks": {
                   Row: {
                     "blocked_id": string,"blocker_id": string,"created_at": string
@@ -705,14 +745,14 @@ isOneToOne: false
                   ]
                 },"profiles": {
                   Row: {
-                    "avatar_url": string | null,"bio": string | null,"comment_permission": string,"country_code": string,"created_at": string,"display_name": string | null,"id": string,"is_founding_member": boolean,"is_private": boolean,"onboarded_at": string | null,"updated_at": string,"username": string | null,"username_changed_at": string | null
+                    "avatar_url": string | null,"bio": string | null,"comment_permission": string,"country_code": string,"created_at": string,"display_name": string | null,"early_access": boolean,"id": string,"is_founding_member": boolean,"is_private": boolean,"onboarded_at": string | null,"supporter": boolean,"updated_at": string,"username": string | null,"username_changed_at": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "avatar_url"?: string | null,"bio"?: string | null,"comment_permission"?: string,"country_code"?: string,"created_at"?: string,"display_name"?: string | null,"id": string,"is_founding_member"?: boolean,"is_private"?: boolean,"onboarded_at"?: string | null,"updated_at"?: string,"username"?: string | null,"username_changed_at"?: string | null
+                    "avatar_url"?: string | null,"bio"?: string | null,"comment_permission"?: string,"country_code"?: string,"created_at"?: string,"display_name"?: string | null,"early_access"?: boolean,"id": string,"is_founding_member"?: boolean,"is_private"?: boolean,"onboarded_at"?: string | null,"supporter"?: boolean,"updated_at"?: string,"username"?: string | null,"username_changed_at"?: string | null
                   }
                   Update: {
-                    "avatar_url"?: string | null,"bio"?: string | null,"comment_permission"?: string,"country_code"?: string,"created_at"?: string,"display_name"?: string | null,"id"?: string,"is_founding_member"?: boolean,"is_private"?: boolean,"onboarded_at"?: string | null,"updated_at"?: string,"username"?: string | null,"username_changed_at"?: string | null
+                    "avatar_url"?: string | null,"bio"?: string | null,"comment_permission"?: string,"country_code"?: string,"created_at"?: string,"display_name"?: string | null,"early_access"?: boolean,"id"?: string,"is_founding_member"?: boolean,"is_private"?: boolean,"onboarded_at"?: string | null,"supporter"?: boolean,"updated_at"?: string,"username"?: string | null,"username_changed_at"?: string | null
                   }
                   Relationships: [
                     
@@ -1189,6 +1229,18 @@ isOneToOne: false
               "episode_id": number,"episode_number": number,"fans": number,"lists_total": number,"name": string,"points": number,"season_number": number,"share": number,"still_path": string
             }[]
                            },
+"billing_apply_subscription":
+{ Args: { "p_cancel_at_period_end": boolean,"p_customer": string,"p_event_at": string,"p_period_end": string,"p_price": string,"p_status": string,"p_subscription": string }; Returns: boolean
+                           },
+"billing_customer_for":
+{ Args: { "p_user": string }; Returns: string
+                           },
+"billing_set_customer":
+{ Args: { "p_customer": string,"p_user": string }; Returns: undefined
+                           },
+"billing_user_for_customer":
+{ Args: { "p_customer": string }; Returns: string
+                           },
 "block_user":
 { Args: { "p_username": string }; Returns: undefined
                            },
@@ -1236,10 +1288,12 @@ isOneToOne: false
 "country_code": string,
 "created_at": string,
 "display_name": string | null,
+"early_access": boolean,
 "id": string,
 "is_founding_member": boolean,
 "is_private": boolean,
 "onboarded_at": string | null,
+"supporter": boolean,
 "updated_at": string,
 "username": string | null,
 "username_changed_at": string | null
@@ -1562,6 +1616,9 @@ isOneToOne: false
               "avatar_url": string,"display_name": string,"kind": string,"list_count": number,"list_id": number,"list_name": string,"owner_username": string,"score": number,"user_id": string,"username": string
             }[]
                            },
+"set_early_access":
+{ Args: { "p_on": boolean }; Returns: undefined
+                           },
 "set_list_note":
 { Args: { "p_list_id": number,"p_note": string,"p_title_id": number }; Returns: undefined
                            },
@@ -1602,6 +1659,12 @@ isOneToOne: false
                            },
 "stats_minutes_for_show":
 { Args: { "p_title": number,"p_user": string,"p_year": number }; Returns: number
+                           },
+"supporter_counts":
+{ Args: Record<PropertyKey, never>; Returns: Json
+                           },
+"supporter_stats":
+{ Args: { "p_year"?: number }; Returns: Json
                            },
 "tap_pick":
 { Args: { "p_row": string,"p_title": number }; Returns: undefined
