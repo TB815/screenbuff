@@ -353,14 +353,14 @@ isOneToOne: false
                   ]
                 },"ideas": {
                   Row: {
-                    "author_id": string | null,"body": string | null,"created_at": string,"id": number,"merged_into": number | null,"removed_at": string | null,"status": string,"title": string,"updated_at": string
+                    "author_id": string | null,"body": string | null,"created_at": string,"id": number,"is_team": boolean,"merged_into": number | null,"removed_at": string | null,"status": string,"title": string,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "author_id"?: string | null,"body"?: string | null,"created_at"?: string,"id"?: never,"merged_into"?: number | null,"removed_at"?: string | null,"status"?: string,"title": string,"updated_at"?: string
+                    "author_id"?: string | null,"body"?: string | null,"created_at"?: string,"id"?: never,"is_team"?: boolean,"merged_into"?: number | null,"removed_at"?: string | null,"status"?: string,"title": string,"updated_at"?: string
                   }
                   Update: {
-                    "author_id"?: string | null,"body"?: string | null,"created_at"?: string,"id"?: never,"merged_into"?: number | null,"removed_at"?: string | null,"status"?: string,"title"?: string,"updated_at"?: string
+                    "author_id"?: string | null,"body"?: string | null,"created_at"?: string,"id"?: never,"is_team"?: boolean,"merged_into"?: number | null,"removed_at"?: string | null,"status"?: string,"title"?: string,"updated_at"?: string
                   }
                   Relationships: [
                     {
@@ -1469,7 +1469,7 @@ isOneToOne: false
                            },
 "list_ideas":
 { Args: { "p_limit"?: number,"p_offset"?: number,"p_tab": string }; Returns: {
-              "author_supporter": boolean,"author_username": string,"body": string,"created_at": string,"id": number,"status": string,"title": string,"voted": boolean,"votes": number
+              "author_supporter": boolean,"author_username": string,"body": string,"created_at": string,"id": number,"is_team": boolean,"status": string,"title": string,"voted": boolean,"votes": number
             }[]
                            },
 "list_like_count":

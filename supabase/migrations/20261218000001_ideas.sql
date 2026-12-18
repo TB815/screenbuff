@@ -11,12 +11,13 @@
 -- ---------------------------------------------------------------- tables
 create table public.ideas (
   id bigint generated always as identity primary key,
-  -- null = an idea from the Screenbuff team (or its author's account is gone)
+  -- null = the author's account is gone, or it is a team idea (is_team)
   author_id uuid null references public.profiles (id) on delete set null,
   title text not null constraint ideas_title_length check (char_length(btrim(title)) between 1 and 80),
   body text null constraint ideas_body_length check (char_length(body) <= 1000),
   status text not null default 'under_review'
     constraint ideas_status check (status in ('under_review', 'planned', 'in_progress', 'shipped', 'declined')),
+  is_team boolean not null default false,
   merged_into bigint null references public.ideas (id),
   removed_at timestamptz null,
   created_at timestamptz not null default now(),
@@ -55,11 +56,14 @@ as $$
      and p_idea.merged_into is null
      and (
        p_idea.author_id is null
-       or p_viewer is null
-       or not exists (
-         select 1 from public.blocks b
-         where (b.blocker_id = p_viewer and b.blocked_id = p_idea.author_id)
-            or (b.blocker_id = p_idea.author_id and b.blocked_id = p_viewer)
+       or p_idea.author_id = p_viewer
+       or (
+         public.account_standing(p_idea.author_id) <> 'suspended'
+         and not exists (
+           select 1 from public.blocks b
+           where (b.blocker_id = p_viewer and b.blocked_id = p_idea.author_id)
+              or (b.blocker_id = p_idea.author_id and b.blocked_id = p_viewer)
+         )
        )
      )
 $$;
@@ -148,7 +152,8 @@ returns table (
   voted boolean,
   author_username text,
   author_supporter boolean,
-  created_at timestamptz
+  created_at timestamptz,
+  is_team boolean
 )
 language plpgsql
 stable
@@ -165,7 +170,7 @@ begin
   end if;
 
   return query
-  select x.id, x.title, x.body, x.status, x.votes, x.voted, x.author_username, x.author_supporter, x.created_at
+  select x.id, x.title, x.body, x.status, x.votes, x.voted, x.author_username, x.author_supporter, x.created_at, x.is_team
   from (
     select i.id, i.title, i.body, i.status,
            (select count(*)::int from public.idea_votes v where v.idea_id = i.id) as votes,
@@ -174,6 +179,7 @@ begin
            a.username::text as author_username,
            coalesce(a.supporter, false) as author_supporter,
            i.created_at,
+           i.is_team,
            i.updated_at
     from public.ideas i
     left join public.profiles a on a.id = i.author_id
@@ -205,15 +211,15 @@ declare
   me uuid := auth.uid();
   v_idea public.ideas;
   v_author public.profiles;
+  v_check public.ideas;
 begin
   select * into v_idea from public.ideas i where i.id = p_id;
   if v_idea.id is null or v_idea.removed_at is not null then
     return null;
   end if;
-  if v_idea.author_id is not null and me is not null and exists (
-       select 1 from public.blocks b
-       where (b.blocker_id = me and b.blocked_id = v_idea.author_id)
-          or (b.blocker_id = v_idea.author_id and b.blocked_id = me)) then
+  v_check := v_idea;
+  v_check.merged_into := null;
+  if not public.idea_visible(v_check, me) then
     return null;
   end if;
   if v_idea.merged_into is not null then
@@ -231,7 +237,8 @@ begin
       select 1 from public.idea_votes v where v.idea_id = v_idea.id and v.user_id = me), false),
     'author_username', v_author.username::text,
     'author_supporter', coalesce(v_author.supporter, false),
-    'created_at', v_idea.created_at
+    'created_at', v_idea.created_at,
+    'is_team', v_idea.is_team
   );
 end;
 $$;
@@ -365,8 +372,8 @@ $$;
 
 -- ---------------------------------------------------------------- seed
 -- The first idea on the board, from the team.
-insert into public.ideas (author_id, title, body, status)
-select null, 'Showtimes near me', 'See what''s playing at theaters near you, with times and ticket links.', 'under_review'
+insert into public.ideas (author_id, title, body, status, is_team)
+select null, 'Showtimes near me', 'See what''s playing at theaters near you, with times and ticket links.', 'under_review', true
 where not exists (select 1 from public.ideas i where i.title = 'Showtimes near me' and i.author_id is null);
 
 -- ---------------------------------------------------------------- export

@@ -1,5 +1,5 @@
 begin;
-select plan(107);
+select plan(115);
 
 -- The feature board (docs/superpowers/specs/2026-12-17-supporters-and-ideas-design.md).
 -- People: ann (an established account: old profile, 3 logs), bob (new account), cat (a supporter),
@@ -200,6 +200,37 @@ select is((select count(*)::int from public.list_ideas('new', 50, 0) where title
 select ok(public.get_idea((select id from ids where k = 'TB eve')) is not null, 'blocked_hidden: and can open it');
 reset role;
 delete from public.blocks;
+
+-- ---------------------------------------------------------------- suspended_hidden
+insert into public.ideas (author_id, title) values ('b9000000-0000-0000-0000-000000000006', 'TB susp');
+insert into ids select title, id from public.ideas where title = 'TB susp';
+insert into public.account_standings (user_id, suspended_until)
+values ('b9000000-0000-0000-0000-000000000006', now() + interval '3 days');
+set local role authenticated;
+select public.id_as('b9000000-0000-0000-0000-000000000001');
+select is((select count(*)::int from public.list_ideas('new', 50, 0) where title = 'TB susp'), 0, 'suspended_hidden: a suspended author''s idea is not listed');
+select ok(public.get_idea((select id from ids where k = 'TB susp')) is null, 'suspended_hidden: nor can it be opened');
+select throws_ok($$select public.vote_idea((select id from ids where k = 'TB susp'), true)$$, 'P0001', 'idea_not_found', 'suspended_hidden: nor voted on');
+select public.id_as('b9000000-0000-0000-0000-000000000006');
+select ok(public.get_idea((select id from ids where k = 'TB susp')) is not null, 'suspended_hidden: the author still sees their own');
+reset role;
+update public.account_standings set suspended_until = now() - interval '1 minute' where user_id = 'b9000000-0000-0000-0000-000000000006';
+set local role authenticated;
+select public.id_as('b9000000-0000-0000-0000-000000000001');
+select is((select count(*)::int from public.list_ideas('new', 50, 0) where title = 'TB susp'), 1, 'suspended_hidden: it is back when the suspension ends');
+reset role;
+
+-- ---------------------------------------------------------------- team_and_former_members
+select ok((select is_team from public.ideas where title = 'Showtimes near me'), 'team: the seed idea is a team idea');
+select public.id_user('b9000000-0000-0000-0000-000000000007', 'id_zed');
+insert into public.ideas (author_id, title) values ('b9000000-0000-0000-0000-000000000007', 'TB zed');
+delete from auth.users where id = 'b9000000-0000-0000-0000-000000000007';
+set local role authenticated;
+select public.id_as('b9000000-0000-0000-0000-000000000001');
+select ok((select author_username is null and not is_team from public.list_ideas('new', 50, 0) where title = 'TB zed'),
+  'team: a deleted member''s idea has no username and is not a team idea');
+select ok((select is_team from public.list_ideas('new', 50, 0) where title = 'Showtimes near me'), 'team: list_ideas marks the team idea');
+reset role;
 
 -- ---------------------------------------------------------------- staff_only
 set local role authenticated;
