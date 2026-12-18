@@ -93,22 +93,11 @@ set search_path = ''
 as $$
 declare
   v_user uuid;
-  v_saved_at timestamptz;
   v_flag boolean;
 begin
   select c.user_id into v_user from public.billing_customers c where c.stripe_customer_id = p_customer;
   if v_user is null then
     raise exception 'unknown_customer';
-  end if;
-
-  select s.event_at into v_saved_at
-  from public.billing_subscriptions s
-  where s.stripe_subscription_id = p_subscription
-  for update;
-
-  if v_saved_at is not null and p_event_at < v_saved_at then
-    select p.supporter into v_flag from public.profiles p where p.id = v_user;
-    return coalesce(v_flag, false);
   end if;
 
   insert into public.billing_subscriptions as s
@@ -122,7 +111,14 @@ begin
     current_period_end = excluded.current_period_end,
     cancel_at_period_end = excluded.cancel_at_period_end,
     event_at = excluded.event_at,
-    updated_at = now();
+    updated_at = now()
+  -- The database keeps events in order, even when two arrive together: an older event writes nothing.
+  where s.event_at <= excluded.event_at;
+
+  if not found then
+    select p.supporter into v_flag from public.profiles p where p.id = v_user;
+    return coalesce(v_flag, false);
+  end if;
 
   v_flag := exists (
     select 1 from public.billing_subscriptions s

@@ -1,7 +1,7 @@
 -- Supporters: the private billing records, the public supporter flag, early access, More stats and
 -- the staff totals.
 begin;
-select plan(59);
+select plan(62);
 
 -- People: sup (becomes a supporter), pat (never one), oth (rates a title so "you vs everyone" has
 -- something to compare). Everything the tests count is made here, except the seeded supporter.
@@ -22,6 +22,7 @@ grant execute on function public.sp_as(uuid) to authenticated;
 select public.sp_user('a9000000-0000-0000-0000-000000000001', 'sp_sup');
 select public.sp_user('a9000000-0000-0000-0000-000000000002', 'sp_pat');
 select public.sp_user('a9000000-0000-0000-0000-000000000003', 'sp_oth');
+select public.sp_user('a9000000-0000-0000-0000-000000000004', 'sp_new');
 
 -- Titles: a 1994 French/Belgian film, a 2003 American film, a 2011 American show.
 insert into public.titles (media_type, tmdb_id, name, slug, release_date, original_language) values
@@ -99,6 +100,19 @@ select throws_ok($$select public.billing_apply_subscription('sub_sp_x', 'cus_nob
   now() + interval '30 days', false, now())$$, 'P0001', 'unknown_customer', 'unknown_customer_raises');
 select is((select count(*)::int from public.billing_subscriptions where stripe_subscription_id = 'sub_sp_x'), 0,
   'unknown_customer_raises: nothing stored');
+
+-- ---------------------------------------------------------------- first_events_in_order
+-- A new subscription's first two events arrive out of order: the newer (active) is saved first, then
+-- the older (incomplete) comes in. The database must keep the newer one.
+select public.billing_set_customer('a9000000-0000-0000-0000-000000000004', 'cus_sp_4');
+select public.billing_apply_subscription('sub_sp_4', 'cus_sp_4', 'active', 'price_sp', now() + interval '30 days', false,
+  '2026-12-02 10:00:00+00');
+select is(public.billing_apply_subscription('sub_sp_4', 'cus_sp_4', 'incomplete', 'price_sp', now() + interval '30 days', false,
+  '2026-12-02 09:59:59+00'), true, 'first_events_in_order: the older event returns the current flag');
+select is((select status || ':' || event_at::text from public.billing_subscriptions where stripe_subscription_id = 'sub_sp_4'),
+  'active:' || ('2026-12-02 10:00:00+00'::timestamptz)::text, 'first_events_in_order: the row keeps the newer event');
+select is((select supporter from public.profiles where id = 'a9000000-0000-0000-0000-000000000004'), true,
+  'first_events_in_order: still a supporter');
 reset role;
 
 -- ---------------------------------------------------------------- service_only: tables
