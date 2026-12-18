@@ -325,6 +325,58 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"idea_votes": {
+                  Row: {
+                    "created_at": string,"idea_id": number,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"idea_id": number,"user_id": string
+                  }
+                  Update: {
+                    "created_at"?: string,"idea_id"?: number,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "idea_votes_idea_id_fkey"
+      columns: ["idea_id"]
+isOneToOne: false
+      referencedRelation: "ideas"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "idea_votes_user_id_fkey"
+      columns: ["user_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"ideas": {
+                  Row: {
+                    "author_id": string | null,"body": string | null,"created_at": string,"id": number,"merged_into": number | null,"removed_at": string | null,"status": string,"title": string,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "author_id"?: string | null,"body"?: string | null,"created_at"?: string,"id"?: never,"merged_into"?: number | null,"removed_at"?: string | null,"status"?: string,"title": string,"updated_at"?: string
+                  }
+                  Update: {
+                    "author_id"?: string | null,"body"?: string | null,"created_at"?: string,"id"?: never,"merged_into"?: number | null,"removed_at"?: string | null,"status"?: string,"title"?: string,"updated_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "ideas_author_id_fkey"
+      columns: ["author_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "ideas_merged_into_fkey"
+      columns: ["merged_into"]
+isOneToOne: false
+      referencedRelation: "ideas"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"import_items": {
                   Row: {
                     "attempts": number,"id": number,"job_id": number,"payload": NonNullable<Json>,"ref": string,"skip_reason": string | null,"status": string,"title_id": number | null,"updated_at": string,"user_id": string
@@ -1353,6 +1405,9 @@ isOneToOne: false
 "follow_user":
 { Args: { "p_username": string }; Returns: string
                            },
+"get_idea":
+{ Args: { "p_id": number }; Returns: Json
+                           },
 "get_my_picks":
 { Args: { "p_limit"?: number,"p_row": string }; Returns: Json
                            },
@@ -1363,6 +1418,9 @@ isOneToOne: false
                            },
 "hide_comment":
 { Args: { "p_comment_id": number,"p_hidden": boolean }; Returns: undefined
+                           },
+"idea_visible":
+{ Args: { "p_idea": Omit<Database["public"]['Tables']["ideas"]['Row'], Database["public"]['Tables']["ideas"]['ComputedFields']>,"p_viewer": string }; Returns: boolean
                            },
 "immutable_unaccent":
 { Args: { "": string }; Returns: string
@@ -1407,6 +1465,11 @@ isOneToOne: false
 "list_entry_adders":
 { Args: { "p_list_id": number }; Returns: {
               "title_id": number,"username": string
+            }[]
+                           },
+"list_ideas":
+{ Args: { "p_limit"?: number,"p_offset"?: number,"p_tab": string }; Returns: {
+              "author_supporter": boolean,"author_username": string,"body": string,"created_at": string,"id": number,"status": string,"title": string,"voted": boolean,"votes": number
             }[]
                            },
 "list_like_count":
@@ -1644,6 +1707,18 @@ isOneToOne: false
 "skip_import_item":
 { Args: { "p_item": number }; Returns: undefined
                            },
+"staff_merge_idea":
+{ Args: { "p_from": number,"p_into": number }; Returns: undefined
+                           },
+"staff_remove_idea":
+{ Args: { "p_id": number }; Returns: undefined
+                           },
+"staff_restore_idea":
+{ Args: { "p_id": number }; Returns: undefined
+                           },
+"staff_set_idea_status":
+{ Args: { "p_id": number,"p_status": string }; Returns: undefined
+                           },
 "start_import":
 { Args: { "p_items": Json,"p_lists": Json,"p_source": string }; Returns: number
                            },
@@ -1659,6 +1734,9 @@ isOneToOne: false
                            },
 "stats_minutes_for_show":
 { Args: { "p_title": number,"p_user": string,"p_year": number }; Returns: number
+                           },
+"suggest_idea":
+{ Args: { "p_body": string,"p_title": string }; Returns: number
                            },
 "supporter_counts":
 { Args: Record<PropertyKey, never>; Returns: Json
@@ -1704,6 +1782,9 @@ isOneToOne: false
                            },
 "username_redirect":
 { Args: { "p_name": string }; Returns: string
+                           },
+"vote_idea":
+{ Args: { "p_idea": number,"p_on": boolean }; Returns: number
                            },
 "where_to_watch":
 { Args: { "p_title": number }; Returns: {

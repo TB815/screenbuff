@@ -207,7 +207,8 @@ select public.sp_as('44444444-4444-4444-4444-444444444444');
 select set_config('sp.counts', public.supporter_counts()::text, true);
 reset role;
 select is(current_setting('sp.counts')::jsonb,
-  jsonb_build_object('supporters', (select count(*)::int from public.profiles where supporter), 'ideas_under_review', 0),
+  jsonb_build_object('supporters', (select count(*)::int from public.profiles where supporter), 'ideas_under_review',
+    (select count(*)::int from public.ideas where status = 'under_review' and removed_at is null and merged_into is null)),
   'counts_staff_only: staff see the totals');
 select ok(not has_function_privilege('anon', 'public.supporter_counts()', 'execute'), 'counts_staff_only: not for anon');
 
