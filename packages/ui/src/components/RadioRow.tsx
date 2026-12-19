@@ -17,7 +17,8 @@ export function RadioRow({ label, description, checked, onChange }: RadioRowProp
   return (
     <TamaguiButton
       role="radio"
-      aria-label={label}
+      // This name replaces the text inside, so it has to say both lines.
+      aria-label={description ? `${label}, ${description}` : label}
       aria-checked={checked}
       onPress={onChange}
       width="100%"

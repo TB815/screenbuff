@@ -1,7 +1,7 @@
 -- Supporters: the private billing records, the public supporter flag, early access, More stats and
 -- the staff totals.
 begin;
-select plan(78);
+select plan(84);
 
 -- People: sup (becomes a supporter), pat (never one), oth (rates a title so "you vs everyone" has
 -- something to compare). Everything the tests count is made here, except the seeded supporter.
@@ -150,6 +150,20 @@ select throws_ok($$select public.billing_apply_subscription('sub_sp_2', 'cus_sp_
 set local role anon;
 select throws_ok($$select count(*) from public.billing_customers$$, '42501', null, 'service_only: anon cannot read billing_customers');
 reset role;
+
+-- ---------------------------------------------------------------- has_billing_account
+set local role authenticated;
+select public.sp_as('a9000000-0000-0000-0000-000000000001');
+select is(public.has_billing_account(), true, 'has_billing_account: true with a billing account');
+select public.sp_as('a9000000-0000-0000-0000-000000000002');
+select is(public.has_billing_account(), false, 'has_billing_account: false without one, whoever else has one');
+select set_config('request.jwt.claims', '', true);
+select is(public.has_billing_account(), false, 'has_billing_account: false when nobody is signed in');
+set local role anon;
+select throws_ok($$select public.has_billing_account()$$, '42501', null, 'has_billing_account: refused for anon');
+reset role;
+select ok(not has_function_privilege('public', 'public.has_billing_account()', 'execute'), 'has_billing_account: not open to public');
+select function_returns('public', 'has_billing_account', '{}'::name[], 'boolean', 'has_billing_account: takes nothing, says only yes or no');
 
 -- ---------------------------------------------------------------- no_self_promotion
 set local role authenticated;

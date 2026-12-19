@@ -8,33 +8,31 @@ import { createClient } from "../../../lib/supabase/browser";
 import { TextLink } from "../../components/TextLink";
 
 /**
- * Supporters: the early-access switch and their membership. Everyone else: a link to join while
- * memberships are on sale, and nothing at all before that.
+ * Supporters: the early-access switch and their membership. Someone with only a billing account: their
+ * membership. Anyone who isn't a supporter: a link to join while memberships are on sale.
  */
 export function SupporterSettings({
   supporter,
+  member,
   earlyAccess,
   salesOpen,
 }: {
   supporter: boolean;
+  /** A supporter, or has a billing account. */
+  member: boolean;
   earlyAccess: boolean;
   salesOpen: boolean;
 }) {
-  if (!supporter && !salesOpen) return null;
+  if (!member && !salesOpen) return null;
   return (
     <section aria-label="Supporter">
       <YStack gap={8}>
         <Heading render="h2" fontSize={20}>
           Supporter
         </Heading>
-        {supporter ? (
-          <>
-            <EarlyAccessSwitch initial={earlyAccess} />
-            <TextLink href="/supporter">Manage membership</TextLink>
-          </>
-        ) : (
-          <TextLink href="/supporter">Become a supporter</TextLink>
-        )}
+        {supporter ? <EarlyAccessSwitch initial={earlyAccess} /> : null}
+        {member ? <TextLink href="/supporter">Manage membership</TextLink> : null}
+        {!supporter && salesOpen ? <TextLink href="/supporter">Become a supporter</TextLink> : null}
       </YStack>
     </section>
   );

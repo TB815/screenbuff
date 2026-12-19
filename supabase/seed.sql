@@ -214,3 +214,27 @@ from (values
   (900000002, 'tv', 'show', date '2026-03-02', 4.0, false)
 ) as v (tmdb_id, media_type, kind, d, rating, rewatch)
 join public.titles t on t.tmdb_id = v.tmdb_id and t.media_type = v.media_type;
+
+-- ---------------------------------------------------------------- lapsed member
+-- Has a billing account but isn't a supporter (say, a payment that stopped going through), so the
+-- way to Manage membership can be tried. The Stripe customer is made up.
+insert into auth.users (
+  id, instance_id, aud, role, email, encrypted_password, email_confirmed_at,
+  raw_app_meta_data, raw_user_meta_data, created_at, updated_at,
+  confirmation_token, recovery_token, email_change_token_new, email_change
+) values
+  ('66666666-6666-6666-6666-666666666666', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated',
+   'lapsed@example.test', extensions.crypt('password123', extensions.gen_salt('bf')), now(),
+   '{"provider":"email","providers":["email"]}', '{}', now(), now(), '', '', '', '');
+
+insert into auth.identities (id, user_id, provider_id, provider, identity_data, last_sign_in_at, created_at, updated_at)
+values
+  ('66666666-6666-6666-6666-666666666666', '66666666-6666-6666-6666-666666666666', '66666666-6666-6666-6666-666666666666', 'email',
+   '{"sub":"66666666-6666-6666-6666-666666666666","email":"lapsed@example.test","email_verified":true}', now(), now(), now());
+
+update public.profiles
+  set username = 'seedlapsed', display_name = 'Seed Lapsed', created_at = '2026-01-01', onboarded_at = '2026-01-01'
+  where id = '66666666-6666-6666-6666-666666666666';
+
+insert into public.billing_customers (user_id, stripe_customer_id)
+values ('66666666-6666-6666-6666-666666666666', 'cus_seed_lapsed');

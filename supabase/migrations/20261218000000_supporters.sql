@@ -177,6 +177,20 @@ end;
 $$;
 
 -- ---------------------------------------------------------------- early access (signed-in people)
+-- Whether the signed-in person has a billing account, so they always get a way to manage a membership
+-- even when the supporter flag is off (an unpaid or paused subscription). Only yes or no.
+create function public.has_billing_account() returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select exists (select 1 from public.billing_customers c where c.user_id = auth.uid())
+$$;
+
+revoke execute on function public.has_billing_account() from public, anon;
+grant execute on function public.has_billing_account() to authenticated;
+
 -- Supporters may turn it on; anyone may turn it off.
 create function public.set_early_access(p_on boolean) returns void
 language plpgsql

@@ -23,14 +23,17 @@ export async function cancelAndDeleteAccount(
   return { ok: true };
 }
 
-/** What to say when the account wasn't deleted. `supporter`: whether they had a membership. */
-export function accountDeletionErrorCopy(error: AccountDeletionError, supporter: boolean): string {
+/**
+ * What to say when the account wasn't deleted. `member`: they are a supporter or have a billing
+ * account (hasBillingAccount).
+ */
+export function accountDeletionErrorCopy(error: AccountDeletionError, member: boolean): string {
   if (error === "membership") {
-    return supporter
+    return member
       ? "We couldn't cancel your membership, so your account wasn't deleted. Try again in a moment."
       : "We couldn't check for a membership to cancel, so your account wasn't deleted. Try again in a moment.";
   }
-  return supporter
-    ? "Your membership was cancelled, but we couldn't delete your account just now. Try again in a moment."
+  return member
+    ? "Your membership was cancelled, but your account wasn't deleted. Try again in a moment."
     : "We couldn't delete your account just now. Try again in a moment.";
 }

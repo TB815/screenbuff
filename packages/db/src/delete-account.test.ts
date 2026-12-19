@@ -74,7 +74,7 @@ describe("accountDeletionErrorCopy", () => {
       "We couldn't delete your account just now. Try again in a moment.",
     );
     expect(accountDeletionErrorCopy("account", true)).toBe(
-      "Your membership was cancelled, but we couldn't delete your account just now. Try again in a moment.",
+      "Your membership was cancelled, but your account wasn't deleted. Try again in a moment.",
     );
   });
 });

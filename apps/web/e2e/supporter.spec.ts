@@ -8,6 +8,7 @@ import {
   deleteLog,
   logTitle,
   must,
+  SEED_LAPSED,
   SEED_SUPPORTER,
   seedWindow,
   titleId,
@@ -42,6 +43,7 @@ test("supporter_page_sales_off", async ({ page }) => {
   await page.goto("/settings/account");
   await waitForApp(page);
   await expect(page.getByRole("link", { name: "Become a supporter" })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Manage membership" })).toHaveCount(0);
   await expect(page.getByRole("switch", { name: "Try new features early" })).toHaveCount(0);
 });
 
@@ -159,6 +161,42 @@ async function confirmDeletion(page: Page, billing: { status: number; json: obje
   };
 }
 
+const COULDNT_CANCEL =
+  "We couldn't cancel your membership, so your account wasn't deleted. Try again in a moment.";
+const CANCELLED_NOT_DELETED =
+  "Your membership was cancelled, but your account wasn't deleted. Try again in a moment.";
+
+// Not a supporter (no badge), but with a billing account: a card that stopped working, say. They
+// may still be charged, so there is always a way to their membership, even while sales are off.
+test("someone_with_a_billing_account_can_always_manage_it", async ({ browser }) => {
+  const { context, page } = await seedWindow(browser, SEED_LAPSED);
+  try {
+    await page.goto("/settings/account");
+    await waitForApp(page);
+    await expect(page.getByRole("switch", { name: "Try new features early" })).toHaveCount(0);
+    await page.getByRole("link", { name: "Manage membership" }).click();
+    await expect(page).toHaveURL(/\/supporter$/);
+    const manage = page.getByRole("button", { name: "Manage membership" });
+    await page.route("**/functions/v1/billing", (route) =>
+      route.fulfill({ status: 404, json: { error: "no_customer" } }),
+    );
+    await manage.click();
+    await expect(page.getByText("You don't have a membership to manage.")).toBeVisible();
+    await page.unrouteAll();
+
+    const failed = await confirmDeletion(page, {
+      status: 502,
+      json: { error: "stripe_unavailable" },
+    });
+    await expect(failed.dialog.getByText(/Your membership is cancelled/)).toBeVisible();
+    await failed.confirm();
+    await expect(failed.dialog.getByRole("alert")).toHaveText(COULDNT_CANCEL);
+    expect(failed.asked).toEqual(["cancel_all"]);
+  } finally {
+    await context.close();
+  }
+});
+
 test("deleting_an_account_cancels_the_membership_first", async ({ browser }) => {
   const { context, page } = await seedWindow(browser, SEED_SUPPORTER.email);
   try {
@@ -169,16 +207,14 @@ test("deleting_an_account_cancels_the_membership_first", async ({ browser }) => 
     });
     await expect(failed.dialog.getByText(/Your membership is cancelled/)).toBeVisible();
     await failed.confirm();
-    await expect(failed.dialog.getByRole("alert")).toHaveText(
-      "We couldn't cancel your membership, so your account wasn't deleted. Try again in a moment.",
-    );
+    await expect(failed.dialog.getByRole("alert")).toHaveText(COULDNT_CANCEL);
     expect(failed.asked).toEqual(["cancel_all"]);
     await page.unrouteAll();
 
     // Cancelling works: only then is the account deleted.
     const worked = await confirmDeletion(page, { status: 200, json: { ok: true } });
     await worked.confirm();
-    await expect(worked.dialog.getByRole("alert")).toBeVisible();
+    await expect(worked.dialog.getByRole("alert")).toHaveText(CANCELLED_NOT_DELETED);
     expect(worked.asked).toEqual(["cancel_all", "delete"]);
   } finally {
     await context.close();

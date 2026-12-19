@@ -54,6 +54,10 @@ describe("RadioRow", () => {
     fireEvent.click(row);
     expect(onChange).toHaveBeenCalledTimes(1);
   });
+  it("announces the second line too", () => {
+    wrap(<RadioRow label="Yearly" description="Test label" checked onChange={() => {}} />);
+    expect(screen.getByRole("radio", { name: "Yearly, Test label" })).toBeTruthy();
+  });
 });
 
 describe("ReportSheet", () => {

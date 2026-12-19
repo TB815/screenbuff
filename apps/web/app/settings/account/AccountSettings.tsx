@@ -20,6 +20,7 @@ export function AccountSettings({
   isPrivate,
   moderation,
   supporter,
+  billingAccount,
   earlyAccess,
   salesOpen,
 }: {
@@ -27,11 +28,14 @@ export function AccountSettings({
   /** Staff only: open moderation cases (null for everyone else). */
   moderation: number | null;
   supporter: boolean;
+  /** Has a billing account, so may have a membership even when not a supporter. */
+  billingAccount: boolean;
   earlyAccess: boolean;
   /** Whether memberships are on sale. */
   salesOpen: boolean;
 }) {
   const router = useRouter();
+  const member = supporter || billingAccount;
   const [confirming, setConfirming] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState<AccountDeletionError | null>(null);
@@ -58,7 +62,12 @@ export function AccountSettings({
     <Page>
       <Heading>Your account</Heading>
       <PrivateAccountSwitch initial={isPrivate} />
-      <SupporterSettings supporter={supporter} earlyAccess={earlyAccess} salesOpen={salesOpen} />
+      <SupporterSettings
+        supporter={supporter}
+        member={member}
+        earlyAccess={earlyAccess}
+        salesOpen={salesOpen}
+      />
       <YStack gap={8}>
         <TextLink href="/settings/profile">Edit profile</TextLink>
         <TextLink href="/settings/hidden-picks">Hidden from picks</TextLink>
@@ -83,8 +92,8 @@ export function AccountSettings({
       {confirming ? (
         <ConfirmDelete
           deleting={deleting}
-          error={error && accountDeletionErrorCopy(error, supporter)}
-          supporter={supporter}
+          error={error && accountDeletionErrorCopy(error, member)}
+          member={member}
           onConfirm={() => void deleteAccount()}
           onCancel={() => {
             setConfirming(false);
@@ -99,12 +108,12 @@ export function AccountSettings({
 interface ConfirmDeleteProps {
   deleting: boolean;
   error: string | null;
-  supporter: boolean;
+  member: boolean;
   onConfirm: () => void;
   onCancel: () => void;
 }
 
-function ConfirmDelete({ deleting, error, supporter, onConfirm, onCancel }: ConfirmDeleteProps) {
+function ConfirmDelete({ deleting, error, member, onConfirm, onCancel }: ConfirmDeleteProps) {
   const dialog = useRef<HTMLDivElement>(null);
 
   // Start on the safe choice, so a stray Enter keeps the account.
@@ -145,7 +154,7 @@ function ConfirmDelete({ deleting, error, supporter, onConfirm, onCancel }: Conf
         </Heading>
         <Body id="delete-body">
           This deletes your account and everything in it. You can&apos;t undo this.
-          {supporter
+          {member
             ? " Your membership is cancelled first, right away, so you won't be charged again."
             : null}
         </Body>

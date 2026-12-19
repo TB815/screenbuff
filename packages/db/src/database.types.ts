@@ -1422,6 +1422,9 @@ isOneToOne: false
               "added_at": string,"title_id": number
             }[]
                            },
+"has_billing_account":
+{ Args: Record<PropertyKey, never>; Returns: boolean
+                           },
 "hide_comment":
 { Args: { "p_comment_id": number,"p_hidden": boolean }; Returns: undefined
                            },

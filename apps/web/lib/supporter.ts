@@ -25,10 +25,20 @@ export function supporterPage(state: {
   checkout: CheckoutResult;
   /** Billing said they already have a membership or a payment in progress. */
   hasOne: boolean;
-}): { message: string | null; note: string | null; action: "manage" | "buy" | "soon" } {
+  /** They have a billing account, whatever the flag says (hasBillingAccount). */
+  billingAccount: boolean;
+}): {
+  message: string | null;
+  note: string | null;
+  /** Show Manage membership. */
+  manage: boolean;
+  /** Show the plans, "open soon", or neither. */
+  offer: "buy" | "soon" | null;
+} {
   const paid = state.checkout === "done";
   // Just paid counts as having one, so nobody buys twice while Stripe confirms the first.
-  const manage = state.signedIn && (state.supporter || state.hasOne || paid);
+  const member = state.signedIn && (state.supporter || state.hasOne || paid);
+  const manage = member || (state.signedIn && state.billingAccount);
   return {
     message: paid
       ? "Thanks for supporting Screenbuff!"
@@ -39,6 +49,7 @@ export function supporterPage(state: {
       paid && !state.supporter
         ? "Your badge shows up once the payment is confirmed, usually within a minute or two."
         : null,
-    action: manage ? "manage" : state.salesOpen ? "buy" : "soon",
+    manage,
+    offer: state.salesOpen ? (member ? null : "buy") : manage ? null : "soon",
   };
 }

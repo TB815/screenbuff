@@ -1,7 +1,9 @@
+import { hasBillingAccount } from "@screenbuff/db";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { loadStaffOpenCount, loadViewer } from "../../../lib/loaders";
 import { salesOpen } from "../../../lib/supporter";
+import { createClient } from "../../../lib/supabase/server";
 import { AccountSettings } from "./AccountSettings";
 
 export function generateMetadata(): Metadata {
@@ -17,6 +19,7 @@ export default async function AccountPage() {
       isPrivate={viewer.is_private}
       moderation={await loadStaffOpenCount()}
       supporter={viewer.supporter ?? false}
+      billingAccount={await hasBillingAccount(await createClient())}
       earlyAccess={viewer.early_access ?? false}
       salesOpen={salesOpen()}
     />

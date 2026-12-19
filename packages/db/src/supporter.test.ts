@@ -7,6 +7,7 @@ import {
   countryName,
   getSupporterCounts,
   getSupporterStats,
+  hasBillingAccount,
   isStripeUrl,
   languageName,
   moreStatsView,
@@ -95,7 +96,7 @@ describe("billing", () => {
       "already_supporter",
       "You already have a membership or a payment in progress. Open Manage membership to see it.",
     ],
-    [404, "no_customer", GENERIC],
+    [404, "no_customer", "You don't have a membership to manage."],
     [400, "bad_request", GENERIC],
     [401, "unauthorized", GENERIC],
     [502, "stripe_unavailable", GENERIC],
@@ -129,6 +130,22 @@ describe("billing", () => {
     expect(await cancelAllMemberships(fnStub({ data: null, error: null }).client)).toEqual({
       error: "internal",
     });
+  });
+});
+
+describe("hasBillingAccount", () => {
+  it("passes on the database's answer", async () => {
+    const { rpc, client } = rpcStub(true);
+    expect(await hasBillingAccount(client)).toBe(true);
+    expect(rpc).toHaveBeenCalledWith("has_billing_account");
+    expect(await hasBillingAccount(rpcStub(false).client)).toBe(false);
+  });
+  it("is false, never an error, when it can't be looked up", async () => {
+    expect(await hasBillingAccount(rpcStub(null, { message: "boom" }).client)).toBe(false);
+    const throws = {
+      rpc: () => Promise.reject(new Error("offline")),
+    } as unknown as ScreenbuffClient;
+    expect(await hasBillingAccount(throws)).toBe(false);
   });
 });
 

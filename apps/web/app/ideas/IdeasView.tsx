@@ -23,6 +23,7 @@ import { useEffect, useRef, useState } from "react";
 import { View, XStack, YStack } from "tamagui";
 import { createClient } from "../../lib/supabase/browser";
 import { Content } from "../components/Content";
+import { ideaTabFrom } from "./tab";
 
 /** A tab's ideas so far. `ideas` is null while loading, or when they couldn't be loaded. */
 type Board = { tab: IdeaTab; ideas: Idea[] | null; page: number; hasMore: boolean };
@@ -33,6 +34,12 @@ const boardOf = (tab: IdeaTab, ideas: Idea[] | null): Board => ({
   page: 0,
   hasMore: ideas?.length === IDEAS_PAGE_SIZE,
 });
+/**
+ * The boards the server sent that have been on screen. Coming Back to this page can show one of them
+ * again from memory, without the tabs changed and votes made since: then we load it afresh.
+ */
+const alreadyShown = new WeakSet<object>();
+const tabInAddress = () => ideaTabFrom(new URLSearchParams(window.location.search).get("tab"));
 const tabLabel = (tab: IdeaTab) => IDEA_TABS.find((t) => t.id === tab)?.label;
 
 /** The feature board: four tabs of ideas, a vote button on each, and "Suggest an idea". */
@@ -45,8 +52,10 @@ export function IdeasView({
   signedIn: boolean;
 }) {
   const router = useRouter();
-  const [board, setBoard] = useState(() => boardOf(initial.tab, initial.ideas));
-  const [loading, setLoading] = useState(false);
+  const [board, setBoard] = useState(() =>
+    alreadyShown.has(initial) ? boardOf(tabInAddress(), null) : boardOf(initial.tab, initial.ideas),
+  );
+  const [loading, setLoading] = useState(() => alreadyShown.has(initial));
   const [failed, setFailed] = useState(initial.ideas === null);
   const [voting, setVoting] = useState<ReadonlySet<number>>(new Set());
   const [voteError, setVoteError] = useState<string | null>(null);
@@ -56,13 +65,19 @@ export function IdeasView({
   const latest = useRef(latestOnly()).current;
   const votes = useRef(ideaVoteLog()).current;
 
-  // The server sent the board again (say, the Ideas link was pressed on another tab).
   useEffect(() => {
     latest.cancel();
+    if (alreadyShown.has(initial)) {
+      void load(tabInAddress(), 0);
+      return;
+    }
+    // New from the server (say, the Ideas link was pressed on another tab).
+    alreadyShown.add(initial);
     setBoard(boardOf(initial.tab, initial.ideas && votes.apply(initial.ideas, votes.mark())));
     setLoading(false);
     setFailed(initial.ideas === null);
-  }, [initial.tab, initial.ideas, latest, votes]);
+    // `load` is a new function on every draw, but only a new board from the server matters here.
+  }, [initial, latest, votes]);
 
   async function load(tab: IdeaTab, page: number) {
     const request = latest.start();

@@ -22,11 +22,13 @@ import { Content } from "../components/Content";
 export function SupporterView({
   signedIn,
   supporter,
+  billingAccount,
   checkout,
   salesOpen,
 }: {
   signedIn: boolean;
   supporter: boolean;
+  billingAccount: boolean;
   checkout: CheckoutResult;
   salesOpen: boolean;
 }) {
@@ -36,12 +38,13 @@ export function SupporterView({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<BillingError | null>(null);
   const [hasOne, setHasOne] = useState(false);
-  const { message, note, action } = supporterPage({
+  const { message, note, manage, offer } = supporterPage({
     salesOpen,
     signedIn,
     supporter,
     checkout,
     hasOne,
+    billingAccount,
   });
 
   useEffect(() => {
@@ -99,7 +102,7 @@ export function SupporterView({
             {billingErrorCopy(error)}
           </Body>
         ) : null}
-        {action === "manage" ? (
+        {manage ? (
           <XStack>
             <Button
               label="Manage membership"
@@ -113,7 +116,8 @@ export function SupporterView({
               }
             />
           </XStack>
-        ) : action === "buy" ? (
+        ) : null}
+        {offer === "buy" ? (
           <YStack gap={20}>
             <YStack role="radiogroup" aria-label="Membership">
               {plans.map((p) => (
@@ -140,9 +144,9 @@ export function SupporterView({
               />
             </XStack>
           </YStack>
-        ) : (
+        ) : offer === "soon" ? (
           <Body color="$textSoft">Supporter memberships open soon.</Body>
-        )}
+        ) : null}
       </YStack>
     </Content>
   );

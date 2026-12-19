@@ -48,6 +48,7 @@ export function billingErrorCopy(error: BillingError): string {
   if (error === "already_supporter") {
     return "You already have a membership or a payment in progress. Open Manage membership to see it.";
   }
+  if (error === "no_customer") return "You don't have a membership to manage.";
   return "Something went wrong. No charge was made by this step. Please try again.";
 }
 
@@ -124,6 +125,20 @@ export async function cancelAllMemberships(
   return (result.data as { ok?: unknown } | null)?.ok === true
     ? { ok: true }
     : { error: "internal" };
+}
+
+/**
+ * Whether you have a billing account, even if you aren't a supporter (an unpaid or paused
+ * membership). Show "Manage membership" to supporters and to anyone this is true for. Never throws:
+ * false when it can't be looked up, so always check the supporter flag as well.
+ */
+export async function hasBillingAccount(client: ScreenbuffClient): Promise<boolean> {
+  try {
+    const { data } = await client.rpc("has_billing_account");
+    return data === true;
+  } catch {
+    return false;
+  }
 }
 
 // ---------------------------------------------------------------- More stats

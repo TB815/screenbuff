@@ -109,6 +109,34 @@ test("ideas_board", async ({ page, browser }) => {
   await expect(tab(page, "Shipped")).toHaveAttribute("aria-selected", "true");
 });
 
+// Back can bring the board out of memory just as it was first sent: it must catch up.
+test("ideas_board_survives_back", async ({ page, browser }) => {
+  await userOn(page);
+  const title = `Back to the board ${random()}`;
+  await suggest((await otherUser(browser)).page, title);
+  await openBoard(page);
+  await tab(page, "New").click();
+  await page.getByRole("button", { name: `Vote for ${title}` }).click();
+  await expect(page.getByRole("button", { name: `Remove your vote for ${title}` })).toBeVisible();
+
+  async function backToTheBoard() {
+    await page.goBack();
+    await expect(page).toHaveURL(/\/ideas\?tab=new$/);
+    await expect(tab(page, "New")).toHaveAttribute("aria-selected", "true");
+    const row = page.getByRole("listitem").filter({ hasText: title });
+    await expect(row.getByRole("group", { name: "2 votes" })).toBeVisible();
+    await expect(row.getByRole("button", { name: `Remove your vote for ${title}` })).toBeVisible();
+  }
+  // Through the menu, which keeps the old page in memory.
+  await page.getByRole("link", { name: "Home", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "What did you watch?" })).toBeVisible();
+  await backToTheBoard();
+  // Through the idea itself, which loads a whole new page.
+  await page.getByRole("link", { name: title }).click();
+  await expect(page.getByRole("heading", { name: title })).toBeVisible();
+  await backToTheBoard();
+});
+
 test("ideas_late_answers_and_failures", async ({ page }) => {
   await userOn(page);
   await openBoard(page);
