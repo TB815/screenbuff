@@ -20,6 +20,13 @@ describe("routeFor", () => {
     expect(routeFor(signedOut, "/list/5-x")).toBeNull();
   });
 
+  it("keeps the ideas board and the supporter page public", () => {
+    for (const path of ["/ideas", "/ideas/12", "/supporter"]) {
+      expect(routeFor(signedOut, path)).toBeNull();
+      expect(routeFor(ready, path)).toBeNull();
+    }
+  });
+
   it("lets signed-out users see public paths", () => {
     expect(routeFor(signedOut, "/")).toBeNull();
     expect(routeFor(signedOut, "/sign-in")).toBeNull();

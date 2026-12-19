@@ -164,6 +164,11 @@ export async function getIdea(
   return { kind: "idea", idea: toIdea(found) };
 }
 
+/** The idea id from a link's last part, or null if it isn't one. */
+export function parseIdeaParam(param: string): number | null {
+  return /^[1-9]\d{0,14}$/.test(param) ? Number(param) : null;
+}
+
 // ---------------------------------------------------------------- suggesting and voting
 
 /** Adds an idea (with the author's own vote) and returns its id. Limits throw an IdeaError. */
@@ -217,4 +222,40 @@ export async function removeIdea(client: ScreenbuffClient, id: number): Promise<
 export async function restoreIdea(client: ScreenbuffClient, id: number): Promise<void> {
   const { error } = await client.rpc("staff_restore_idea", { p_id: id });
   if (error) failIdea(error);
+}
+
+// ---------------------------------------------------------------- votes and lists that cross
+
+export type IdeaVote = { voted: boolean; votes: number };
+
+/**
+ * Remembers the votes made on this screen, so a list of ideas that was asked for before a vote was
+ * saved can't put the old count back when it arrives. Also allows one vote at a time on each idea.
+ */
+export function ideaVoteLog() {
+  let clock = 0;
+  const log = new Map<number, IdeaVote & { saving: boolean; at: number }>();
+  return {
+    /** Call when asking for a list; pass the number to `apply` with the answer. */
+    mark: () => ++clock,
+    /** Starts saving a vote, showing `vote` meanwhile. False while an earlier one is being saved. */
+    start(id: number, vote: IdeaVote): boolean {
+      if (log.get(id)?.saving) return false;
+      log.set(id, { ...vote, saving: true, at: ++clock });
+      return true;
+    },
+    /** The vote is settled: saved (with the count the database gave), or put back after an error. */
+    finish(id: number, vote: IdeaVote): void {
+      log.set(id, { ...vote, saving: false, at: ++clock });
+    },
+    /** The list as it should show: votes still being saved, or settled since `asked`, win. */
+    apply<T extends IdeaVote & { id: number }>(ideas: T[], asked: number): T[] {
+      return ideas.map((idea) => {
+        const mine = log.get(idea.id);
+        return mine && (mine.saving || mine.at > asked)
+          ? { ...idea, voted: mine.voted, votes: mine.votes }
+          : idea;
+      });
+    },
+  };
 }

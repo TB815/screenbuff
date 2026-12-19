@@ -101,19 +101,32 @@ describe("getComments before the database update lands", () => {
     } as unknown as ScreenbuffClient;
   }
 
-  it.each(["42703", "PGRST204"])("retries without the new columns on %s", async (code) => {
+  it.each(["42703", "PGRST204"])("retries without the supporter column on %s", async (code) => {
     const selects: string[] = [];
     const client = clientFor(
       selects,
       { data: null, error: { code, message: "column missing" } },
-      { data: [{ id: 1, body: "hi", created_at: "2026-12-01T00:00:00Z", author }], error: null },
+      {
+        data: [
+          {
+            id: 1,
+            body: "hi",
+            created_at: "2026-12-01T00:00:00Z",
+            removed_at: "2026-12-02T00:00:00Z",
+            author,
+          },
+        ],
+        error: null,
+      },
     );
     const rows = await getComments(client, { logId: 5 });
     expect(selects).toHaveLength(2);
-    expect(selects[0]).toContain("hidden_at");
-    expect(selects[1]).not.toContain("hidden_at");
+    expect(selects[0]).toContain("supporter");
+    expect(selects[1]).not.toContain("supporter");
+    // The moderation columns are still asked for: a removed comment stays a notice.
+    expect(selects[1]).toContain("removed_at");
     expect(rows).toHaveLength(1);
-    expect(rows[0]).toMatchObject({ hidden: false, removed: false });
+    expect(rows[0]).toMatchObject({ hidden: false, removed: true });
   });
 
   it("still throws other errors", async () => {

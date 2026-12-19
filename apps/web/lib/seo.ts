@@ -158,6 +158,17 @@ export function personPreview(person: {
   };
 }
 
+/** An idea on the feature board. */
+export function ideaPreview(idea: { id: number; title: string; body: string | null }): Preview {
+  return {
+    title: idea.title,
+    description: idea.body
+      ? oneLine(idea.body, 200)
+      : `An idea for ${APP_NAME}. Vote for it if you'd like it too.`,
+    path: `/ideas/${idea.id}`,
+  };
+}
+
 /**
  * A review. A spoiler review (or one whose text a moderator removed) never puts its words in the
  * description, and a private account's review is never indexed and gets no card.

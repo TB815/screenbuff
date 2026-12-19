@@ -44,6 +44,8 @@ export function RadioRow({ label, description, checked, onChange }: RadioRowProp
           fontSize={fontSize.body}
           lineHeight={textLineHeight(20)}
           fontWeight={fontWeight.medium}
+          // A button centers its text on the web.
+          textAlign="left"
         >
           {label}
         </Text>
@@ -54,6 +56,7 @@ export function RadioRow({ label, description, checked, onChange }: RadioRowProp
             fontSize={fontSize.bodySm}
             lineHeight={textLineHeight(18)}
             marginTop={2}
+            textAlign="left"
           >
             {description}
           </Text>

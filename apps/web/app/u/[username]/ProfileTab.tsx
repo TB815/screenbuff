@@ -68,6 +68,7 @@ export function ProfileTab({
   isSelf,
   author,
   username,
+  supporter,
   signedIn,
   favorites,
   reviews,
@@ -76,6 +77,8 @@ export function ProfileTab({
   author: string;
   /** Whose profile this is, without the @. */
   username: string;
+  /** Shows the badge on their reviews. */
+  supporter: boolean;
   signedIn: boolean;
   favorites: { movie: TitleCard[]; tv: TitleCard[] };
   reviews: DiaryEntry[];
@@ -120,6 +123,7 @@ export function ProfileTab({
                   </TextLink>
                   <ReviewCard
                     author={author}
+                    supporter={supporter}
                     date={watchedLabel(r.watched_on)}
                     rating={r.rating}
                     text={r.review ?? ""}

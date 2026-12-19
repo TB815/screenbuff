@@ -3,9 +3,8 @@ import { Text, View, XStack, YStack } from "tamagui";
 import { starCount } from "../ratingText";
 import { layout } from "../tokens";
 import { Avatar } from "./Avatar";
-import { FEED_VERBS, FeedHeadline, feedStrong } from "./FeedHeadline";
+import { FEED_VERBS, FeedDetails, FeedHeadline, feedStrong } from "./FeedHeadline";
 import type { FeedItemProps } from "./FeedItem";
-import { RatingDisplay } from "./RatingDisplay";
 
 const AVATAR = 40;
 // The avatar and the gap after it. The avatar's target is 44 wide, so it takes some of the gap.
@@ -20,6 +19,7 @@ export function FeedItemNative({
   verb,
   user,
   avatarUrl,
+  supporter = false,
   title,
   rating,
   time,
@@ -32,6 +32,7 @@ export function FeedItemNative({
     `${user} ${FEED_VERBS[verb]} ${title}`,
     rating != null ? `rated ${starCount(rating)} out of 5` : null,
     typeof time === "string" ? time : null,
+    supporter ? `${user} is a supporter` : null,
   ]
     .filter(Boolean)
     .join(", ");
@@ -82,7 +83,7 @@ export function FeedItemNative({
               title={<Text {...feedStrong}>{title}</Text>}
               time={time}
             />
-            {rating != null ? <RatingDisplay value={rating} size={14} /> : null}
+            <FeedDetails supporter={supporter} rating={rating} />
           </YStack>
           {poster ? <View flexShrink={0}>{poster}</View> : null}
         </Pressable>

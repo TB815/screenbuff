@@ -10,8 +10,10 @@ import {
   ideaHasSupporterBadge,
   IDEAS_PAGE_SIZE,
   ideaStatusLabel,
+  ideaVoteLog,
   listIdeas,
   mergeIdea,
+  parseIdeaParam,
   removeIdea,
   restoreIdea,
   setIdeaStatus,
@@ -185,4 +187,44 @@ describe("staff tools", () => {
       }
     },
   );
+});
+
+describe("parseIdeaParam", () => {
+  it("takes a plain number only", () => {
+    expect(parseIdeaParam("12")).toBe(12);
+    for (const bad of ["0", "-1", "1.5", "12-a-light-mode", "", "abc", "1e3", "9".repeat(20)])
+      expect(parseIdeaParam(bad)).toBeNull();
+  });
+});
+
+describe("ideaVoteLog", () => {
+  const listed = { id: 7, voted: false, votes: 4 };
+
+  it("keeps a vote that finished after the list was asked for", () => {
+    const log = ideaVoteLog();
+    const asked = log.mark();
+    log.start(7, { voted: true, votes: 5 });
+    log.finish(7, { voted: true, votes: 6 });
+    expect(log.apply([listed], asked)).toEqual([{ id: 7, voted: true, votes: 6 }]);
+  });
+  it("keeps showing a vote that is still being saved", () => {
+    const log = ideaVoteLog();
+    log.start(7, { voted: true, votes: 5 });
+    expect(log.apply([listed], log.mark())).toEqual([{ id: 7, voted: true, votes: 5 }]);
+  });
+  it("believes a list asked for after the vote was saved", () => {
+    const log = ideaVoteLog();
+    log.start(7, { voted: true, votes: 5 });
+    log.finish(7, { voted: true, votes: 5 });
+    const fresh = { id: 7, voted: true, votes: 9 };
+    expect(log.apply([fresh], log.mark())).toEqual([fresh]);
+  });
+  it("allows one vote at a time on an idea, and leaves other ideas alone", () => {
+    const log = ideaVoteLog();
+    expect(log.start(7, { voted: true, votes: 5 })).toBe(true);
+    expect(log.start(7, { voted: false, votes: 4 })).toBe(false);
+    expect(log.start(8, { voted: true, votes: 1 })).toBe(true);
+    log.finish(7, listed);
+    expect(log.start(7, { voted: true, votes: 5 })).toBe(true);
+  });
 });

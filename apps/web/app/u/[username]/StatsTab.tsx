@@ -1,8 +1,13 @@
 "use client";
 
 import { track } from "@screenbuff/analytics";
-import { statsViewData, type ProfileStats } from "@screenbuff/db";
-import { StatsView, WRAPPED_ENTRY_ID } from "@screenbuff/ui";
+import {
+  moreStatsView,
+  statsViewData,
+  type ProfileStats,
+  type SupporterStats,
+} from "@screenbuff/db";
+import { MoreStats, StatsView, WRAPPED_ENTRY_ID } from "@screenbuff/ui";
 import { useRouter } from "next/navigation";
 import { useEffect } from "react";
 
@@ -17,6 +22,7 @@ export function StatsTab({
   isOwn,
   ownerFirstName,
   wrappedYear,
+  more,
 }: {
   stats: ProfileStats;
   year: number | null;
@@ -26,6 +32,8 @@ export function StatsTab({
   ownerFirstName: string;
   /** The newest year of yours that Wrapped can play, or null. */
   wrappedYear: number | null;
+  /** A supporter's extra stats, for the same year; null on anyone else's profile. */
+  more: SupporterStats | null;
 }) {
   const router = useRouter();
 
@@ -45,30 +53,33 @@ export function StatsTab({
   }, []);
 
   return (
-    <StatsView
-      stats={statsViewData(stats)}
-      year={year}
-      years={stats.years}
-      onYearChange={(next) =>
-        router.push(`${base}?tab=stats${next === null ? "" : `&year=${next}`}`)
-      }
-      isOwn={isOwn}
-      ownerFirstName={ownerFirstName}
-      wrappedEntry={
-        isOwn && wrappedYear !== null
-          ? {
-              year: wrappedYear,
-              onPlay: () => {
-                try {
-                  window.sessionStorage.setItem(WRAPPED_OPENER_KEY, "1");
-                } catch {
-                  // Without storage focus just isn't restored.
-                }
-                router.push(`/wrapped/${wrappedYear}`);
-              },
-            }
-          : undefined
-      }
-    />
+    <>
+      <StatsView
+        stats={statsViewData(stats)}
+        year={year}
+        years={stats.years}
+        onYearChange={(next) =>
+          router.push(`${base}?tab=stats${next === null ? "" : `&year=${next}`}`)
+        }
+        isOwn={isOwn}
+        ownerFirstName={ownerFirstName}
+        wrappedEntry={
+          isOwn && wrappedYear !== null
+            ? {
+                year: wrappedYear,
+                onPlay: () => {
+                  try {
+                    window.sessionStorage.setItem(WRAPPED_OPENER_KEY, "1");
+                  } catch {
+                    // Without storage focus just isn't restored.
+                  }
+                  router.push(`/wrapped/${wrappedYear}`);
+                },
+              }
+            : undefined
+        }
+      />
+      {more ? <MoreStats stats={moreStatsView(more)} /> : null}
+    </>
   );
 }

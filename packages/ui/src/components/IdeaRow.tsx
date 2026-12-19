@@ -37,7 +37,8 @@ export function IdeaVoteButton({
         role="button"
         aria-label={voted ? `Remove your vote for ${title}` : `Vote for ${title}`}
         aria-pressed={voted}
-        aria-disabled={voting}
+        // Tamagui sets aria-disabled from this, and ignores one passed in.
+        disabled={voting}
         onPress={voting ? undefined : onVote}
         flexDirection="column"
         alignItems="center"

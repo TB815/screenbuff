@@ -1,11 +1,15 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { FeedItemNative } from "./components/FeedItemNative";
 import {
+  CommentList,
+  FeedItem,
   IdeaForm,
   IdeaRow,
   MoreStats,
   ReportSheet,
+  ReviewCard,
   SupporterPerks,
   UIProvider,
   type MoreStatsData,
@@ -57,7 +61,9 @@ describe("IdeaRow", () => {
   it("ignores presses while a vote is saving", () => {
     const onVote = vi.fn();
     wrap(row({ onVote, voting: true }));
-    fireEvent.click(screen.getByRole("button", { name: "Vote for A light mode" }));
+    const button = screen.getByRole("button", { name: "Vote for A light mode" });
+    expect(button.getAttribute("aria-disabled")).toBe("true");
+    fireEvent.click(button);
     expect(onVote).not.toHaveBeenCalled();
   });
   it("says the count aloud", () => {
@@ -171,9 +177,13 @@ describe("MoreStats", () => {
     expect(region.getByText("3.50")).toBeTruthy();
     expect(region.getByText("Across 7 titles other people rated too")).toBeTruthy();
     expect(region.getByText("Saturday")).toBeTruthy();
-    expect(
-      region.getByRole("img", { name: "Logs per day of the week, most on Saturday" }),
-    ).toBeTruthy();
+    // Each day's number can be read: nothing above the bars hides them (role="img" would).
+    const days = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+    days.forEach((day, i) => {
+      const line = region.getByText(day).parentElement as HTMLElement;
+      expect(within(line).getByText(String(full.weekdays[i]))).toBeTruthy();
+      expect(line.closest('[role="img"], [aria-hidden="true"]')).toBeNull();
+    });
   });
   it("puts the newest year first", () => {
     wrap(<MoreStats stats={full} />);
@@ -232,5 +242,52 @@ describe("ReportSheet", () => {
       />,
     );
     expect(screen.getByRole("dialog", { name: "Report this idea" })).toBeTruthy();
+  });
+});
+
+describe("the Supporter badge beside a name", () => {
+  const review = (supporter?: boolean) => (
+    <ReviewCard
+      author="Dana"
+      date="Watched Mar 2"
+      rating={4}
+      text="Lovely."
+      likes={0}
+      supporter={supporter}
+    />
+  );
+  const comments = (supporter?: boolean) => (
+    <CommentList
+      comments={[
+        {
+          id: 1,
+          author: "Dana",
+          username: "dana",
+          body: "Hi",
+          time: "2h",
+          canDelete: false,
+          supporter,
+        },
+        { id: 2, author: "Sam", username: "sam", body: "Yo", time: "1h", canDelete: false },
+      ]}
+      onDelete={() => {}}
+    />
+  );
+  const item = { verb: "logged", user: "Dana", title: "X", time: "2h", href: "/t/9" } as const;
+  const feed = (supporter?: boolean) => <FeedItem {...item} supporter={supporter} />;
+  const phoneFeed = (supporter?: boolean) => <FeedItemNative {...item} supporter={supporter} />;
+
+  it.each([
+    ["a review", review],
+    ["a comment", comments],
+    ["a feed item", feed],
+    ["a feed item on phones", phoneFeed],
+  ])("shows on %s only for a supporter", (_where, ui) => {
+    wrap(ui(true));
+    expect(screen.getAllByText("Supporter")).toHaveLength(1);
+    cleanup();
+    wrap(ui(false));
+    wrap(ui());
+    expect(screen.queryByText("Supporter")).toBeNull();
   });
 });

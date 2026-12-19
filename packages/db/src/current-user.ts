@@ -23,9 +23,22 @@ export type UserRow = {
   username: string | null;
   display_name: string | null;
   avatar_url: string | null;
+  /** Shows the Supporter badge. Only set where the badge is shown (comments, reviews, the feed). */
+  supporter?: boolean;
 };
 
 export const USER_ROW_COLUMNS = "id, username, display_name, avatar_url";
+/** A person whose supporter badge shows beside their name (the author of a comment or review). */
+export const AUTHOR_COLUMNS = `${USER_ROW_COLUMNS}, supporter`;
+
+/**
+ * True when a select names a column the database doesn't have yet. The website goes live a few
+ * minutes before the database update, so a query with a new column needs a way to do without it.
+ * Postgres says 42703 (undefined column), PostgREST PGRST204 (not in the schema cache).
+ */
+export function isMissingColumn(error: { code?: string }): boolean {
+  return error.code === "42703" || error.code === "PGRST204";
+}
 
 /** True when a Supabase error is the database's "not allowed" (42501). */
 export function isForbidden(error: { code?: string; message: string }): boolean {

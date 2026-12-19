@@ -1,6 +1,12 @@
 // One review on its own page (/review/{log id}).
 import type { ScreenbuffClient } from "./client";
-import { currentUserIdOrNull, USER_ROW_COLUMNS, type UserRow } from "./current-user";
+import {
+  AUTHOR_COLUMNS,
+  currentUserIdOrNull,
+  isMissingColumn,
+  USER_ROW_COLUMNS,
+  type UserRow,
+} from "./current-user";
 import { TITLE_CARD_COLUMNS, type TitleCard } from "./logs";
 
 export type ReviewDetail = {
@@ -44,17 +50,23 @@ export async function getReview(
   client: ScreenbuffClient,
   logId: number,
 ): Promise<ReviewDetail | null> {
-  const { data, error } = await client
-    .from("logs")
-    .select(
-      `id, rating, review, contains_spoilers, watched_on, source,
-       author:profiles!logs_user_id_fkey!inner(${USER_ROW_COLUMNS}),
+  const read = (authorColumns: string) =>
+    client
+      .from("logs")
+      .select(
+        `id, rating, review, contains_spoilers, watched_on, source,
+       author:profiles!logs_user_id_fkey!inner(${authorColumns}),
        title:titles!inner(${TITLE_CARD_COLUMNS}),
        season:seasons(season_number, name)`,
-    )
-    .eq("id", logId)
-    .not("review", "is", null)
-    .maybeSingle();
+      )
+      .eq("id", logId)
+      .not("review", "is", null)
+      .maybeSingle();
+  let result = await read(AUTHOR_COLUMNS);
+  // Remove after piece 9 is live: the website goes live a few minutes before the database update
+  // that adds the supporter column.
+  if (result.error && isMissingColumn(result.error)) result = await read(USER_ROW_COLUMNS);
+  const { data, error } = result;
   if (error) throw error;
   if (!data) return null;
   const row = data as unknown as {

@@ -1,4 +1,4 @@
-import { Text, View, XStack, YStack } from "tamagui";
+import { Text, XStack, YStack } from "tamagui";
 import { fontFamilies } from "../fonts";
 import { textLineHeight } from "../textLineHeight";
 import { fontSize, fontWeight } from "../tokens";
@@ -121,15 +121,13 @@ export function MoreStats({ stats }: MoreStatsProps) {
       {most > 0 ? (
         <StatsSection title="Busiest day">
           <Body>{WEEKDAYS[busiest]}</Body>
-          <View role="img" aria-label={`Logs per day of the week, most on ${WEEKDAYS[busiest]}`}>
-            <BarList
-              items={WEEKDAYS.map((day, i) => ({
-                label: day.slice(0, 3),
-                value: weekdays[i] ?? 0,
-              }))}
-              highlight={busiest}
-            />
-          </View>
+          <BarList
+            items={WEEKDAYS.map((day, i) => ({
+              label: day.slice(0, 3),
+              value: weekdays[i] ?? 0,
+            }))}
+            highlight={busiest}
+          />
         </StatsSection>
       ) : null}
     </YStack>

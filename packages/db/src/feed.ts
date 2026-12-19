@@ -3,6 +3,7 @@ import type { ScreenbuffClient } from "./client";
 import { isIsoTimestamp, type UserRow } from "./current-user";
 import { listPath } from "./list-path";
 import type { TitleCard } from "./logs";
+import { supporterIds } from "./supporter-badges";
 
 export type FeedKind = "logged" | "reviewed" | "ranked" | "listed";
 
@@ -53,6 +54,10 @@ export async function getFeed(
     p_limit: options.limit ?? FEED_PAGE_SIZE,
   });
   if (error) throw error;
+  const supporters = await supporterIds(
+    client,
+    data.map((r) => r.actor_id),
+  );
   return data.map((r) => ({
     kind: r.kind as FeedKind,
     at: r.at,
@@ -62,6 +67,7 @@ export async function getFeed(
       username: r.username,
       display_name: r.display_name,
       avatar_url: r.avatar_url,
+      supporter: supporters.has(r.actor_id),
     },
     title:
       r.title_id === null

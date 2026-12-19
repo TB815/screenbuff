@@ -2,7 +2,8 @@
 // window (much quicker than clicking through every screen). Accounts themselves are still made
 // through the sign-up screens, so they are cleaned up after each test.
 import { readFileSync } from "node:fs";
-import type { BrowserContext } from "@playwright/test";
+import { expect, type Browser, type BrowserContext } from "@playwright/test";
+import { createServerClient } from "@supabase/ssr";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
 /** The Supabase address and public key, from the environment (CI) or apps/web/.env.local. */
@@ -136,4 +137,45 @@ export async function setDisplayName(db: SupabaseClient, displayName: string) {
 /** Deletes one of the signed-in person's logs (for a shared account like the staff one). */
 export async function deleteLog(db: SupabaseClient, logId: number) {
   must(await db.from("logs").delete().eq("id", logId));
+}
+
+/** The seeded accounts (supabase/seed.sql). Their passwords exist only in the local database. */
+export const SEED_STAFF = "e2e_staff@example.test";
+export const SEED_SUPPORTER = { email: "supporter@example.test", username: "seedsupporter" };
+const SEED_PASSWORD = "password123";
+
+/** A database client signed in as a seeded account, without a browser. */
+export async function seedDb(email: string): Promise<SupabaseClient> {
+  const { url, anonKey } = supabaseSettings();
+  const db = createClient(url, anonKey, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+  const { error } = await db.auth.signInWithPassword({ email, password: SEED_PASSWORD });
+  if (error) throw new Error(error.message);
+  return db;
+}
+
+/**
+ * A browser window signed in as a seeded account. It writes the same session cookies the site
+ * does, so tests running at once don't use up each other's email codes.
+ */
+export async function seedWindow(browser: Browser, email: string) {
+  const { url, anonKey } = supabaseSettings();
+  const cookies = new Map<string, string>();
+  const client = createServerClient(url, anonKey, {
+    cookies: {
+      getAll: () => [...cookies].map(([name, value]) => ({ name, value })),
+      setAll: (all) => all.forEach(({ name, value }) => cookies.set(name, value)),
+    },
+  });
+  const { error } = await client.auth.signInWithPassword({ email, password: SEED_PASSWORD });
+  if (error) throw new Error(error.message);
+  await expect.poll(() => cookies.size).toBeGreaterThan(0);
+  const context = await browser.newContext();
+  await context.addCookies(
+    [...cookies]
+      .filter(([, value]) => value !== "")
+      .map(([name, value]) => ({ name, value, domain: "127.0.0.1", path: "/" })),
+  );
+  return { context, page: await context.newPage() };
 }

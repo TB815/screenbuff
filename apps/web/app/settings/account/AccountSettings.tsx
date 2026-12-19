@@ -1,7 +1,11 @@
 "use client";
 
 import { resetAnalytics, track } from "@screenbuff/analytics";
-import { deleteMyAccount } from "@screenbuff/db";
+import {
+  accountDeletionErrorCopy,
+  cancelAndDeleteAccount,
+  type AccountDeletionError,
+} from "@screenbuff/db";
 import { Body, Button, Heading } from "@screenbuff/ui";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
@@ -10,31 +14,37 @@ import { createClient } from "../../../lib/supabase/browser";
 import { Page } from "../../components/Page";
 import { TextLink } from "../../components/TextLink";
 import { PrivateAccountSwitch } from "./PrivateAccountSwitch";
-
-const deleteFailed = "We couldn't delete your account just now. Try again in a moment.";
+import { SupporterSettings } from "./SupporterSettings";
 
 export function AccountSettings({
   isPrivate,
   moderation,
+  supporter,
+  earlyAccess,
+  salesOpen,
 }: {
   isPrivate: boolean;
   /** Staff only: open moderation cases (null for everyone else). */
   moderation: number | null;
+  supporter: boolean;
+  earlyAccess: boolean;
+  /** Whether memberships are on sale. */
+  salesOpen: boolean;
 }) {
   const router = useRouter();
   const [confirming, setConfirming] = useState(false);
   const [deleting, setDeleting] = useState(false);
-  const [error, setError] = useState<string | undefined>();
+  const [error, setError] = useState<AccountDeletionError | null>(null);
 
   async function deleteAccount() {
     setDeleting(true);
-    setError(undefined);
+    setError(null);
     const supabase = createClient();
-    try {
-      await deleteMyAccount(supabase);
-    } catch {
+    // Ends any membership first; if that fails, the account is not deleted.
+    const result = await cancelAndDeleteAccount(supabase);
+    if ("error" in result) {
       setDeleting(false);
-      setError(deleteFailed);
+      setError(result.error);
       return;
     }
     track("account_deleted");
@@ -48,6 +58,7 @@ export function AccountSettings({
     <Page>
       <Heading>Your account</Heading>
       <PrivateAccountSwitch initial={isPrivate} />
+      <SupporterSettings supporter={supporter} earlyAccess={earlyAccess} salesOpen={salesOpen} />
       <YStack gap={8}>
         <TextLink href="/settings/profile">Edit profile</TextLink>
         <TextLink href="/settings/hidden-picks">Hidden from picks</TextLink>
@@ -72,11 +83,12 @@ export function AccountSettings({
       {confirming ? (
         <ConfirmDelete
           deleting={deleting}
-          error={error}
+          error={error && accountDeletionErrorCopy(error, supporter)}
+          supporter={supporter}
           onConfirm={() => void deleteAccount()}
           onCancel={() => {
             setConfirming(false);
-            setError(undefined);
+            setError(null);
           }}
         />
       ) : null}
@@ -86,12 +98,13 @@ export function AccountSettings({
 
 interface ConfirmDeleteProps {
   deleting: boolean;
-  error?: string;
+  error: string | null;
+  supporter: boolean;
   onConfirm: () => void;
   onCancel: () => void;
 }
 
-function ConfirmDelete({ deleting, error, onConfirm, onCancel }: ConfirmDeleteProps) {
+function ConfirmDelete({ deleting, error, supporter, onConfirm, onCancel }: ConfirmDeleteProps) {
   const dialog = useRef<HTMLDivElement>(null);
 
   // Start on the safe choice, so a stray Enter keeps the account.
@@ -132,6 +145,9 @@ function ConfirmDelete({ deleting, error, onConfirm, onCancel }: ConfirmDeletePr
         </Heading>
         <Body id="delete-body">
           This deletes your account and everything in it. You can&apos;t undo this.
+          {supporter
+            ? " Your membership is cancelled first, right away, so you won't be charged again."
+            : null}
         </Body>
         {error ? (
           <Body role="alert" color="$danger">

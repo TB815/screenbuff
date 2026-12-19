@@ -66,3 +66,5 @@ export * from "./recs";
 export * from "./recs-names";
 export * from "./ideas";
 export * from "./supporter";
+export * from "./supporter-badges";
+export * from "./delete-account";

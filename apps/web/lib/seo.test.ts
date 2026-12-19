@@ -13,6 +13,7 @@ import {
   profileLd,
   profilePreview,
   reviewLd,
+  ideaPreview,
   reviewPreview,
   titleLd,
   titlePreview,
@@ -204,6 +205,20 @@ describe("titlePreview", () => {
     expect(titlePreview(title, 2025).image).toEqual({ url: "https://image.tmdb.org/t/p/w500/p.jpg" });
     expect(titlePreview(title, 2025).title).toBe("Amélie Rêve (2025)");
     expect(titlePreview({ ...title, poster_path: null }, null).image).toBeUndefined();
+  });
+});
+
+describe("ideaPreview", () => {
+  it("uses the idea's own words, kept to a line", () => {
+    const p = ideaPreview({ id: 7, title: "A light mode", body: "For\nreading outside." });
+    expect(p).toEqual({
+      title: "A light mode",
+      description: "For reading outside.",
+      path: "/ideas/7",
+    });
+    const long = ideaPreview({ id: 7, title: "A light mode", body: "a".repeat(900) });
+    expect(Array.from(long.description ?? "").length).toBe(200);
+    expect(ideaPreview({ id: 7, title: "X", body: null }).description).toContain("Vote for it");
   });
 });
 

@@ -7,6 +7,7 @@ import {
   countryName,
   getSupporterCounts,
   getSupporterStats,
+  isStripeUrl,
   languageName,
   moreStatsView,
   offeredSupporterPlans,
@@ -54,6 +55,26 @@ describe("supporterSalesOpen", () => {
     expect(
       offeredSupporterPlans({ monthly: { label: "A" }, yearly: { label: "B" } }).map((p) => p.name),
     ).toEqual(["Monthly", "Yearly"]);
+  });
+});
+
+describe("isStripeUrl", () => {
+  it("accepts only https pages on stripe.com", () => {
+    expect(isStripeUrl("https://checkout.stripe.com/c/pay/cs_test_1#x")).toBe(true);
+    expect(isStripeUrl("https://billing.stripe.com/p/session/1")).toBe(true);
+    for (const bad of [
+      "http://checkout.stripe.com/c",
+      "https://checkout.stripe.com.evil.test/c",
+      "https://notstripe.com/c",
+      "https://evil.test/?checkout.stripe.com",
+      "https://checkout.stripe.com@evil.test/",
+      "https://user:pw@checkout.stripe.com/",
+      "https://checkout.stripe.com:8443/",
+      "javascript:alert(1)",
+      "/supporter",
+      "",
+    ])
+      expect(isStripeUrl(bad), bad).toBe(false);
   });
 });
 

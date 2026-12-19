@@ -83,6 +83,22 @@ async function billingPage(client: ScreenbuffClient, body: BillingBody): Promise
   return typeof url === "string" && url ? { url } : { error: "internal" };
 }
 
+/** Whether an address is really Stripe's (https, on stripe.com). Check before sending people there. */
+export function isStripeUrl(address: string): boolean {
+  try {
+    const url = new URL(address);
+    return (
+      url.protocol === "https:" &&
+      (url.hostname === "stripe.com" || url.hostname.endsWith(".stripe.com")) &&
+      url.port === "" &&
+      url.username === "" &&
+      url.password === ""
+    );
+  } catch {
+    return false;
+  }
+}
+
 /** Stripe's payment page for a plan. Never throws; show billingErrorCopy for an error. */
 export function startCheckout(
   client: ScreenbuffClient,
