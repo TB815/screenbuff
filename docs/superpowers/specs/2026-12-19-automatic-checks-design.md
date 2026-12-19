@@ -100,7 +100,7 @@ is busy for good reasons.
 Cloudflare Turnstile runs when someone asks for a sign-in code. Most people see nothing or one
 checkbox.
 
-- **Website:** on the sign-in form. "Continue with Google" isn't affected.
+- **Website:** on the sign-in form. "Continue with Google" should be unaffected (to confirm).
 - **Phone:** Turnstile can't run inside an app, so the app shows a small page from our own site for
   that step.
 - **Order matters:** once Supabase's CAPTCHA switch is on, sign-in without Turnstile fails. So both
