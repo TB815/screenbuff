@@ -1,4 +1,3 @@
-import type { ReactNode } from "react";
 import { Button as TamaguiButton, Text, View, XStack, YStack } from "tamagui";
 import { fontFamilies } from "../fonts";
 import { textLineHeight } from "../textLineHeight";
@@ -8,6 +7,7 @@ import { Chip } from "./Chip";
 import { EmptyState } from "./EmptyState";
 import { focusRing } from "./focus";
 import { RatingHistogram } from "./RatingHistogram";
+import { StatsSection } from "./StatsSection";
 import { StatTile } from "./StatTile";
 
 /** Already formatted for display; build it from ProfileStats with the helpers in @screenbuff/db. */
@@ -59,24 +59,6 @@ const MONTH_NAMES = [
   "November",
   "December",
 ];
-
-function Section({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <View backgroundColor="$surface1" borderRadius={radius.lg} padding={16} gap={14}>
-      <Text
-        role="heading"
-        color="$text"
-        fontFamily={fontFamilies.display}
-        fontSize={fontSize.subheading}
-        lineHeight={textLineHeight(22)}
-        fontWeight={fontWeight.bold}
-      >
-        {title}
-      </Text>
-      {children}
-    </View>
-  );
-}
 
 function MonthBars({ counts }: { counts: number[] }) {
   const max = Math.max(1, ...counts);
@@ -229,27 +211,27 @@ export function StatsView({
             <StatTile value={stats.hours} label="Watched" />
           </XStack>
           {hasRatings ? (
-            <Section title={ratingsTitle}>
+            <StatsSection title={ratingsTitle}>
               <RatingHistogram counts={stats.ratingCounts} />
-            </Section>
+            </StatsSection>
           ) : null}
           {stats.genres.length > 0 ? (
-            <Section title="Top genres">
+            <StatsSection title="Top genres">
               <BarList items={stats.genres} />
-            </Section>
+            </StatsSection>
           ) : null}
           {stats.actors.length > 0 ? (
-            <Section title="Favorite actors">
+            <StatsSection title="Favorite actors">
               <BarList items={stats.actors} />
-            </Section>
+            </StatsSection>
           ) : null}
           {stats.directors.length > 0 ? (
-            <Section title="Favorite directors">
+            <StatsSection title="Favorite directors">
               <BarList items={stats.directors} />
-            </Section>
+            </StatsSection>
           ) : null}
           {hasMovieTv ? (
-            <Section title="Movies vs TV">
+            <StatsSection title="Movies vs TV">
               <BarList items={stats.movieTv} />
               <Text
                 color="$textMuted"
@@ -259,12 +241,12 @@ export function StatsView({
               >
                 Hours watched
               </Text>
-            </Section>
+            </StatsSection>
           ) : null}
           {hasMonths ? (
-            <Section title="Month by month">
+            <StatsSection title="Month by month">
               <MonthBars counts={stats.months as number[]} />
-            </Section>
+            </StatsSection>
           ) : null}
         </>
       )}

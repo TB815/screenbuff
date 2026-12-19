@@ -22,10 +22,10 @@ export function mostSeriousReason(reasons: ReportReason[]): ReportReason {
 }
 
 export type Strike = "warn" | "limit" | "suspend" | "ban";
-export type CaseKind = "review" | "comment" | "list" | "profile";
+export type CaseKind = "review" | "comment" | "list" | "profile" | "idea";
 
 export type QueueCase = {
-  /** `review:123`, `comment:45`, `list:9` or `profile:<user id>`. */
+  /** `review:123`, `comment:45`, `list:9`, `idea:4` or `profile:<user id>`. */
   key: string;
   kind: CaseKind;
   authorId: string;
@@ -217,6 +217,8 @@ export function caseContentLines(kind: string, c: Record<string, unknown> | null
         ? [c.body]
         : kind === "list"
           ? [c.name, c.description]
-          : [c.display_name, c.username ? `@${String(c.username)}` : null, c.bio];
+          : kind === "idea"
+            ? [c.title, c.body]
+            : [c.display_name, c.username ? `@${String(c.username)}` : null, c.bio];
   return pick.map(asText).filter((v): v is string => v !== null);
 }

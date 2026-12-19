@@ -57,10 +57,11 @@ export type AnalyticsEvent =
   | "streaming_link_opened"
   | "ticket_link_opened"
   // Supporters and feature board (piece 9)
-  | "supporter_started"
-  | "supporter_cancelled"
-  | "feature_suggested"
-  | "feature_upvoted";
+  | "idea_suggested"
+  | "idea_voted"
+  | "supporter_page_viewed"
+  | "supporter_checkout_started"
+  | "supporter_portal_opened";
 
 /** What an app plugs in once its analytics SDK (PostHog) has started. */
 export interface AnalyticsSink {

@@ -9,12 +9,14 @@ export interface BarListItem {
 }
 
 export interface BarListProps {
-  /** Sorted largest first; the first bar is marigold. */
+  /** Sorted largest first, unless `highlight` says which is largest. */
   items: BarListItem[];
+  /** The marigold bar (the first by default). */
+  highlight?: number;
 }
 
 /** Horizontal bars with the label on the left and the count on the right. */
-export function BarList({ items }: BarListProps) {
+export function BarList({ items, highlight = 0 }: BarListProps) {
   const max = Math.max(1, ...items.map((i) => i.value));
   return (
     <YStack gap={10}>
@@ -37,7 +39,7 @@ export function BarList({ items }: BarListProps) {
               height={10}
               borderRadius={5}
               width={`${Math.max(0, Math.min(100, (item.value / max) * 100))}%`}
-              backgroundColor={i === 0 ? "$sticker" : "$accent"}
+              backgroundColor={i === highlight ? "$sticker" : "$accent"}
             />
           </View>
           <Text

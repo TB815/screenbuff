@@ -96,9 +96,22 @@ export async function usernameRedirect(
   return data ?? null;
 }
 
+/** The account still has a membership that could charge the person. */
+export class ActiveMembershipError extends Error {
+  constructor() {
+    super("active_membership");
+    this.name = "ActiveMembershipError";
+  }
+}
+
+/**
+ * Deletes the signed-in person's account. Throws an ActiveMembershipError while a membership is
+ * running: call cancelAllMemberships first (this never cancels one by itself).
+ */
 export async function deleteMyAccount(client: ScreenbuffClient): Promise<void> {
   const { error } = await client.rpc("delete_my_account");
-  if (error) throw error;
+  if (!error) return;
+  throw error.message.includes("active_membership") ? new ActiveMembershipError() : error;
 }
 
 // Supabase answers these when the user or session behind the sign-in has been removed.

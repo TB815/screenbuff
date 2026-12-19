@@ -13,6 +13,8 @@ export interface TextFieldProps {
   /** Phones capitalize and autocorrect by default; turn both off for emails, codes and usernames. */
   autoCapitalize?: ComponentProps<typeof Input>["autoCapitalize"];
   autoCorrect?: boolean;
+  /** The most characters it takes. */
+  maxLength?: number;
   /** Lets on-device tests (Maestro) find the input itself rather than its label. */
   testID?: string;
 }
@@ -26,6 +28,7 @@ export function TextField({
   autoComplete,
   autoCapitalize,
   autoCorrect,
+  maxLength,
   testID,
 }: TextFieldProps) {
   return (
@@ -48,6 +51,7 @@ export function TextField({
         autoComplete={autoComplete}
         autoCapitalize={autoCapitalize}
         autoCorrect={autoCorrect}
+        maxLength={maxLength}
         testID={testID}
         height={48}
         paddingHorizontal={14}

@@ -11,6 +11,7 @@ export type SafetyReason =
   | "report_limit_reached"
   | "too_many_muted_words"
   | "cannot_report_own"
+  | "cannot_report"
   | "cannot_block_self"
   | "cannot_mute_self"
   | "user_not_found"
@@ -36,6 +37,8 @@ const MESSAGE_REASONS: readonly SafetyReason[] = [
   "report_limit_reached",
   "too_many_muted_words",
   "cannot_report_own",
+  // After cannot_report_own, which contains it.
+  "cannot_report",
   "cannot_block_self",
   "cannot_mute_self",
   "user_not_found",
@@ -95,6 +98,7 @@ export function isBannedAuthError(error: { code?: string; message: string }): bo
 export function reportErrorCopy(error: unknown): string {
   if (error instanceof SafetyError) {
     if (error.reason === "cannot_report_own") return "You can't report your own things.";
+    if (error.reason === "cannot_report") return "This can't be reported.";
     if (error.reason === "forbidden") return "This isn't available to report anymore.";
     if (error.reason === "report_limit_reached") return SAFETY_ERROR_COPY.report_limit_reached!;
     if (error.reason === "account_suspended") return SAFETY_ERROR_COPY.account_suspended!;
@@ -108,7 +112,8 @@ export type ReportReason =
   "spoiler" | "harassment" | "spam" | "sexual" | "self_harm" | "illegal" | "other";
 
 export type ReportTarget =
-  { kind: "review" | "comment" | "list"; id: number } | { kind: "profile"; username: string };
+  | { kind: "review" | "comment" | "list" | "idea"; id: number }
+  | { kind: "profile"; username: string };
 
 export const REPORT_REASONS: { id: ReportReason; label: string }[] = [
   { id: "spoiler", label: "Spoilers without a warning" },
@@ -126,7 +131,7 @@ export const REPORT_NOTE_MAX = 500;
 export const CRISIS_LINE_COPY =
   "If someone is in danger right now, call or text 988 (Suicide & Crisis Lifeline) or call 911.";
 
-/** Reports a review, comment, list or profile. Reporting the same thing twice does nothing. */
+/** Reports a review, comment, list, idea or profile. Reporting the same thing twice does nothing. */
 export async function reportContent(
   client: ScreenbuffClient,
   target: ReportTarget,

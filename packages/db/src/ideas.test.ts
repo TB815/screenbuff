@@ -1,0 +1,188 @@
+import { describe, expect, it, vi } from "vitest";
+import type { ScreenbuffClient } from "./client";
+import {
+  getIdea,
+  IDEA_STATUSES,
+  IDEA_TABS,
+  ideaAuthorLabel,
+  IdeaError,
+  ideaErrorCopy,
+  ideaHasSupporterBadge,
+  IDEAS_PAGE_SIZE,
+  ideaStatusLabel,
+  listIdeas,
+  mergeIdea,
+  removeIdea,
+  restoreIdea,
+  setIdeaStatus,
+  suggestIdea,
+  voteIdea,
+} from "./ideas";
+
+const row = {
+  id: 7,
+  title: "A light mode",
+  body: null,
+  status: "in_progress",
+  votes: 17,
+  voted: true,
+  author_username: "movie_fan",
+  author_supporter: true,
+  created_at: "2026-12-18T00:00:00Z",
+  is_team: false,
+};
+const idea = {
+  id: 7,
+  title: "A light mode",
+  body: null,
+  status: "in_progress",
+  votes: 17,
+  voted: true,
+  authorUsername: "movie_fan",
+  authorSupporter: true,
+  createdAt: "2026-12-18T00:00:00Z",
+  isTeam: false,
+};
+
+function stub(data: unknown, error: { message: string; code?: string } | null = null) {
+  const rpc = vi.fn(async () => ({ data, error }));
+  return { rpc, client: { rpc } as unknown as ScreenbuffClient };
+}
+
+describe("labels", () => {
+  it("names the tabs in order", () => {
+    expect(IDEA_TABS).toEqual([
+      { id: "top", label: "Top" },
+      { id: "new", label: "New" },
+      { id: "planned", label: "Planned" },
+      { id: "shipped", label: "Shipped" },
+    ]);
+  });
+  it("names every status", () => {
+    expect(IDEA_STATUSES).toEqual([
+      { id: "under_review", label: "Under review" },
+      { id: "planned", label: "Planned" },
+      { id: "in_progress", label: "In progress" },
+      { id: "shipped", label: "Shipped" },
+      { id: "declined", label: "Declined" },
+    ]);
+    expect(ideaStatusLabel("in_progress")).toBe("In progress");
+  });
+  it("names the author: the team, a former member, or @username", () => {
+    expect(ideaAuthorLabel({ isTeam: true, authorUsername: null })).toBe("Screenbuff");
+    expect(ideaAuthorLabel({ isTeam: false, authorUsername: null })).toBe("A former member");
+    expect(ideaAuthorLabel({ isTeam: false, authorUsername: "movie_fan" })).toBe("@movie_fan");
+  });
+  it("badges only a real author who is a supporter", () => {
+    const badge = (isTeam: boolean, authorUsername: string | null, authorSupporter: boolean) =>
+      ideaHasSupporterBadge({ isTeam, authorUsername, authorSupporter });
+    expect(badge(false, "movie_fan", true)).toBe(true);
+    expect(badge(false, "movie_fan", false)).toBe(false);
+    expect(badge(false, null, true)).toBe(false);
+    expect(badge(true, "tylerb", true)).toBe(false);
+  });
+});
+
+describe("reading the board", () => {
+  it("lists one page of a tab", async () => {
+    const { rpc, client } = stub([row]);
+    expect(await listIdeas(client, "planned", 2)).toEqual([idea]);
+    expect(rpc).toHaveBeenCalledWith("list_ideas", {
+      p_tab: "planned",
+      p_limit: IDEAS_PAGE_SIZE,
+      p_offset: 2 * IDEAS_PAGE_SIZE,
+    });
+  });
+  it("gets one idea, a merged idea's new id, or null", async () => {
+    const { rpc, client } = stub(row);
+    expect(await getIdea(client, 7)).toEqual({ kind: "idea", idea });
+    expect(rpc).toHaveBeenCalledWith("get_idea", { p_id: 7 });
+    expect(await getIdea(stub({ merged_into: 3 }).client, 7)).toEqual({
+      kind: "merged",
+      mergedInto: 3,
+    });
+    expect(await getIdea(stub(null).client, 7)).toBeNull();
+  });
+  it("throws database errors", async () => {
+    const error = { message: "boom" };
+    await expect(listIdeas(stub(null, error).client, "top")).rejects.toBe(error);
+    await expect(getIdea(stub(null, error).client, 1)).rejects.toBe(error);
+  });
+});
+
+describe("suggesting", () => {
+  it("sends trimmed text and returns the id", async () => {
+    const { rpc, client } = stub(12);
+    expect(await suggestIdea(client, "  A light mode ", "  ")).toBe(12);
+    expect(rpc).toHaveBeenCalledWith("suggest_idea", { p_title: "A light mode", p_body: null });
+    await suggestIdea(client, "A light mode", " Please. ");
+    expect(rpc).toHaveBeenLastCalledWith("suggest_idea", {
+      p_title: "A light mode",
+      p_body: "Please.",
+    });
+  });
+  it.each([
+    ["idea_title_length", "Ideas can be up to 80 characters."],
+    ["idea_body_length", "Details can be up to 1,000 characters."],
+    ["daily_limit_reached", "You can suggest 3 ideas a day."],
+    ["links_not_allowed_yet", "Links unlock after you've been here a few days."],
+    ["account_limited", "Your account is limited right now, so you can't post this."],
+    ["account_suspended", "Your account is suspended, so you can't do this right now."],
+  ])("explains %s", async (message, copy) => {
+    const error = await suggestIdea(stub(null, { message }).client, "x", null).catch((e) => e);
+    expect(error).toBeInstanceOf(IdeaError);
+    expect(error.reason).toBe(message);
+    expect(ideaErrorCopy(error)).toBe(copy);
+  });
+  it("rethrows anything else, with the fallback copy", async () => {
+    const error = { message: "boom" };
+    await expect(suggestIdea(stub(null, error).client, "x", null)).rejects.toBe(error);
+    expect(ideaErrorCopy(error)).toBe("Something went wrong. Try again.");
+    expect(ideaErrorCopy(error, "Nope.")).toBe("Nope.");
+  });
+});
+
+describe("voting", () => {
+  it("returns the new count", async () => {
+    const { rpc, client } = stub(0);
+    expect(await voteIdea(client, 7, false)).toBe(0);
+    expect(rpc).toHaveBeenCalledWith("vote_idea", { p_idea: 7, p_on: false });
+  });
+  it("says when the idea is gone", async () => {
+    const error = await voteIdea(stub(null, { message: "idea_not_found" }).client, 7, true).catch(
+      (e) => e,
+    );
+    expect(error.reason).toBe("idea_not_found");
+    expect(ideaErrorCopy(error)).toBe("This idea isn't here anymore.");
+  });
+});
+
+describe("staff tools", () => {
+  it("call their functions", async () => {
+    const { rpc, client } = stub(null);
+    await setIdeaStatus(client, 1, "shipped");
+    await mergeIdea(client, 1, 2);
+    await removeIdea(client, 1);
+    await restoreIdea(client, 1);
+    expect(rpc.mock.calls).toEqual([
+      ["staff_set_idea_status", { p_id: 1, p_status: "shipped" }],
+      ["staff_merge_idea", { p_from: 1, p_into: 2 }],
+      ["staff_remove_idea", { p_id: 1 }],
+      ["staff_restore_idea", { p_id: 1 }],
+    ]);
+  });
+  it.each(["not_staff", "idea_not_found", "invalid_merge", "invalid_status"])(
+    "recognises %s",
+    async (message) => {
+      const { client } = stub(null, { message });
+      for (const job of [
+        setIdeaStatus(client, 1, "planned"),
+        mergeIdea(client, 1, 2),
+        removeIdea(client, 1),
+        restoreIdea(client, 1),
+      ]) {
+        await expect(job).rejects.toMatchObject({ name: "IdeaError", reason: message });
+      }
+    },
+  );
+});

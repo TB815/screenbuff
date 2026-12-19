@@ -25,6 +25,25 @@ describe("track, identify and resetAnalytics", () => {
   });
 });
 
+describe("supporter and idea events (piece 9)", () => {
+  it("keep their details", () => {
+    const sink = { capture: vi.fn(), identify: vi.fn(), reset: vi.fn() };
+    setAnalyticsSink(sink);
+    track("idea_suggested");
+    track("idea_voted", { on: false });
+    track("supporter_page_viewed");
+    track("supporter_checkout_started", { plan: "yearly" });
+    track("supporter_portal_opened");
+    expect(sink.capture.mock.calls).toEqual([
+      ["idea_suggested", {}],
+      ["idea_voted", { on: false }],
+      ["supporter_page_viewed", {}],
+      ["supporter_checkout_started", { plan: "yearly" }],
+      ["supporter_portal_opened", {}],
+    ]);
+  });
+});
+
 describe("scrubErrorEvent", () => {
   it("redacts emails in exception values, messages and the transaction name", () => {
     const event = scrubErrorEvent({
