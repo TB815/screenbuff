@@ -101,6 +101,7 @@ export function ReviewsTab({
             key={r.log_id}
             author={r.display_name || `@${r.username}`}
             avatarUrl={r.avatar_url}
+            supporter={r.supporter}
             date={watchedLabel(r.watched_on)}
             rating={r.rating}
             text={r.review}

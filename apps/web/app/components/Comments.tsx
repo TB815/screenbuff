@@ -138,6 +138,7 @@ export function Comments({
             id: c.id,
             author: c.author.display_name || `@${c.author.username}`,
             username: c.author.username,
+            supporter: c.author.supporter,
             body: c.body,
             time: <RelativeTime iso={c.createdAt} />,
             canDelete: c.canDelete,

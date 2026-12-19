@@ -62,6 +62,11 @@ jobs:
       # they're kept. Written to a temporary file (not the command line) and deleted afterwards.
       # Skipped with a warning if either of the first two hasn't been saved in GitHub yet. OPENAI_API_KEY
       # is optional: without it the other two are still copied and recommendations make no new fingerprints.
+      # The billing function's secrets are optional too and copied only when set: STRIPE_SECRET_KEY,
+      # STRIPE_WEBHOOK_SECRET, STRIPE_PRICE_MONTHLY, STRIPE_PRICE_YEARLY and SITE_URL (where Stripe sends
+      # people back; https://screenbuff.vercel.app if unset). SUPPORTER_SALES ("on" opens checkout) is
+      # always written, as "off" when unset, so removing it from GitHub really turns sales off.
+      # Without the Stripe key and webhook secret, checkout and the webhook stay off.
       - name: Copy function secrets to screenbuff-prod
         run: |
           if [ -z "$TMDB_READ_ACCESS_TOKEN" ] || [ -z "$CATALOG_CRON_SECRET" ]; then
@@ -78,6 +83,15 @@ jobs:
           else
             echo "::warning::OPENAI_API_KEY isn't set in GitHub; recommendations won't make new fingerprints."
           fi
+          for name in STRIPE_SECRET_KEY STRIPE_WEBHOOK_SECRET STRIPE_PRICE_MONTHLY STRIPE_PRICE_YEARLY SITE_URL; do
+            if [ -n "${!name}" ]; then
+              printf '%s=%s\n' "$name" "$(printf %s "${!name}" | tr -d '\r\n')" >> "$secrets_file"
+            fi
+          done
+          printf 'SUPPORTER_SALES=%s\n' "$(printf %s "${SUPPORTER_SALES:-off}" | tr -d '\r\n')" >> "$secrets_file"
+          if [ -z "$STRIPE_SECRET_KEY" ] || [ -z "$STRIPE_WEBHOOK_SECRET" ]; then
+            echo "::warning::STRIPE_SECRET_KEY or STRIPE_WEBHOOK_SECRET isn't set in GitHub; supporter checkout stays off."
+          fi
           pnpm exec supabase secrets set --env-file "$secrets_file" --remote=sxgpbmbfyqaerxruxsej --yes
           rm -f "$secrets_file"
         env:
@@ -85,12 +99,18 @@ jobs:
           TMDB_READ_ACCESS_TOKEN: ${{ secrets.TMDB_READ_ACCESS_TOKEN }}
           CATALOG_CRON_SECRET: ${{ secrets.CATALOG_CRON_SECRET }}
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          STRIPE_SECRET_KEY: ${{ secrets.STRIPE_SECRET_KEY }}
+          STRIPE_WEBHOOK_SECRET: ${{ secrets.STRIPE_WEBHOOK_SECRET }}
+          STRIPE_PRICE_MONTHLY: ${{ secrets.STRIPE_PRICE_MONTHLY }}
+          STRIPE_PRICE_YEARLY: ${{ secrets.STRIPE_PRICE_YEARLY }}
+          SUPPORTER_SALES: ${{ secrets.SUPPORTER_SALES }}
+          SITE_URL: ${{ secrets.SITE_URL }}
 
       # Ships the Edge Functions (supabase/functions) after the database they rely on. Each
       # function's deno.json points at packages/catalog (import's also at packages/importers), and the
       # Supabase CLI bundles those files in.
       # Only the access token is needed here, not the database password.
       - name: Deploy Edge Functions to screenbuff-prod
-        run: pnpm exec supabase functions deploy catalog catalog-refresh import recs --remote=sxgpbmbfyqaerxruxsej --yes
+        run: pnpm exec supabase functions deploy catalog catalog-refresh import recs billing --remote=sxgpbmbfyqaerxruxsej --yes
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}

@@ -4,6 +4,7 @@ import { fontFamilies } from "../fonts";
 import { textLineHeight } from "../textLineHeight";
 import { fontSize, fontWeight, layout, radius } from "../tokens";
 import { ActionMenu, type ActionMenuItem } from "./ActionMenu";
+import { Badge } from "./Badge";
 import { focusRing } from "./focus";
 import { MutedCollapse } from "./MutedCollapse";
 import { TextLink } from "./TextLink";
@@ -14,6 +15,8 @@ export interface CommentListItem {
   author: string;
   /** The author's username, without the @. Links to their profile, and shows next to a display name. */
   username?: string | null;
+  /** Shows the Supporter badge beside the author. */
+  supporter?: boolean;
   body: string;
   /** e.g. "2h". */
   time: ReactNode;
@@ -129,8 +132,14 @@ export function CommentList({ comments, onDelete, onUnhide, onUserPress }: Comme
           borderBottomColor="$border"
         >
           <YStack gap={4} opacity={c.hidden ? 0.55 : 1}>
-            <XStack alignItems="center" gap={8}>
+            <XStack alignItems="center" flexWrap="wrap" columnGap={8}>
               <Author author={c.author} username={c.username} onUserPress={onUserPress} />
+              {c.supporter ? (
+                // The badge sits at the top of its box, so this centers it on the name.
+                <XStack>
+                  <Badge kind="supporter" />
+                </XStack>
+              ) : null}
               <Text
                 color="$textMuted"
                 fontFamily={fontFamilies.ui}

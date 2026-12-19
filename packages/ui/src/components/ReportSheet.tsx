@@ -16,7 +16,7 @@ export interface ReportReasonOption {
 
 export interface ReportSheetProps {
   /** What is being reported; it ends the title ("Report this review"). */
-  what: "review" | "comment" | "list" | "profile";
+  what: "review" | "comment" | "list" | "profile" | "idea";
   /** Their display name; the buttons use the first word ("Mute Dana"). */
   authorName: string;
   /** The reasons to pick from (REPORT_REASONS in @screenbuff/db). */

@@ -11,6 +11,7 @@ import {
   type ProfileStats,
   type ProfileTabName,
   type SharedList,
+  type SupporterStats,
   type TitleCard,
   type WatchlistCard,
 } from "@screenbuff/db";
@@ -34,6 +35,7 @@ export type ProfilePerson = {
   bio: string | null;
   avatarUrl: string | null;
   isPrivate: boolean;
+  supporter: boolean;
 };
 
 /** What the Stats tab needs: the numbers, the year picked, and your Wrapped year when it is open. */
@@ -42,6 +44,8 @@ export type StatsPage = {
   year: number | null;
   firstName: string;
   wrappedYear: number | null;
+  /** The extra stats: only a supporter's own, on their own profile. */
+  more: SupporterStats | null;
 };
 
 type Props = {
@@ -87,6 +91,7 @@ export function ProfileView(props: Props) {
             name={name}
             handle={person.displayName ? person.username : undefined}
             avatarUrl={person.avatarUrl}
+            badges={person.supporter ? ["supporter"] : []}
             bio={props.hidden ? null : person.bio}
             isSelf={isSelf}
             isPrivate={person.isPrivate}
@@ -151,6 +156,7 @@ export function ProfileView(props: Props) {
                   isOwn={isSelf}
                   ownerFirstName={props.stats.firstName}
                   wrappedYear={props.stats.wrappedYear}
+                  more={props.stats.more}
                 />
               ) : null
             ) : props.tab === "Watchlist" ? (
@@ -166,6 +172,7 @@ export function ProfileView(props: Props) {
                 isSelf={isSelf}
                 author={name}
                 username={person.username}
+                supporter={person.supporter}
                 signedIn={props.signedIn}
                 favorites={props.favorites}
                 reviews={props.reviews}

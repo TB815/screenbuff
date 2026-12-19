@@ -182,3 +182,59 @@ from public.titles where tmdb_id = 900000062 and media_type = 'movie';
 insert into public.title_availability (title_id, country_code, provider_id, provider_name, kind, display_priority)
 select id, 'US', 900002, 'Orbit', 'stream', 2
 from public.titles where tmdb_id = 900000062 and media_type = 'movie';
+
+-- ---------------------------------------------------------------- supporter account
+-- A supporter (set straight on the profile; no billing records), so More stats and the badge can be
+-- tried locally and in tests. Three rated logs: Amelie Reve twice (the second is a rewatch) and
+-- Harbor Lights. Not The Long Intermission, which a web test expects to have no ratings.
+insert into auth.users (
+  id, instance_id, aud, role, email, encrypted_password, email_confirmed_at,
+  raw_app_meta_data, raw_user_meta_data, created_at, updated_at,
+  confirmation_token, recovery_token, email_change_token_new, email_change
+) values
+  ('55555555-5555-5555-5555-555555555555', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated',
+   'supporter@example.test', extensions.crypt('password123', extensions.gen_salt('bf')), now(),
+   '{"provider":"email","providers":["email"]}', '{}', now(), now(), '', '', '', '');
+
+insert into auth.identities (id, user_id, provider_id, provider, identity_data, last_sign_in_at, created_at, updated_at)
+values
+  ('55555555-5555-5555-5555-555555555555', '55555555-5555-5555-5555-555555555555', '55555555-5555-5555-5555-555555555555', 'email',
+   '{"sub":"55555555-5555-5555-5555-555555555555","email":"supporter@example.test","email_verified":true}', now(), now(), now());
+
+update public.profiles
+  set username = 'seedsupporter', display_name = 'Seed Supporter', created_at = '2026-01-01', onboarded_at = '2026-01-01',
+      supporter = true
+  where id = '55555555-5555-5555-5555-555555555555';
+
+insert into public.logs (user_id, title_id, kind, watched_on, rating, is_rewatch, source)
+select '55555555-5555-5555-5555-555555555555', t.id, v.kind, v.d, v.rating, v.rewatch, 'app'
+from (values
+  (900000003, 'movie', 'movie', date '2026-02-14', 4.5, false),
+  (900000003, 'movie', 'movie', date '2026-06-17', 5.0, true),
+  (900000002, 'tv', 'show', date '2026-03-02', 4.0, false)
+) as v (tmdb_id, media_type, kind, d, rating, rewatch)
+join public.titles t on t.tmdb_id = v.tmdb_id and t.media_type = v.media_type;
+
+-- ---------------------------------------------------------------- lapsed member
+-- Has a billing account but isn't a supporter (say, a payment that stopped going through), so the
+-- way to Manage membership can be tried. The Stripe customer is made up.
+insert into auth.users (
+  id, instance_id, aud, role, email, encrypted_password, email_confirmed_at,
+  raw_app_meta_data, raw_user_meta_data, created_at, updated_at,
+  confirmation_token, recovery_token, email_change_token_new, email_change
+) values
+  ('66666666-6666-6666-6666-666666666666', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated',
+   'lapsed@example.test', extensions.crypt('password123', extensions.gen_salt('bf')), now(),
+   '{"provider":"email","providers":["email"]}', '{}', now(), now(), '', '', '', '');
+
+insert into auth.identities (id, user_id, provider_id, provider, identity_data, last_sign_in_at, created_at, updated_at)
+values
+  ('66666666-6666-6666-6666-666666666666', '66666666-6666-6666-6666-666666666666', '66666666-6666-6666-6666-666666666666', 'email',
+   '{"sub":"66666666-6666-6666-6666-666666666666","email":"lapsed@example.test","email_verified":true}', now(), now(), now());
+
+update public.profiles
+  set username = 'seedlapsed', display_name = 'Seed Lapsed', created_at = '2026-01-01', onboarded_at = '2026-01-01'
+  where id = '66666666-6666-6666-6666-666666666666';
+
+insert into public.billing_customers (user_id, stripe_customer_id)
+values ('66666666-6666-6666-6666-666666666666', 'cus_seed_lapsed');

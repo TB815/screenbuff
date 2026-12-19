@@ -108,6 +108,7 @@ export function ReviewView({
         <ReviewCard
           author={authorName}
           avatarUrl={author.avatar_url}
+          supporter={author.supporter}
           date={watchedLabel(review.watchedOn)}
           rating={review.rating}
           text={text}

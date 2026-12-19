@@ -124,6 +124,7 @@ export function FriendsFeed({
               user={item.actor.display_name || `@${item.actor.username}`}
               userHref={item.actor.username ? `/u/${item.actor.username}` : undefined}
               avatarUrl={item.actor.avatar_url}
+              supporter={item.actor.supporter}
               title={item.title?.name ?? item.listName ?? ""}
               rating={item.rating}
               time={<RelativeTime iso={item.at} />}

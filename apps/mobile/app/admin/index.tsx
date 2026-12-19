@@ -3,6 +3,7 @@ import {
   getQueue,
   getRecent,
   getRecsStats,
+  getSupporterCounts,
   isStaff,
   MOD_ACTION_LABELS,
   REASON_LABELS,
@@ -15,7 +16,15 @@ import {
   type RecentAction,
   type RecsStats,
 } from "@screenbuff/db";
-import { Body, Button, EmptyState, Heading, ModCaseCard, RecsStatsPanel, Tabs } from "@screenbuff/ui";
+import {
+  Body,
+  Button,
+  EmptyState,
+  Heading,
+  ModCaseCard,
+  RecsStatsPanel,
+  Tabs,
+} from "@screenbuff/ui";
 import { useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import { XStack, YStack } from "tamagui";
@@ -26,15 +35,26 @@ import { TopBar } from "../../components/TopBar";
 import { supabase } from "../../lib/supabase";
 import { useLoaded } from "../../lib/useLoaded";
 
-type AdminData = { staff: boolean; queue: QueueCase[]; recent: RecentAction[] };
+type AdminData = {
+  staff: boolean;
+  queue: QueueCase[];
+  recent: RecentAction[];
+  /** Null when they couldn't be loaded: the lines are left out. */
+  counts: { supporters: number; ideasUnderReview: number } | null;
+};
 
 async function loadAdmin(): Promise<Loaded<AdminData>> {
   const client = supabase();
   if (!(await isStaff(client).catch(() => false))) {
-    return { status: "ok", data: { staff: false, queue: [], recent: [] } };
+    return { status: "ok", data: { staff: false, queue: [], recent: [], counts: null } };
   }
-  const [queue, recent] = await Promise.all([getQueue(client), getRecent(client)]);
-  return { status: "ok", data: { staff: true, queue, recent } };
+  const [queue, recent, counts] = await Promise.all([
+    getQueue(client),
+    getRecent(client),
+    // Two lines of totals aren't worth losing the queue over.
+    getSupporterCounts(client).catch(() => null),
+  ]);
+  return { status: "ok", data: { staff: true, queue, recent, counts } };
 }
 
 const TABS = ["Queue", "Recent actions", "Recommendations"];
@@ -90,6 +110,12 @@ function AdminBody({ data, onChanged }: { data: AdminData; onChanged: () => void
 
   return (
     <YStack gap={16}>
+      {data.counts ? (
+        <YStack gap={4}>
+          <Body color="$textSoft">{`Supporters: ${data.counts.supporters}`}</Body>
+          <Body color="$textSoft">{`Ideas under review: ${data.counts.ideasUnderReview}`}</Body>
+        </YStack>
+      ) : null}
       <Tabs items={TABS} value={tab} onChange={setTab} />
       <ErrorText>{error}</ErrorText>
       {tab === "Queue" ? (

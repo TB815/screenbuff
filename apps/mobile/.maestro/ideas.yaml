@@ -1,0 +1,84 @@
+# Someone new opens Ideas from Account settings, votes for the team's "Showtimes near me" (it comes
+# with the database: supabase/migrations/20261218000001_ideas.sql), reads it, then suggests an idea
+# of their own and sees it under New.
+appId: app.screenbuff
+name: ideas
+---
+- evalScript: ${output.id = 'm_' + Date.now()} # 15 characters; usernames allow at most 20
+- evalScript: ${output.idea = 'Maestro idea ' + output.id} # its own title, so retries never clash
+- runFlow:
+    file: common/sign_in.yaml
+    env:
+      EMAIL: ${output.id + '@example.test'}
+- tapOn:
+    id: "username"
+- inputText: ${output.id}
+# (No hideKeyboard: the test phone has no on-screen keyboard, and Maestro "hides" it by
+# pressing Back, which closes the screen instead.)
+- tapOn: "Save username"
+- runFlow: common/skip_setup.yaml
+# Settings live on the Profile tab.
+- runFlow: common/open_account_settings.yaml
+- scrollUntilVisible:
+    element: "Ideas"
+    direction: DOWN
+    timeout: 20000
+- tapOn: "Ideas"
+- extendedWaitUntil:
+    visible: "Ideas for Screenbuff"
+    timeout: 20000
+
+# Vote. The button's name then says how to take it back.
+- extendedWaitUntil:
+    visible: "Vote for Showtimes near me"
+    timeout: 20000
+- tapOn: "Vote for Showtimes near me"
+- extendedWaitUntil:
+    visible: "Remove your vote for Showtimes near me"
+    timeout: 20000
+
+# Its own screen has the details, and the same vote.
+- tapOn: "Showtimes near me"
+- extendedWaitUntil:
+    visible: "See what.s playing at theaters near you.*"
+    timeout: 20000
+- assertVisible: "Remove your vote for Showtimes near me"
+- assertVisible: "Under review"
+- tapOn: "Back"
+- extendedWaitUntil:
+    visible: "Ideas for Screenbuff"
+    timeout: 20000
+
+# Suggest one. The sheet's title and button read the same as the board's button, so use ids there.
+- scrollUntilVisible:
+    element: "Suggest an idea"
+    direction: UP
+    timeout: 20000
+- tapOn: "Suggest an idea"
+- extendedWaitUntil:
+    visible:
+      id: "idea-title"
+    timeout: 20000
+- tapOn:
+    id: "idea-title"
+- inputText: ${output.idea}
+- tapOn:
+    id: "idea-details"
+- inputText: "Suggested by the phone test."
+- scrollUntilVisible:
+    element:
+      id: "idea-submit"
+    direction: DOWN
+    timeout: 20000
+- tapOn:
+    id: "idea-submit"
+# The sheet closes and the board opens New, newest first. Your own idea starts with your vote.
+- extendedWaitUntil:
+    notVisible:
+      id: "idea-submit"
+    timeout: 20000
+- scrollUntilVisible:
+    element: ${'Remove your vote for ' + output.idea}
+    direction: DOWN
+    timeout: 20000
+- assertVisible: ${output.idea}

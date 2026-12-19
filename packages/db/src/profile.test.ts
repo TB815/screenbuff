@@ -5,7 +5,7 @@ import {
 } from "@supabase/supabase-js";
 import { beforeEach, describe, expect, it } from "vitest";
 import type { ScreenbuffClient } from "./client";
-import { getMyProfile } from "./profile";
+import { ActiveMembershipError, deleteMyAccount, getMyProfile } from "./profile";
 
 const user = { id: "00000000-0000-0000-0000-000000000001" };
 
@@ -65,5 +65,29 @@ describe("getMyProfile", () => {
   it("returns the profile, with a null username before onboarding", async () => {
     const profile = await getMyProfile(stubClient({ user, error: null }, { username: null }));
     expect(profile).toMatchObject({ id: user.id, username: null });
+  });
+});
+
+describe("deleteMyAccount", () => {
+  const client = (error: { message: string } | null, calls: string[] = []) =>
+    ({
+      rpc: async (name: string) => {
+        calls.push(name);
+        return { data: null, error };
+      },
+    }) as unknown as ScreenbuffClient;
+
+  it("says when a membership is still running, and cancels nothing itself", async () => {
+    const calls: string[] = [];
+    await expect(
+      deleteMyAccount(client({ message: "active_membership" }, calls)),
+    ).rejects.toBeInstanceOf(ActiveMembershipError);
+    expect(calls).toEqual(["delete_my_account"]);
+  });
+
+  it("throws other errors as they are", async () => {
+    const error = { message: "boom" };
+    await expect(deleteMyAccount(client(error))).rejects.toBe(error);
+    await expect(deleteMyAccount(client(null))).resolves.toBeUndefined();
   });
 });

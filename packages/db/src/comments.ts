@@ -1,9 +1,11 @@
 import type { ScreenbuffClient } from "./client";
 import type { Database } from "./database.types";
 import {
+  AUTHOR_COLUMNS,
   currentUserIdOrNull,
   isForbidden,
   isIsoTimestamp,
+  isMissingColumn,
   USER_ROW_COLUMNS,
   type UserRow,
 } from "./current-user";
@@ -140,13 +142,6 @@ export type CommentRow = {
 /** Where the next page of comments starts: the last comment of the page before. */
 export type CommentCursor = { at: string; id: number };
 
-const NEW_COLUMNS = "id, body, created_at, hidden_at, removed_at";
-
-// Postgres 42703 (undefined column) or PostgREST PGRST204 (column not in the schema cache).
-function isMissingColumn(error: { code?: string }): boolean {
-  return error.code === "42703" || error.code === "PGRST204";
-}
-
 /** Comments on a review or list, newest first. Pass the last one of a page as `before` for more. */
 export async function getComments(
   client: ScreenbuffClient,
@@ -154,10 +149,12 @@ export async function getComments(
   options: { before?: CommentCursor; limit?: number } = {},
 ): Promise<CommentRow[]> {
   const me = await currentUserIdOrNull(client);
-  const buildQuery = (columns: string) => {
+  const buildQuery = (authorColumns: string) => {
     let query = client
       .from("comments")
-      .select(`${columns}, author:profiles!author_id(${USER_ROW_COLUMNS})`)
+      .select(
+        `id, body, created_at, hidden_at, removed_at, author:profiles!author_id(${authorColumns})`,
+      )
       .order("created_at", { ascending: false })
       .order("id", { ascending: false })
       .limit(options.limit ?? COMMENTS_PAGE_SIZE);
@@ -176,13 +173,12 @@ export async function getComments(
     "logId" in target
       ? client.from("logs").select("owner:user_id").eq("id", target.logId).maybeSingle()
       : client.from("lists").select("owner:owner_id").eq("id", target.listId).maybeSingle();
-  const [firstTry, owner] = await Promise.all([buildQuery(NEW_COLUMNS), ownerQuery]);
+  const [firstTry, owner] = await Promise.all([buildQuery(AUTHOR_COLUMNS), ownerQuery]);
   let comments = firstTry;
-  // Remove after piece 5 is live: for the few minutes between Vercel deploying this code and the
-  // database update (deploy-db) landing, comments has no hidden_at / removed_at yet. Read without
-  // them (nothing is hidden or removed in the old database).
+  // Remove after piece 9 is live: for the few minutes between Vercel deploying this code and the
+  // database update (deploy-db) landing, profiles has no supporter column yet. Read without it.
   if (comments.error && isMissingColumn(comments.error)) {
-    comments = await buildQuery("id, body, created_at");
+    comments = await buildQuery(USER_ROW_COLUMNS);
   }
   if (comments.error) throw comments.error;
   if (owner.error) throw owner.error;

@@ -287,9 +287,15 @@ Add their checks here as each piece is finished:
 - [ ] **Where to watch (piece 8):** Settings > "My streaming services" changes your services (web
       and phone), and title pages update to match; the watchlist's "On my services" filter shows
       only what streams on your services, and points you to pick services if you have none.
-- [ ] **Supporter tier and feature board (piece 9):** subscribing and cancelling work (with the
-      payment provider's test cards first); the supporter badge appears; suggesting and
-      upvoting features works; you can mark items planned, in progress or shipped.
+- [ ] **Ideas board (piece 9):** on the website and phone, suggest an idea, vote and take the vote
+      back; report someone else's idea and handle it in Moderation; with your staff account on the
+      website, set a status, merge a duplicate, remove an idea and undo it.
+- [ ] **Supporter page while sales are off (piece 9):** `/supporter` says "Supporter memberships
+      open soon." with no way to pay, and Settings has no "Become a supporter" link.
+- [ ] **Deleting an account (piece 9 changed how this works):** delete a test account with no
+      membership, once on the website and once on the phone. Both should work normally.
+- [ ] **Memberships (only when you're ready to open sales):** follow "Before you turn sales on" in
+      `docs/runbook.md`, starting with Stripe's fake cards.
 - [ ] **Founding Member badge** shows for early sign-ups.
 - [ ] **Launch prep (piece 10):** anything that piece adds.
 

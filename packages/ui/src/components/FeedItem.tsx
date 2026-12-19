@@ -2,9 +2,8 @@ import type { ReactNode } from "react";
 import { Platform } from "react-native";
 import { Text, View, XStack, YStack } from "tamagui";
 import { Avatar } from "./Avatar";
-import { type FEED_VERBS, FeedHeadline, feedStrong } from "./FeedHeadline";
+import { type FEED_VERBS, FeedDetails, FeedHeadline, feedStrong } from "./FeedHeadline";
 import { FeedItemNative } from "./FeedItemNative";
-import { RatingDisplay } from "./RatingDisplay";
 import { TextLink } from "./TextLink";
 
 export interface FeedItemProps {
@@ -12,6 +11,8 @@ export interface FeedItemProps {
   /** Display name of the friend. */
   user: string;
   avatarUrl?: string | null;
+  /** Shows the friend's Supporter badge. */
+  supporter?: boolean;
   /** Where the friend's name links to on the web (their profile). */
   userHref?: string;
   /** What pressing the friend's avatar does on phones. */
@@ -38,6 +39,7 @@ export function FeedItem(props: FeedItemProps) {
     verb,
     user,
     avatarUrl,
+    supporter = false,
     userHref,
     title,
     rating,
@@ -75,7 +77,7 @@ export function FeedItem(props: FeedItemProps) {
           }
           time={time}
         />
-        {rating != null ? <RatingDisplay value={rating} size={14} /> : null}
+        <FeedDetails supporter={supporter} rating={rating} />
         {children}
       </YStack>
       {poster ? <View flexShrink={0}>{poster}</View> : null}

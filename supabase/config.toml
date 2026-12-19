@@ -445,6 +445,12 @@ verify_jwt = false
 [functions.recs]
 verify_jwt = false
 
+# billing: supporter memberships through Stripe. Called by Stripe's webhook, which has no user JWT
+# (the function checks the Stripe-Signature header against the STRIPE_WEBHOOK_SECRET secret), and by
+# the website with the person's token, which the function checks itself, as for import.
+[functions.billing]
+verify_jwt = false
+
 [analytics]
 enabled = true
 port = 54327

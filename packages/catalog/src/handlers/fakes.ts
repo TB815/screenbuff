@@ -1,10 +1,16 @@
-// Test doubles for the handler tests: an in-memory CatalogDb, an in-memory RecsDb, and a Tmdb whose
+// Test doubles for the handler tests: an in-memory CatalogDb, RecsDb and BillingDb, and a Tmdb whose
 // every method fails unless a test replaces it.
 import { vi } from "vitest";
 import { TmdbError, type Tmdb } from "../tmdb.ts";
 import type { MediaType } from "../types.ts";
 import type { CatalogDb, LocalSearchRow, SyncRow } from "./db.ts";
 import type { RecsDb } from "./recs.ts";
+import {
+  CustomerConflictError,
+  UnknownCustomerError,
+  type BillingDb,
+  type SubscriptionUpdate,
+} from "./billing.ts";
 
 export function fakeTmdb(overrides: Partial<Tmdb> = {}): Tmdb {
   const fail = async () => {
@@ -101,7 +107,9 @@ export function fakeRecsDb(
     }),
     extrasTodo: vi.fn<RecsDb["extrasTodo"]>(async (max, userId) => {
       log("extrasTodo", [max, userId]);
-      return (opts.extrasTodo?.[userId ?? ""] ?? []).filter((r) => !withExtras.has(r.titleId)).slice(0, max);
+      return (opts.extrasTodo?.[userId ?? ""] ?? [])
+        .filter((r) => !withExtras.has(r.titleId))
+        .slice(0, max);
     }),
     upsertExtras: vi.fn<RecsDb["upsertExtras"]>(async (rows) => {
       log("upsertExtras", [rows]);
@@ -113,7 +121,8 @@ export function fakeRecsDb(
     }),
     fingerprintTodo: vi.fn<RecsDb["fingerprintTodo"]>(async (max, userId) => {
       log("fingerprintTodo", [max, userId]);
-      const fromExtras = userId === undefined ? [...extrasTexts].map(([titleId, text]) => ({ titleId, text })) : [];
+      const fromExtras =
+        userId === undefined ? [...extrasTexts].map(([titleId, text]) => ({ titleId, text })) : [];
       return [...(opts.fingerprintTodo?.[userId ?? ""] ?? []), ...fromExtras]
         .filter((r) => !fingerprinted.has(r.titleId))
         .slice(0, max);
@@ -137,5 +146,51 @@ export function fakeRecsDb(
       return opts.claimKick ?? true;
     }),
   } satisfies RecsDb & Record<string, unknown>;
+  return db;
+}
+
+/**
+ * An in-memory BillingDb. `customers` maps Stripe customer ids to user ids. The supporter flag is
+ * worked out like billing_apply_subscription (statuses only; the fake ignores period ends), and
+ * an unknown customer throws UnknownCustomerError like the SQL's `unknown_customer`.
+ */
+export function fakeBillingDb(
+  opts: { customers?: Record<string, string>; conflictOnSet?: boolean } = {},
+) {
+  const byCustomer = new Map<string, string>(Object.entries(opts.customers ?? {}));
+  const subs = new Map<string, SubscriptionUpdate & { userId: string }>();
+  const userCustomer = (userId: string) =>
+    [...byCustomer].find(([, u]) => u === userId)?.[0] ?? null;
+  const db = {
+    customerFor: vi.fn<BillingDb["customerFor"]>(async (userId) => userCustomer(userId)),
+    setCustomer: vi.fn<BillingDb["setCustomer"]>(async (userId, customer) => {
+      const owner = byCustomer.get(customer);
+      if (opts.conflictOnSet || (owner !== undefined && owner !== userId))
+        throw new CustomerConflictError();
+      const old = userCustomer(userId);
+      if (old) byCustomer.delete(old);
+      byCustomer.set(customer, userId);
+    }),
+    userForCustomer: vi.fn<BillingDb["userForCustomer"]>(
+      async (customer) => byCustomer.get(customer) ?? null,
+    ),
+    applySubscription: vi.fn<BillingDb["applySubscription"]>(async (update): Promise<boolean> => {
+      const userId = byCustomer.get(update.customer);
+      if (!userId) throw new UnknownCustomerError();
+      const old = subs.get(update.subscription);
+      const tieWon =
+        old?.eventAt === update.eventAt &&
+        !["canceled", "incomplete_expired"].includes(old.status) &&
+        update.status !== "incomplete";
+      if (!old || old.eventAt < update.eventAt || tieWon)
+        subs.set(update.subscription, { ...update, userId });
+      return db.supporter(userId);
+    }),
+    supporter(userId: string): boolean {
+      return [...subs.values()].some(
+        (s) => s.userId === userId && ["active", "trialing", "past_due"].includes(s.status),
+      );
+    },
+  };
   return db;
 }

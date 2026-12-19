@@ -1,0 +1,9 @@
+{
+  "imports": {
+    "@screenbuff/catalog": "../../../packages/catalog/src/index.ts",
+    "@screenbuff/importers": "../../../packages/importers/src/index.ts",
+    "@supabase/supabase-js": "npm:@supabase/supabase-js@2.119.2",
+    "fflate": "npm:fflate@0.8.4",
+    "papaparse": "npm:papaparse@5.7.1"
+  }
+}

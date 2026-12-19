@@ -83,7 +83,7 @@ Each chart has a one-line description. Charts for features that aren't built yet
 
 | Moment | When it's counted | Details |
 |---|---|---|
-| `report_sent` | Reports a review, comment, list or profile | `reason`, `target_kind` |
+| `report_sent` | Reports a review, comment, list, idea or profile | `reason`, `target_kind` |
 | `user_muted` | Mutes someone | — |
 | `muted_word_added` | Adds a muted word (never the word) | — |
 | `comment_hidden` | Hides a comment on their own review or list | — |
@@ -122,10 +122,13 @@ The older placeholder events `recommendation_opened` and `recommendation_dismiss
 
 | Moment | When it's counted | Details |
 |---|---|---|
-| `supporter_started` | Becomes a supporter | `period`: `monthly` or `yearly` |
-| `supporter_cancelled` | Cancels | — |
-| `feature_suggested` | Suggests a feature | — |
-| `feature_upvoted` | Upvotes a feature | — |
+| `idea_suggested` | Suggests an idea on the Ideas board (never the idea's words) | — |
+| `idea_voted` | Votes for an idea, or takes the vote back | `on`: true for a vote, false for taking it back |
+| `supporter_page_viewed` | Opens the "Become a supporter" page | — |
+| `supporter_checkout_started` | Goes to the payment page to become a supporter (paying happens on Stripe's page and isn't counted here) | `plan`: `monthly` or `yearly` |
+| `supporter_portal_opened` | Opens "Manage membership" | — |
+
+The older placeholder events `supporter_started`, `supporter_cancelled`, `feature_suggested` and `feature_upvoted` were never used. The events above replace them, so ignore those names if they show up in PostHog. The number of supporters is in the app's Moderation area.
 
 ## For whoever builds the next piece
 

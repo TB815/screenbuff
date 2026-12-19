@@ -5,6 +5,7 @@ import {
   getFollowCounts,
   getRecentReviews,
   getSharedLists,
+  getSupporterStats,
   getProfileStats,
   getUserLists,
   getWatchlist,
@@ -110,6 +111,7 @@ export default async function ProfilePage({ params, searchParams }: Params) {
     bio: canSee ? profile.bio : null,
     avatarUrl: profile.avatar_url,
     isPrivate: profile.is_private,
+    supporter: profile.supporter ?? false,
   };
   // Everyone (signed out too) sees the counts of a profile they can see; hidden otherwise.
   // If they fail to load, the header leaves them out rather than showing 0.
@@ -143,9 +145,13 @@ export default async function ProfilePage({ params, searchParams }: Params) {
   let stats: StatsPage | null = null;
   if (tab === "Stats") {
     const year = yearFrom(yearParam);
-    const [data, wrappedYears] = await Promise.all([
+    const [data, wrappedYears, more] = await Promise.all([
       getProfileStats(client, access.username, year),
       isSelf ? getWrappedYears(client).catch(() => [] as number[]) : Promise.resolve<number[]>([]),
+      // Yours alone, and only while you're a supporter; the free stats show even if these fail.
+      isSelf && profile.supporter
+        ? getSupporterStats(client, year).catch(() => null)
+        : Promise.resolve(null),
     ]);
     if (!data) return <ProfileView {...shared} hidden />;
     stats = {
@@ -153,6 +159,7 @@ export default async function ProfilePage({ params, searchParams }: Params) {
       year: year ?? null,
       firstName: firstNameOf(profile.display_name, access.username),
       wrappedYear: wrappedYears[0] ?? null,
+      more,
     };
   }
   return (

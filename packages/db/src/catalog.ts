@@ -5,6 +5,7 @@ import type {
   SearchResult,
 } from "@screenbuff/catalog";
 import type { ScreenbuffClient } from "./client";
+import { supporterIds } from "./supporter-badges";
 import type { Database } from "./database.types";
 import { TITLE_CARD_COLUMNS, type TitleCard } from "./logs";
 
@@ -46,7 +47,10 @@ export type PersonPage = PersonRow & {
 };
 
 export type RatingSummary = Fns["title_rating_summary"]["Returns"][number];
-export type TitleReview = Fns["title_reviews"]["Returns"][number];
+export type TitleReview = Fns["title_reviews"]["Returns"][number] & {
+  /** The author is a supporter: show their badge. */
+  supporter: boolean;
+};
 export type BestEpisode = Fns["best_episodes"]["Returns"][number];
 export type StreamingProvider = Tables["streaming_providers"]["Row"];
 
@@ -212,7 +216,11 @@ export async function getTitleReviews(
     p_offset: page * REVIEWS_PAGE_SIZE,
   });
   if (error) throw error;
-  return data;
+  const supporters = await supporterIds(
+    client,
+    data.map((r) => r.user_id),
+  );
+  return data.map((r) => ({ ...r, supporter: supporters.has(r.user_id) }));
 }
 
 export async function getBestEpisodes(

@@ -1,5 +1,10 @@
-import { resetAnalytics, track } from "@screenbuff/analytics";
-import { deleteMyAccount, getOpenCount, isStaff } from "@screenbuff/db";
+import {
+  accountDeletionErrorCopy,
+  deleteAccountWarning,
+  getOpenCount,
+  isStaff,
+  type AccountDeletionError,
+} from "@screenbuff/db";
 import { Body, Button, Heading, TmdbAttribution } from "@screenbuff/ui";
 import { useRouter } from "expo-router";
 import { useEffect, useState } from "react";
@@ -7,15 +12,22 @@ import { Modal } from "react-native";
 import { YStack } from "tamagui";
 import { Page } from "../../components/Page";
 import { PrivateAccountSwitch } from "../../components/PrivateAccountSwitch";
+import { SupporterSection } from "../../components/SupporterSection";
+import { deleteAccount, loadMembership } from "../../lib/membership";
 import { supabase } from "../../lib/supabase";
+import { useLoaded } from "../../lib/useLoaded";
 
-const deleteFailed = "We couldn't delete your account just now. Try again in a moment.";
+const loadMine = () => loadMembership(supabase());
 
 export default function AccountSettings() {
   const router = useRouter();
   const [confirming, setConfirming] = useState(false);
   const [deleting, setDeleting] = useState(false);
-  const [error, setError] = useState<string | undefined>();
+  const [error, setError] = useState<AccountDeletionError | null>(null);
+  // Not loaded (or it failed): the Supporter section stays out. Deleting still cancels first.
+  const { loaded } = useLoaded(loadMine);
+  const membership = loaded?.status === "ok" ? loaded.data : null;
+  const member = membership?.member ?? false;
   // Staff only: open moderation cases (null for everyone else, who never see the row).
   const [moderation, setModeration] = useState<number | null>(null);
 
@@ -33,33 +45,28 @@ export default function AccountSettings() {
     };
   }, []);
 
-  async function deleteAccount() {
+  async function confirmDelete() {
     setDeleting(true);
-    setError(undefined);
-    const client = supabase();
-    try {
-      await deleteMyAccount(client);
-    } catch {
-      setDeleting(false);
-      setError(deleteFailed);
-      return;
-    }
-    track("account_deleted");
-    resetAnalytics();
-    // The account is gone; forget the session on this phone. The gate then goes to sign-in.
-    await client.auth.signOut({ scope: "local" });
+    setError(null);
+    // Ends any membership first; if that fails, the account is not deleted. When it works the gate
+    // goes to sign-in, so the button stays busy until this screen is gone.
+    const stopped = await deleteAccount(supabase());
+    if (!stopped) return;
+    setDeleting(false);
+    setError(stopped);
   }
 
   function cancel() {
     if (deleting) return;
     setConfirming(false);
-    setError(undefined);
+    setError(null);
   }
 
   return (
     <Page>
       <Heading>Your account</Heading>
       <PrivateAccountSwitch />
+      {membership ? <SupporterSection membership={membership} /> : null}
       <YStack gap={8}>
         <Button
           label="Edit profile"
@@ -101,6 +108,7 @@ export default function AccountSettings() {
           variant="secondary"
           onPress={() => router.push("/settings/export")}
         />
+        <Button label="Ideas" variant="secondary" onPress={() => router.push("/ideas")} />
         <Button
           label="Community guidelines"
           variant="secondary"
@@ -150,16 +158,16 @@ export default function AccountSettings() {
             backgroundColor="$surface2"
           >
             <Heading fontSize={22}>Delete your account?</Heading>
-            <Body>This deletes your account and everything in it. You can&apos;t undo this.</Body>
+            <Body>{deleteAccountWarning(member)}</Body>
             {error ? (
               <Body role="alert" color="$danger">
-                {error}
+                {accountDeletionErrorCopy(error, member)}
               </Body>
             ) : null}
             <Button
               label="Yes, delete my account"
               loading={deleting}
-              onPress={() => void deleteAccount()}
+              onPress={() => void confirmDelete()}
             />
             <Button
               label="Keep my account"

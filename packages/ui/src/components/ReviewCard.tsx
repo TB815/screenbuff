@@ -15,6 +15,8 @@ export interface ReviewCardProps {
   /** The reviewer's display name. */
   author: string;
   avatarUrl?: string | null;
+  /** Shows the Supporter badge beside the reviewer's name. */
+  supporter?: boolean;
   /** e.g. "Watched Mar 2". */
   date: string;
   rating: number | null;
@@ -46,6 +48,7 @@ export interface ReviewCardProps {
 export function ReviewCard({
   author,
   avatarUrl,
+  supporter = false,
   date,
   rating,
   text,
@@ -73,15 +76,18 @@ export function ReviewCard({
       <XStack alignItems="center" gap={10}>
         <Avatar name={author} url={avatarUrl} size={36} />
         <YStack flex={1} minWidth={0}>
-          <Text
-            color="$text"
-            fontFamily={fontFamilies.ui}
-            fontSize={fontSize.body}
-            lineHeight={textLineHeight(20)}
-            fontWeight={fontWeight.semibold}
-          >
-            {author}
-          </Text>
+          <XStack alignItems="center" flexWrap="wrap" columnGap={8} rowGap={4}>
+            <Text
+              color="$text"
+              fontFamily={fontFamilies.ui}
+              fontSize={fontSize.body}
+              lineHeight={textLineHeight(20)}
+              fontWeight={fontWeight.semibold}
+            >
+              {author}
+            </Text>
+            {supporter ? <Badge kind="supporter" /> : null}
+          </XStack>
           <Text
             color="$textMuted"
             fontFamily={fontFamilies.ui}

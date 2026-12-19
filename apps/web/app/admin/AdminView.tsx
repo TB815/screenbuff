@@ -20,7 +20,16 @@ import { RecsPanel } from "./RecsPanel";
 
 const TABS = ["Queue", "Recent actions", "Recommendations"];
 
-export function AdminView({ queue, recent }: { queue: QueueCase[]; recent: RecentAction[] }) {
+export function AdminView({
+  queue,
+  recent,
+  counts,
+}: {
+  queue: QueueCase[];
+  recent: RecentAction[];
+  /** Null when they couldn't be loaded: the lines are left out. */
+  counts: { supporters: number; ideasUnderReview: number } | null;
+}) {
   const router = useRouter();
   const [tab, setTab] = useState(TABS[0]!);
   const [error, setError] = useState<string | null>(null);
@@ -46,6 +55,12 @@ export function AdminView({ queue, recent }: { queue: QueueCase[]; recent: Recen
         <Heading render="h1" fontSize={32}>
           Moderation
         </Heading>
+        {counts ? (
+          <YStack gap={4}>
+            <Body color="$textSoft">{`Supporters: ${counts.supporters}`}</Body>
+            <Body color="$textSoft">{`Ideas under review: ${counts.ideasUnderReview}`}</Body>
+          </YStack>
+        ) : null}
         <Tabs items={TABS} value={tab} onChange={setTab} />
         {error ? (
           <Body role="alert" color="$danger">

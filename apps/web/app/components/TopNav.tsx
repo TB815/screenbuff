@@ -159,7 +159,7 @@ function AccountMenu({ username }: { username: string }) {
   );
 }
 
-/** The bar across the top of every catalog page: wordmark, Home, Profile, search, bell, account. */
+/** The bar across the top of every catalog page: wordmark, Home, Profile, Ideas, search, bell, account. */
 export function TopNav({
   username,
   unread,
@@ -197,25 +197,20 @@ export function TopNav({
           >
             <Wordmark size={32} />
           </Link>
-          {username ? (
-            <XStack gap={20}>
-              <NavLink href="/home" label="Home" current={path === "/home"} />
-              {profilePath ? (
-                <NavLink
-                  href={profilePath}
-                  label="Profile"
-                  current={path.startsWith(profilePath)}
-                />
-              ) : null}
-              {moderation !== null ? (
-                <NavLink
-                  href="/admin"
-                  label={moderation > 0 ? `Moderation (${moderation})` : "Moderation"}
-                  current={path.startsWith("/admin")}
-                />
-              ) : null}
-            </XStack>
-          ) : null}
+          <XStack gap={20}>
+            {username ? <NavLink href="/home" label="Home" current={path === "/home"} /> : null}
+            {profilePath ? (
+              <NavLink href={profilePath} label="Profile" current={path.startsWith(profilePath)} />
+            ) : null}
+            <NavLink href="/ideas" label="Ideas" current={path.startsWith("/ideas")} />
+            {username && moderation !== null ? (
+              <NavLink
+                href="/admin"
+                label={moderation > 0 ? `Moderation (${moderation})` : "Moderation"}
+                current={path.startsWith("/admin")}
+              />
+            ) : null}
+          </XStack>
           <XStack flex={1} />
           {path === "/search" ? null : (
             <YStack width={280} maxWidth="100%">

@@ -44,6 +44,8 @@ export function Switch({ checked = false, onChange, label, disabled = false }: S
         {label}
       </Text>
       <View
+        // The knob is placed from this track's corner, not the page's.
+        position="relative"
         width={52}
         height={32}
         flexShrink={0}

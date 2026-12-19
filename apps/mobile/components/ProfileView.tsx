@@ -215,6 +215,7 @@ function Header({
         name={nameOf(data)}
         handle={profile.display_name ? username : undefined}
         avatarUrl={profile.avatar_url}
+        badges={profile.supporter ? ["supporter"] : []}
         bio={data.content ? profile.bio : null}
         isSelf={data.isSelf}
         isPrivate={profile.is_private}
@@ -265,6 +266,7 @@ function TabBody({
 }) {
   const { username, isSelf } = data;
   const userId = data.profile.id;
+  const supporter = data.profile.supporter ?? false;
   switch (tab) {
     case "Diary":
       return <DiaryTab userId={userId} initial={content.diary} />;
@@ -278,7 +280,14 @@ function TabBody({
         />
       );
     case "Stats":
-      return <StatsTab username={username} isOwn={isSelf} ownerFirstName={firstNameOf(data)} />;
+      return (
+        <StatsTab
+          username={username}
+          isOwn={isSelf}
+          supporter={supporter}
+          ownerFirstName={firstNameOf(data)}
+        />
+      );
     case "Watchlist":
       return (
         <WatchlistTab
@@ -294,6 +303,7 @@ function TabBody({
           isSelf={isSelf}
           author={nameOf(data)}
           username={username}
+          supporter={supporter}
           signedIn={signedIn}
           onChanged={onChanged}
           favorites={content.favorites}
