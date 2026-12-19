@@ -131,6 +131,57 @@ describe("createStripe", () => {
     });
   });
 
+  it("lists a customer's subscriptions of every status, following pages", async () => {
+    const pages = [
+      { data: [{ id: "sub_1", status: "active" }], has_more: true },
+      { data: [{ id: "sub_2", status: "canceled" }], has_more: false },
+    ];
+    const { stripe, call, fetchFn } = setup(async () => json(pages.shift()));
+    expect(await stripe.listSubscriptions({ customer: "cus_1" })).toEqual([
+      { id: "sub_1", status: "active" },
+      { id: "sub_2", status: "canceled" },
+    ]);
+    expect(fetchFn).toHaveBeenCalledTimes(2);
+    const base = "https://api.stripe.com/v1/subscriptions?customer=cus_1&status=all&limit=100";
+    expect(call(0).url).toBe(base);
+    expect(call(0).init.method).toBe("GET");
+    expect(call(0).init.body).toBeUndefined();
+    expect(call(0).headers.Authorization).toBe("Bearer sk_test_SECRET123");
+    expect(call(1).url).toBe(`${base}&starting_after=sub_1`);
+  });
+
+  it("an unreadable list is an error, never an empty list", async () => {
+    for (const body of [{}, { data: null }, { data: [{ status: "active" }] }]) {
+      const { stripe } = setup(json(body));
+      const err = await stripe.listSubscriptions({ customer: "c" }).catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(StripeError);
+    }
+  });
+
+  it("cancels a subscription now", async () => {
+    const { stripe, call } = setup(json({ id: "sub_1", status: "canceled" }));
+    expect(await stripe.cancelSubscription({ id: "sub_1" })).toEqual({
+      id: "sub_1",
+      status: "canceled",
+    });
+    expect(call().url).toBe("https://api.stripe.com/v1/subscriptions/sub_1");
+    expect(call().init.method).toBe("DELETE");
+  });
+
+  it("lists and expires open checkout sessions", async () => {
+    const list = setup(json({ data: [{ id: "cs_1", object: "checkout.session" }] }));
+    expect(await list.stripe.listOpenCheckoutSessions({ customer: "cus_1" })).toEqual([
+      { id: "cs_1" },
+    ]);
+    expect(list.call().url).toBe(
+      "https://api.stripe.com/v1/checkout/sessions?customer=cus_1&status=open&limit=100",
+    );
+    const expire = setup(json({ id: "cs_1", status: "expired" }));
+    await expire.stripe.expireCheckoutSession({ id: "cs_1" });
+    expect(expire.call().url).toBe("https://api.stripe.com/v1/checkout/sessions/cs_1/expire");
+    expect(expire.call().init.method).toBe("POST");
+  });
+
   it("stripe_error_hides_key: errors carry Stripe's status and code, never the key or Stripe's message", async () => {
     const { stripe } = setup(
       json(

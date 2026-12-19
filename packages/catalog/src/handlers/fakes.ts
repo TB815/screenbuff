@@ -178,7 +178,11 @@ export function fakeBillingDb(
       const userId = byCustomer.get(update.customer);
       if (!userId) throw new UnknownCustomerError();
       const old = subs.get(update.subscription);
-      if (!old || old.eventAt <= update.eventAt)
+      const tieWon =
+        old?.eventAt === update.eventAt &&
+        !["canceled", "incomplete_expired"].includes(old.status) &&
+        update.status !== "incomplete";
+      if (!old || old.eventAt < update.eventAt || tieWon)
         subs.set(update.subscription, { ...update, userId });
       return db.supporter(userId);
     }),

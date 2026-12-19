@@ -113,7 +113,12 @@ begin
     event_at = excluded.event_at,
     updated_at = now()
   -- The database keeps events in order, even when two arrive together: an older event writes nothing.
-  where s.event_at <= excluded.event_at;
+  -- Stripe's times are whole seconds, so two events can tie. Then an ended subscription stays ended
+  -- and "incomplete" (always the first state) never replaces what's saved, whichever came first.
+  where s.event_at < excluded.event_at
+     or (s.event_at = excluded.event_at
+         and s.status not in ('canceled', 'incomplete_expired')
+         and excluded.status <> 'incomplete');
 
   if not found then
     select p.supporter into v_flag from public.profiles p where p.id = v_user;
@@ -147,6 +152,29 @@ grant execute on function public.billing_set_customer(uuid, text) to service_rol
 grant execute on function public.billing_user_for_customer(text) to service_role;
 grant execute on function public.billing_apply_subscription(text, text, text, text, timestamptz, boolean, timestamptz)
   to service_role;
+
+-- ---------------------------------------------------------------- deleting an account
+-- Same as 20261123000000_profiles.sql, plus: refused (active_membership) while a membership could
+-- still charge the person. The apps call the billing function's cancel_all first.
+create or replace function public.delete_my_account() returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if auth.uid() is null then
+    raise exception 'not_authenticated';
+  end if;
+  if exists (
+    select 1 from public.billing_subscriptions s
+    where s.user_id = auth.uid()
+      and s.status in ('active', 'trialing', 'past_due', 'unpaid', 'paused', 'incomplete')
+  ) then
+    raise exception 'active_membership';
+  end if;
+  delete from auth.users where id = auth.uid();
+end;
+$$;
 
 -- ---------------------------------------------------------------- early access (signed-in people)
 -- Supporters may turn it on; anyone may turn it off.

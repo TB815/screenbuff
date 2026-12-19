@@ -38,7 +38,18 @@ export type Stripe = {
   }): Promise<{ url: string }>;
   /** A Stripe billing portal page, where a supporter changes their card or cancels. */
   createPortalSession(input: { customer: string; returnUrl: string }): Promise<{ url: string }>;
+  /** Every subscription the customer has or had, whatever its status, as Stripe sends them. */
+  listSubscriptions(input: { customer: string }): Promise<StripeObject[]>;
+  /** Ends a subscription immediately; resolves to the subscription as it is afterwards. */
+  cancelSubscription(input: { id: string }): Promise<StripeObject>;
+  /** The customer's Checkout pages that could still be paid. */
+  listOpenCheckoutSessions(input: { customer: string }): Promise<{ id: string }[]>;
+  /** Closes a Checkout page so it can't be paid any more. Fails if it was just paid. */
+  expireCheckoutSession(input: { id: string }): Promise<void>;
 };
+
+/** An object from Stripe: only the id is checked here. */
+export type StripeObject = Record<string, unknown> & { id: string };
 
 const SAFE_CODE = /^[a-z0-9_]{1,64}$/;
 
@@ -46,9 +57,10 @@ export function createStripe(options: StripeOptions): Stripe {
   const fetchFn = options.fetch ?? fetch;
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
 
-  async function post(
+  async function request(
+    method: "GET" | "POST" | "DELETE",
     path: string,
-    form: Record<string, string>,
+    form?: Record<string, string>,
     idempotencyKey?: string,
   ): Promise<Record<string, unknown>> {
     const controller = new AbortController();
@@ -57,13 +69,13 @@ export function createStripe(options: StripeOptions): Stripe {
       let res: Response;
       try {
         res = await fetchFn(`${API}${path}`, {
-          method: "POST",
+          method,
           headers: {
             Authorization: `Bearer ${options.secretKey}`,
-            "Content-Type": "application/x-www-form-urlencoded",
+            ...(form ? { "Content-Type": "application/x-www-form-urlencoded" } : {}),
             ...(idempotencyKey ? { "Idempotency-Key": idempotencyKey } : {}),
           },
-          body: new URLSearchParams(form).toString(),
+          ...(form ? { body: new URLSearchParams(form).toString() } : {}),
           signal: controller.signal,
         });
       } catch {
@@ -105,7 +117,43 @@ export function createStripe(options: StripeOptions): Stripe {
     return v;
   }
 
+  const post = (path: string, form: Record<string, string>, idempotencyKey?: string) =>
+    request("POST", path, form, idempotencyKey);
+
+  /** Every item of a Stripe list, page by page. An unreadable answer is an error, never "no items". */
+  async function listAll(path: string, params: Record<string, string>): Promise<StripeObject[]> {
+    const items: StripeObject[] = [];
+    for (;;) {
+      const last = items.at(-1);
+      const query = new URLSearchParams({
+        ...params,
+        limit: "100",
+        ...(last ? { starting_after: last.id } : {}),
+      });
+      const page = await request("GET", `${path}?${query}`);
+      if (!Array.isArray(page.data)) throw new StripeError(502, "unexpected_response");
+      for (const item of page.data as (Record<string, unknown> | null)[]) {
+        items.push({ ...item, id: field(item ?? {}, "id") });
+      }
+      if (page.has_more !== true || page.data.length === 0) return items;
+    }
+  }
+
   return {
+    async listSubscriptions({ customer }) {
+      return listAll("/subscriptions", { customer, status: "all" });
+    },
+    async cancelSubscription({ id }) {
+      const data = await request("DELETE", `/subscriptions/${encodeURIComponent(id)}`);
+      return { ...data, id: field(data, "id") };
+    },
+    async listOpenCheckoutSessions({ customer }) {
+      const sessions = await listAll("/checkout/sessions", { customer, status: "open" });
+      return sessions.map(({ id }) => ({ id }));
+    },
+    async expireCheckoutSession({ id }) {
+      await post(`/checkout/sessions/${encodeURIComponent(id)}/expire`, {});
+    },
     async createCustomer({ userId }) {
       // The same person asking twice within Stripe's 24-hour idempotency window (a double click, or a
       // retry after the database save failed) gets the same customer back instead of a second one.

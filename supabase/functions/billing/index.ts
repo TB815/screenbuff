@@ -4,8 +4,10 @@
 //     against the STRIPE_WEBHOOK_SECRET secret before anything is read from it (400 if it doesn't
 //     match, 503 if the secret isn't set).
 //   - by the website (supabase-js functions.invoke) with a signed-in person's own token and a JSON
-//     body { action: "checkout", plan: "monthly" | "yearly" } or { action: "portal" }. Answers { url }
-//     or { error: "sales_off" | "no_customer" | "bad_request" | "unauthorized" | "stripe_unavailable" }.
+//     body { action: "checkout", plan: "monthly" | "yearly" } or { action: "portal" }, which answer
+//     { url }, or { action: "cancel_all" } (before deleting an account), which answers { ok: true }.
+//     Errors: { error: "sales_off" | "already_supporter" | "no_customer" | "bad_request" |
+//     "unauthorized" | "stripe_unavailable" | "internal" }.
 // Secrets (all optional, read on every request so a missing one never crashes the function):
 // STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET, STRIPE_PRICE_MONTHLY, STRIPE_PRICE_YEARLY,
 // SUPPORTER_SALES ("on" lets people check out) and SITE_URL (where Stripe sends people back;

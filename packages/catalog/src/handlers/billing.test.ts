@@ -17,6 +17,12 @@ function fakeStripe(overrides: Partial<Stripe> = {}): Stripe {
     createPortalSession: vi.fn<Stripe["createPortalSession"]>(async () => ({
       url: "https://portal.example/p",
     })),
+    listSubscriptions: vi.fn<Stripe["listSubscriptions"]>(async () => []),
+    cancelSubscription: vi.fn<Stripe["cancelSubscription"]>(async ({ id }) => ({
+      ...subscription({ id, status: "canceled" }),
+    })),
+    listOpenCheckoutSessions: vi.fn<Stripe["listOpenCheckoutSessions"]>(async () => []),
+    expireCheckoutSession: vi.fn<Stripe["expireCheckoutSession"]>(async () => {}),
     ...overrides,
   };
 }
@@ -175,6 +181,136 @@ describe("billing: checkout and portal", () => {
       status: 503,
       body: { error: "stripe_unavailable" },
     });
+  });
+});
+
+describe("billing: one membership per person", () => {
+  const live = ["active", "trialing", "past_due", "unpaid", "paused", "incomplete"];
+
+  it("already_supporter: any live subscription at Stripe refuses a second checkout", async () => {
+    // "brand_new_status" stands for one Stripe adds later: refused, to be safe.
+    for (const status of [...live, "brand_new_status"]) {
+      const { deps, stripe } = setup({ customers: { cus_1: U1 } });
+      vi.mocked(stripe.listSubscriptions).mockResolvedValue([
+        subscription({ id: "sub_old", status: "canceled" }),
+        subscription({ status }),
+      ]);
+      expect(await user(deps, { action: "checkout", plan: "monthly" })).toEqual({
+        status: 409,
+        body: { error: "already_supporter" },
+      });
+      expect(stripe.listSubscriptions).toHaveBeenCalledWith({ customer: "cus_1" });
+      expect(stripe.createCheckoutSession).not.toHaveBeenCalled();
+    }
+  });
+
+  it("only ended subscriptions: checkout is allowed", async () => {
+    const { deps, stripe } = setup({ customers: { cus_1: U1 } });
+    vi.mocked(stripe.listSubscriptions).mockResolvedValue([
+      subscription({ status: "canceled" }),
+      subscription({ id: "sub_2", status: "incomplete_expired" }),
+    ]);
+    expect((await user(deps, { action: "checkout", plan: "monthly" })).status).toBe(200);
+  });
+
+  it("expires open payment pages, then checks subscriptions, then makes the new page", async () => {
+    const { deps, stripe } = setup({ customers: { cus_1: U1 } });
+    vi.mocked(stripe.listOpenCheckoutSessions).mockResolvedValue([{ id: "cs_1" }, { id: "cs_2" }]);
+    expect((await user(deps, { action: "checkout", plan: "monthly" })).status).toBe(200);
+    expect(vi.mocked(stripe.expireCheckoutSession).mock.calls).toEqual([
+      [{ id: "cs_1" }],
+      [{ id: "cs_2" }],
+    ]);
+    const order = (f: unknown) => vi.mocked(f as () => void).mock.invocationCallOrder;
+    const checked = order(stripe.listSubscriptions)[0]!;
+    expect(order(stripe.expireCheckoutSession)[1]!).toBeLessThan(checked);
+    expect(checked).toBeLessThan(order(stripe.createCheckoutSession)[0]!);
+  });
+
+  it("makes no new page when Stripe can't say, or an open page can't be expired", async () => {
+    const a = setup({ customers: { cus_1: U1 } });
+    vi.mocked(a.stripe.listSubscriptions).mockRejectedValue(new StripeError(500, "api_error"));
+    const b = setup({ customers: { cus_1: U1 } });
+    vi.mocked(b.stripe.listOpenCheckoutSessions).mockResolvedValue([{ id: "cs_1" }]);
+    vi.mocked(b.stripe.expireCheckoutSession).mockRejectedValue(new StripeError(400, "unknown"));
+    for (const { deps, stripe } of [a, b]) {
+      expect((await user(deps, { action: "checkout", plan: "monthly" })).status).toBe(502);
+      expect(stripe.createCheckoutSession).not.toHaveBeenCalled();
+    }
+  });
+});
+
+describe("billing: cancel_all", () => {
+  const cancelAll = (deps: BillingDeps) => user(deps, { action: "cancel_all" });
+
+  it("cancels every live subscription at Stripe and records it, even with sales off", async () => {
+    const { deps, stripe, db } = setup({
+      customers: { cus_1: U1 },
+      deps: { salesOn: false, prices: {} },
+    });
+    await webhook(deps, "customer.subscription.created", subscription());
+    expect(db.supporter(U1)).toBe(true);
+    vi.mocked(stripe.listOpenCheckoutSessions).mockResolvedValue([{ id: "cs_1" }]);
+    vi.mocked(stripe.listSubscriptions).mockResolvedValue([
+      subscription(),
+      subscription({ id: "sub_2", status: "unpaid" }),
+      subscription({ id: "sub_3", status: "canceled" }),
+    ]);
+    expect(await cancelAll(deps)).toEqual({ status: 200, body: { ok: true } });
+    expect(vi.mocked(stripe.cancelSubscription).mock.calls).toEqual([
+      [{ id: "sub_1" }],
+      [{ id: "sub_2" }],
+    ]);
+    // An open payment page could otherwise start a membership after the account is gone.
+    expect(stripe.expireCheckoutSession).toHaveBeenCalledWith({ id: "cs_1" });
+    const eventAt = new Date(NOW * 1000).toISOString();
+    // sub_3 had already ended at Stripe; it's recorded too, in case we missed that event.
+    for (const id of ["sub_1", "sub_2", "sub_3"]) {
+      expect(db.applySubscription).toHaveBeenCalledWith(
+        expect.objectContaining({
+          subscription: id,
+          customer: "cus_1",
+          status: "canceled",
+          eventAt,
+        }),
+      );
+    }
+    expect(db.supporter(U1)).toBe(false);
+  });
+
+  it("is ok with no customer (no Stripe call, or key, needed) and with no subscription", async () => {
+    const none = setup({ deps: { stripe: null } });
+    expect(await cancelAll(none.deps)).toEqual({ status: 200, body: { ok: true } });
+    const empty = setup({ customers: { cus_1: U1 } });
+    expect(await cancelAll(empty.deps)).toEqual({ status: 200, body: { ok: true } });
+    expect(empty.stripe.cancelSubscription).not.toHaveBeenCalled();
+  });
+
+  it("only touches the caller's own customer, and needs sign-in", async () => {
+    const { deps, stripe } = setup({ customers: { cus_1: U1, cus_2: U2 } });
+    await user(deps, { action: "cancel_all", customer: "cus_2", userId: U2 });
+    expect(stripe.listSubscriptions).toHaveBeenCalledTimes(1);
+    expect(stripe.listSubscriptions).toHaveBeenCalledWith({ customer: "cus_1" });
+    expect((await user(deps, { action: "cancel_all" }, null)).status).toBe(401);
+  });
+
+  it("never says ok when a cancellation or its record failed", async () => {
+    const a = setup({ customers: { cus_1: U1 } });
+    vi.mocked(a.stripe.listSubscriptions).mockResolvedValue([subscription()]);
+    vi.mocked(a.stripe.cancelSubscription).mockRejectedValue(new StripeError(500, "api_error"));
+    expect(await cancelAll(a.deps)).toEqual({
+      status: 502,
+      body: { error: "stripe_unavailable" },
+    });
+    expect(a.db.applySubscription).not.toHaveBeenCalled();
+
+    const b = setup({ customers: { cus_1: U1 } });
+    vi.mocked(b.stripe.listSubscriptions).mockResolvedValue([subscription()]);
+    vi.mocked(b.db.applySubscription).mockRejectedValueOnce(new Error("down"));
+    expect((await cancelAll(b.deps)).status).toBe(500);
+
+    const c = setup({ customers: { cus_1: U1 }, deps: { stripe: null } });
+    expect((await cancelAll(c.deps)).status).toBe(503);
   });
 });
 

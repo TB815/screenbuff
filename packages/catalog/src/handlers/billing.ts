@@ -5,7 +5,9 @@
 //   Checkout is refused (sales_off) unless the SUPPORTER_SALES switch is "on", that plan's Stripe
 //   price is set and the Stripe key is set, so nobody can be charged while sales are off, even by
 //   calling the function directly. The portal works whenever a person has a Stripe customer, so a
-//   supporter can always cancel.
+//   supporter can always cancel. Someone with a live subscription can't start a second one
+//   (already_supporter). `{ action: "cancel_all" }` ends every subscription at once, for deleting an
+//   account; it works with sales off too and answers `{ ok: true }`.
 // - Stripe's webhook, which says when a subscription starts, changes or ends. It is trusted only
 //   with a valid Stripe-Signature (see verifyStripeSignature); anything else changes nothing.
 //
@@ -16,7 +18,7 @@
 // keeps an unrelated customer from ever changing anyone's supporter status.
 //
 // Logs never include user ids, customer ids, emails, keys or signatures.
-import { StripeError, verifyStripeSignature, type Stripe } from "../stripe.ts";
+import { StripeError, verifyStripeSignature, type Stripe, type StripeObject } from "../stripe.ts";
 
 /** One Stripe subscription as of one event, for billing_apply_subscription. Times are ISO strings. */
 export type SubscriptionUpdate = {
@@ -80,6 +82,7 @@ export type BillingInput =
 
 export type BillingErrorCode =
   | "sales_off"
+  | "already_supporter"
   | "no_customer"
   | "bad_request"
   | "unauthorized"
@@ -89,7 +92,7 @@ export type BillingErrorCode =
   | "internal";
 
 export type BillingResult =
-  | { status: 200; body: { url: string } | { received: true; ignored?: true } }
+  | { status: 200; body: { url: string } | { ok: true } | { received: true; ignored?: true } }
   | { status: number; body: { error: BillingErrorCode } };
 
 const fail = (status: number, error: BillingErrorCode): BillingResult => ({
@@ -124,7 +127,23 @@ async function handleUser(
   if (b?.action === "checkout" && (b.plan === "monthly" || b.plan === "yearly"))
     return checkout(deps, userId, b.plan);
   if (b?.action === "portal") return portal(deps, userId);
+  if (b?.action === "cancel_all") return cancelAll(deps, userId);
   return fail(400, "bad_request");
+}
+
+/**
+ * A subscription that is over for good. Everything else counts as live (it is charging, or could
+ * start again), including "incomplete" (a first payment under way; Stripe ends it within 23 hours)
+ * and any status Stripe adds later.
+ */
+const hasEnded = (sub: StripeObject) =>
+  sub.status === "canceled" || sub.status === "incomplete_expired";
+
+/** Closes the customer's open payment pages, so none of them can start a subscription later. */
+async function closeOpenCheckouts(stripe: Stripe, customer: string): Promise<void> {
+  for (const { id } of await stripe.listOpenCheckoutSessions({ customer })) {
+    await stripe.expireCheckoutSession({ id });
+  }
 }
 
 async function checkout(
@@ -142,6 +161,12 @@ async function checkout(
       // Linked before Checkout opens, so the subscription events that follow find this person.
       await deps.db.setCustomer(userId, customer);
     }
+    // Open pages are closed before looking at subscriptions: one paid in between would be missed the
+    // other way round. If a page can't be closed (it was just paid), no new one is made.
+    await closeOpenCheckouts(stripe, customer);
+    // Stripe is asked rather than our own records, which can lag behind its webhooks.
+    const subs = await stripe.listSubscriptions({ customer });
+    if (!subs.every(hasEnded)) return fail(409, "already_supporter");
     const { url } = await stripe.createCheckoutSession({
       customer,
       price,
@@ -167,6 +192,31 @@ async function portal(deps: BillingDeps, userId: string): Promise<BillingResult>
     return { status: 200, body: { url } };
   } catch (err) {
     return userError(deps, "portal", err);
+  }
+}
+
+/**
+ * Ends every subscription this person has, now, so a deleted account is never charged again.
+ * Subscriptions that had already ended are recorded too, in case their webhook never reached us:
+ * otherwise an out-of-date "active" row would block deleting the account for good. Safe to repeat
+ * after a failure.
+ */
+async function cancelAll(deps: BillingDeps, userId: string): Promise<BillingResult> {
+  try {
+    const customer = await deps.db.customerFor(userId);
+    if (!customer) return { status: 200, body: { ok: true } };
+    const stripe = deps.stripe;
+    if (!stripe) return fail(503, "stripe_unavailable");
+    await closeOpenCheckouts(stripe, customer);
+    for (const sub of await stripe.listSubscriptions({ customer })) {
+      const ended = hasEnded(sub) ? sub : await stripe.cancelSubscription({ id: sub.id });
+      const update = subscriptionUpdate(ended, deps.nowSeconds());
+      if (!update) throw new StripeError(502, "unexpected_response");
+      await deps.db.applySubscription(update);
+    }
+    return { status: 200, body: { ok: true } };
+  } catch (err) {
+    return userError(deps, "cancel_all", err);
   }
 }
 
@@ -243,26 +293,31 @@ async function applySubscription(
   sub: Obj,
   created: number,
 ): Promise<BillingResult> {
+  const update = subscriptionUpdate(sub, created);
+  if (!update) return fail(400, "bad_request");
+  await deps.db.applySubscription(update);
+  return received();
+}
+
+/** Stripe's subscription as we store it; null when it lacks an id, customer or status. */
+function subscriptionUpdate(sub: Obj, atSeconds: number): SubscriptionUpdate | null {
   const id = str(sub.id);
   const customer = ref(sub.customer);
   const status = str(sub.status);
-  if (!id || !customer || !status) return fail(400, "bad_request");
-  const item = obj(
-    Array.isArray(obj(sub.items)?.data) ? (obj(sub.items)!.data as unknown[])[0] : null,
-  );
-  // Stripe API versions from 2025-03-31 moved current_period_end from the subscription onto each
-  // subscription item. Read the subscription's own field when it's there, else the first item's.
-  const periodEnd = iso(sub.current_period_end) ?? iso(item?.current_period_end);
-  await deps.db.applySubscription({
+  if (!id || !customer || !status) return null;
+  const items = obj(sub.items)?.data;
+  const item = obj(Array.isArray(items) ? items[0] : null);
+  return {
     subscription: id,
     customer,
     status,
     price: str(obj(item?.price)?.id),
-    periodEnd,
+    // Stripe API versions from 2025-03-31 moved current_period_end from the subscription onto each
+    // subscription item. Read the subscription's own field when it's there, else the first item's.
+    periodEnd: iso(sub.current_period_end) ?? iso(item?.current_period_end),
     cancelAtPeriodEnd: sub.cancel_at_period_end === true,
-    eventAt: new Date(created * 1000).toISOString(),
-  });
-  return received();
+    eventAt: new Date(atSeconds * 1000).toISOString(),
+  };
 }
 
 /**

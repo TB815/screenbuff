@@ -1,7 +1,7 @@
 -- Supporters: the private billing records, the public supporter flag, early access, More stats and
 -- the staff totals.
 begin;
-select plan(62);
+select plan(78);
 
 -- People: sup (becomes a supporter), pat (never one), oth (rates a title so "you vs everyone" has
 -- something to compare). Everything the tests count is made here, except the seeded supporter.
@@ -113,6 +113,29 @@ select is((select status || ':' || event_at::text from public.billing_subscripti
   'active:' || ('2026-12-02 10:00:00+00'::timestamptz)::text, 'first_events_in_order: the row keeps the newer event');
 select is((select supporter from public.profiles where id = 'a9000000-0000-0000-0000-000000000004'), true,
   'first_events_in_order: still a supporter');
+
+-- ---------------------------------------------------------------- same_second
+-- Stripe's event times are whole seconds, so two events can tie. Whichever arrives first, "incomplete"
+-- loses to anything else and an ended subscription stays ended.
+create function pg_temp.tie(p_sub text, p_first text, p_second text) returns text
+language plpgsql as $$
+begin
+  perform public.billing_apply_subscription(p_sub, 'cus_sp_4', p_first, 'price_sp', now() + interval '30 days', false, '2026-12-03 10:00:00+00');
+  perform public.billing_apply_subscription(p_sub, 'cus_sp_4', p_second, 'price_sp', now() + interval '30 days', false, '2026-12-03 10:00:00+00');
+  return (select s.status from public.billing_subscriptions s where s.stripe_subscription_id = p_sub);
+end;
+$$;
+select is(pg_temp.tie('sub_tie_1', 'incomplete', 'active'), 'active', 'same_second: incomplete then active');
+select is(pg_temp.tie('sub_tie_2', 'active', 'incomplete'), 'active', 'same_second: active then incomplete');
+select is(pg_temp.tie('sub_tie_3', 'active', 'canceled'), 'canceled', 'same_second: active then canceled');
+select is(pg_temp.tie('sub_tie_4', 'canceled', 'active'), 'canceled', 'same_second: canceled then active');
+select is(pg_temp.tie('sub_tie_5', 'incomplete_expired', 'active'), 'incomplete_expired',
+  'same_second: incomplete_expired stays ended');
+select is(pg_temp.tie('sub_tie_6', 'active', 'past_due'), 'past_due', 'same_second: otherwise the later arrival is kept');
+select public.billing_apply_subscription('sub_tie_4', 'cus_sp_4', 'active', 'price_sp', now() + interval '30 days', false,
+  '2026-12-03 10:00:01+00');
+select is((select status from public.billing_subscriptions where stripe_subscription_id = 'sub_tie_4'), 'active',
+  'same_second: a newer event still always wins');
 reset role;
 
 -- ---------------------------------------------------------------- service_only: tables
@@ -226,6 +249,27 @@ select is(public.billing_apply_subscription('sub_sp_1', 'cus_sp_1', 'canceled', 
 reset role;
 select is((select early_access from public.profiles where id = 'a9000000-0000-0000-0000-000000000001'), false,
   'lapse: early access turns off with it');
+
+-- ---------------------------------------------------------------- delete_needs_no_membership
+-- Deleting an account while Stripe could still charge it is refused; the app cancels first.
+create function pg_temp.delete_result(p_status text) returns text
+language plpgsql as $$
+begin
+  update public.billing_subscriptions set status = p_status where stripe_subscription_id = 'sub_sp_1';
+  perform public.delete_my_account();
+  return 'deleted';
+exception when raise_exception then
+  return sqlerrm;
+end;
+$$;
+select public.sp_as('a9000000-0000-0000-0000-000000000001');
+select is(pg_temp.delete_result(s), 'active_membership', 'delete_needs_no_membership: refused while ' || s)
+from unnest(array['active', 'trialing', 'past_due', 'unpaid', 'paused', 'incomplete']) s;
+select is(pg_temp.delete_result('canceled'), 'deleted', 'delete_needs_no_membership: allowed once canceled');
+select is((select count(*)::int from auth.users where id = 'a9000000-0000-0000-0000-000000000001'), 0,
+  'delete_needs_no_membership: the account is gone');
+select public.sp_as('a9000000-0000-0000-0000-000000000002');
+select lives_ok($$select public.delete_my_account()$$, 'delete_needs_no_membership: allowed with no membership');
 
 -- ---------------------------------------------------------------- seed
 select is((select supporter from public.profiles where username = 'seedsupporter'), true, 'seed: the seeded supporter is a supporter');

@@ -63,8 +63,9 @@ jobs:
       # Skipped with a warning if either of the first two hasn't been saved in GitHub yet. OPENAI_API_KEY
       # is optional: without it the other two are still copied and recommendations make no new fingerprints.
       # The billing function's secrets are optional too and copied only when set: STRIPE_SECRET_KEY,
-      # STRIPE_WEBHOOK_SECRET, STRIPE_PRICE_MONTHLY, STRIPE_PRICE_YEARLY, SUPPORTER_SALES ("on" opens
-      # checkout) and SITE_URL (where Stripe sends people back; https://screenbuff.vercel.app if unset).
+      # STRIPE_WEBHOOK_SECRET, STRIPE_PRICE_MONTHLY, STRIPE_PRICE_YEARLY and SITE_URL (where Stripe sends
+      # people back; https://screenbuff.vercel.app if unset). SUPPORTER_SALES ("on" opens checkout) is
+      # always written, as "off" when unset, so removing it from GitHub really turns sales off.
       # Without the Stripe key and webhook secret, checkout and the webhook stay off.
       - name: Copy function secrets to screenbuff-prod
         run: |
@@ -82,11 +83,12 @@ jobs:
           else
             echo "::warning::OPENAI_API_KEY isn't set in GitHub; recommendations won't make new fingerprints."
           fi
-          for name in STRIPE_SECRET_KEY STRIPE_WEBHOOK_SECRET STRIPE_PRICE_MONTHLY STRIPE_PRICE_YEARLY SUPPORTER_SALES SITE_URL; do
+          for name in STRIPE_SECRET_KEY STRIPE_WEBHOOK_SECRET STRIPE_PRICE_MONTHLY STRIPE_PRICE_YEARLY SITE_URL; do
             if [ -n "${!name}" ]; then
               printf '%s=%s\n' "$name" "$(printf %s "${!name}" | tr -d '\r\n')" >> "$secrets_file"
             fi
           done
+          printf 'SUPPORTER_SALES=%s\n' "$(printf %s "${SUPPORTER_SALES:-off}" | tr -d '\r\n')" >> "$secrets_file"
           if [ -z "$STRIPE_SECRET_KEY" ] || [ -z "$STRIPE_WEBHOOK_SECRET" ]; then
             echo "::warning::STRIPE_SECRET_KEY or STRIPE_WEBHOOK_SECRET isn't set in GitHub; supporter checkout stays off."
           fi
