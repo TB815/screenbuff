@@ -87,6 +87,7 @@
 
 ### Community feature board
 - Users **suggest features and upvote** others' suggestions. Most-voted rise to the top; Tyler can mark items planned / in progress / shipped.
+- Built as the "Ideas" board, open to everyone, with supporters badged (2026-12-17): `docs/superpowers/specs/2026-12-17-supporters-and-ideas-design.md`.
 - This is how paid-tier ideas (e.g., AI "ask for a recommendation") get validated before being built.
 
 ### Switching & accounts
@@ -102,7 +103,7 @@
 
 ### Money
 - Free, **no ads**.
-- Optional **supporter tier** (price to be decided): advanced stats, profile themes, supporter badge, early access to features. Future AI features would live here if users ask for them.
+- Optional **supporter tier** (price to be decided): more stats, supporter badge, early access to features. No profile themes at launch. Paid on the website only (decided 2026-12-17; see `docs/superpowers/specs/2026-12-17-supporters-and-ideas-design.md`). Future AI features would live here if users ask for them.
 - Ticket affiliate links on showtimes (Fandango / theater programs): post-launch, with showtimes.
 
 ### Behind the scenes
@@ -131,7 +132,7 @@ Tyler asked whether a shared codebase means all platforms update together. **The
 | Showtimes | Not at launch (2026-12-14). If added later, a showtimes provider; see the private pricing notes |
 | Hosting | Vercel (web) |
 | App builds | Expo EAS (build + submit), EAS Update for OTA fixes |
-| Subscriptions | RevenueCat (in-app) + Stripe (web) |
+| Subscriptions | Stripe, on the website only (no in-app purchases, no RevenueCat) |
 | Push | Expo Notifications |
 | Email | Resend |
 | Analytics | PostHog (already connected) |

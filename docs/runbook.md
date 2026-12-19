@@ -378,11 +378,74 @@ Every movie and TV page has a **Where to watch** section: your own services firs
 - **When it refreshes:** whenever a title's page is opened and its details are older than a week, and every night for titles in the recommendations pool, on anyone's watchlist, or opened before.
 - **Changing services:** Settings > "My streaming services" (website and phone) opens the same screen as sign-up.
 - **Watchlist filter:** on your own watchlist, "On my services" shows only what streams on your services.
-- **Not at launch, on purpose:** showtimes ("Playing near you") and ticket links. They would add a monthly data cost and earn almost nothing from tickets; they are an idea for the supporter feature board. Weekend box office charts also wait (they need a paid license). Budget and total gross already show in a movie's Details tab. See the private pricing notes (`G:\Screenbuff-private\business\data-pricing-research.md`, outside the repo).
+- **Not at launch, on purpose:** showtimes ("Playing near you") and ticket links. They would add a monthly data cost and earn almost nothing from tickets; "Showtimes near me" is the first idea on the Ideas board. Weekend box office charts also wait (they need a paid license). Budget and total gross already show in a movie's Details tab. See the private pricing notes (`G:\Screenbuff-private\business\data-pricing-research.md`, outside the repo).
 
 #### For Claude / developers
 
 - Rows live in `title_availability` (US). The catalog function stores them with `catalog_set_availability` right after `catalog_upsert` (failure is logged, never fails the page). Reads: `where_to_watch(title)` (anon + signed in; `mine` marks your services) and `get_watchlist_on_my_services(...)` (own watchlist only). `recs_extras_todo` includes watchlist titles. Migration: `20261217000000_where_to_watch.sql`.
+
+## Supporters and ideas (piece 9)
+
+Two things: the **Ideas** board, where anyone can suggest and vote, and the optional **supporter membership**. The board is open from day one. Memberships are built but **switched off** until you decide the price and the business side is ready.
+
+### Running the Ideas board
+
+The board is at `/ideas` on the website and under **Ideas** in the phone app's Account settings. Anyone can read it. Signed-in people can suggest up to 3 ideas a day and vote once per idea. "Showtimes near me" is there from the start, marked as from Screenbuff.
+
+You manage ideas on the **website**, signed in with your staff account:
+
+- **Set status:** Under review, Planned, In progress, Shipped or Declined. Planned and In progress show on the Planned tab. Shipped ideas move to the Shipped tab. Declined ideas leave every tab.
+- **Merge into…:** for duplicates. The votes move over and nobody is counted twice. **A merge can't be undone**, so check the target first.
+- **Remove idea:** hides it. **Undo** works while you are still on that page. After that, ask Claude to restore it.
+- **Reported ideas** show up in the Moderation queue like reviews and comments, on the website and the phone, with the usual Undo.
+
+The Moderation area also shows how many supporters there are and how many ideas are under review.
+
+### What supporters get
+
+A heart badge next to their name (profile, reviews, comments, ideas), **More stats** on their own Stats tab, and a "Try new features early" switch in Settings. No feature is marked "supporters first" yet, so the switch does nothing visible today.
+
+People pay on the website only. The phone app never shows a price; its button opens the website.
+
+### Before you turn sales on
+
+Do these in order, with Claude. None of them is needed to launch the app itself.
+
+1. **Settle the business side:** the company, the prices and the TMDB commercial plan.
+2. **Test with fake money first.** Everything so far has only been tested against a pretend Stripe. Create a Stripe account, switch it to test mode, and have Claude run these on a local copy, **never against the live database**: subscribe, try to subscribe twice, a failed card, cancel, come back after cancelling, and delete an account that has a membership.
+3. **Set up Stripe for real (live mode).** You do this part yourself:
+   - Create one product with a monthly and a yearly price.
+   - Turn on the customer portal, and allow people to cancel and change their card.
+   - Add a webhook (the messages Stripe sends us) pointing to `https://<your Supabase project>.supabase.co/functions/v1/billing`, with exactly these four events: `customer.subscription.created`, `customer.subscription.updated`, `customer.subscription.deleted`, `checkout.session.completed`.
+   - Look for a checkout setting that limits each customer to one subscription, and turn it on if your account has it. Screenbuff already refuses a second membership; this is a backup.
+4. **Save the secrets in GitHub** (repository **Settings**, **Secrets and variables**, **Actions**), never in a file or a chat: `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_MONTHLY`, `STRIPE_PRICE_YEARLY`, and `SITE_URL` (the website's address).
+5. **Check for leftover test customers.** Ask Claude to confirm the live database has no billing rows from test mode. A test customer doesn't exist in live mode, so a leftover one would stop that person from deleting their account.
+6. **Ask Claude to put in the displayed prices** (`SUPPORTER_PLANS` in `packages/config`). They must match Stripe. A plan with no price label is never offered.
+7. **Open sales:** set the GitHub secret `SUPPORTER_SALES` to `on` and run `deploy-db`. Set `NEXT_PUBLIC_SUPPORTER_SALES` to `on` in Vercel and redeploy. For the phone, set `EXPO_PUBLIC_SUPPORTER_SALES` to `on` and make a new app build. Before that build, check Apple's and Google's current rules about linking out to pay.
+8. **Buy one membership yourself**, check the badge appears, then cancel and refund it in Stripe.
+
+### Turning sales off again
+
+Delete `SUPPORTER_SALES` in GitHub (or set it to `off`) and run `deploy-db`. It only takes effect once that run finishes. From then on nobody can start a membership, even from an old page. Then clear the website setting in Vercel and redeploy, so the button goes too. People who already pay keep their membership and can still manage or cancel it.
+
+**Don't remove `STRIPE_SECRET_KEY` while anyone has a membership.** They couldn't cancel, and couldn't delete their account.
+
+### When something happens with a payment
+
+- **A card fails:** Stripe retries it. The badge normally stays while Stripe retries. If Stripe gives up, the badge goes.
+- **Someone loses the badge but still has an open membership:** they still see **Manage membership**, so they can always fix the card or cancel.
+- **Refunds:** a refund alone does **not** end the membership. Cancel the subscription in Stripe too.
+- **Someone deletes their account:** their membership is cancelled first. If the cancellation fails, the account is not deleted and they are asked to try again. If someone gets stuck on this, check that Stripe is up and the key is still set, then ask Claude.
+- **"I already have a membership" but they don't:** a first payment that was never finished can block a new one for up to about a day. It clears by itself.
+- **Someone paid twice:** very unlikely (it takes two payment pages opened within about a second, both paid). Both show in Stripe; cancel and refund one.
+- **Stripe emails you about failing webhooks:** a message or two about a deleted account is harmless. Many at once means the webhook secret or the function is broken; ask Claude.
+
+#### For Claude / developers
+
+- Tables: `billing_customers`, `billing_subscriptions` (no client grants), `ideas`, `idea_votes`. Migrations: `20261218000000_supporters.sql`, `20261218000001_ideas.sql`, `20261218000002_idea_reports.sql`.
+- `profiles.supporter` is set only by `billing_apply_subscription` (service role). It is recalculated when a Stripe event arrives, not on a timer. Older events are ignored.
+- Edge Function `billing` (`packages/catalog/src/handlers/billing.ts`): `checkout`, `portal`, `cancel_all`, and the signed webhook. Account deletion goes through `cancelAndDeleteAccount` in `packages/db`; `delete_my_account` raises `active_membership` while a live row exists.
+- Account deletion now depends on the `billing` function being deployed, even for people who never paid.
 
 ## Piece 7 go-live
 
