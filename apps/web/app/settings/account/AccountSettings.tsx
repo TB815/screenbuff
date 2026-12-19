@@ -4,6 +4,7 @@ import { resetAnalytics, track } from "@screenbuff/analytics";
 import {
   accountDeletionErrorCopy,
   cancelAndDeleteAccount,
+  deleteAccountWarning,
   type AccountDeletionError,
 } from "@screenbuff/db";
 import { Body, Button, Heading } from "@screenbuff/ui";
@@ -152,12 +153,7 @@ function ConfirmDelete({ deleting, error, member, onConfirm, onCancel }: Confirm
         <Heading id="delete-title" fontSize={22}>
           Delete your account?
         </Heading>
-        <Body id="delete-body">
-          This deletes your account and everything in it. You can&apos;t undo this.
-          {member
-            ? " Your membership is cancelled first, right away, so you won't be charged again."
-            : null}
-        </Body>
+        <Body id="delete-body">{deleteAccountWarning(member)}</Body>
         {error ? (
           <Body role="alert" color="$danger">
             {error}

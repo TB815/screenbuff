@@ -1,10 +1,9 @@
-import { listIdeas } from "@screenbuff/db";
+import { ideaTabFrom, listIdeas } from "@screenbuff/db";
 import type { Metadata } from "next";
 import { loadViewer } from "../../lib/loaders";
 import { previewMetadata } from "../../lib/seo";
 import { createClient } from "../../lib/supabase/server";
 import { IdeasView } from "./IdeasView";
-import { ideaTabFrom } from "./tab";
 
 type Props = { searchParams: Promise<{ tab?: string | string[] }> };
 

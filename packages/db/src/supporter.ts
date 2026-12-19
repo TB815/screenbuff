@@ -27,6 +27,21 @@ export function supporterSalesOpen(
   return flag === "on" && offeredSupporterPlans(plans).length > 0;
 }
 
+/**
+ * What the Supporter part of Settings shows, or null to leave it out. `member`: a supporter, or has a
+ * billing account (hasBillingAccount), so there may be a membership to manage whatever the flag says.
+ */
+export function supporterSettings(person: {
+  supporter: boolean;
+  member: boolean;
+  /** Whether memberships are on sale (supporterSalesOpen). */
+  salesOpen: boolean;
+}): { earlyAccess: boolean; manage: boolean; join: boolean } | null {
+  const { supporter, member, salesOpen } = person;
+  if (!member && !salesOpen) return null;
+  return { earlyAccess: supporter, manage: member, join: !supporter && salesOpen };
+}
+
 // ---------------------------------------------------------------- billing (the `billing` function)
 
 // The codes the function answers with. "internal" also covers no connection and unreadable answers.
@@ -84,20 +99,14 @@ async function billingPage(client: ScreenbuffClient, body: BillingBody): Promise
   return typeof url === "string" && url ? { url } : { error: "internal" };
 }
 
-/** Whether an address is really Stripe's (https, on stripe.com). Check before sending people there. */
+/**
+ * Whether an address is really Stripe's (https, on stripe.com). Check before sending people there.
+ * The whole address is matched, not parsed with URL: the phone app's URL is incomplete, and browsers
+ * and phones read odd addresses differently. Between "https://" and the first / ? or # only a plain
+ * host name is allowed, so no user name, port, backslash or lookalike ending gets through.
+ */
 export function isStripeUrl(address: string): boolean {
-  try {
-    const url = new URL(address);
-    return (
-      url.protocol === "https:" &&
-      (url.hostname === "stripe.com" || url.hostname.endsWith(".stripe.com")) &&
-      url.port === "" &&
-      url.username === "" &&
-      url.password === ""
-    );
-  } catch {
-    return false;
-  }
+  return /^https:\/\/(?:[a-z0-9-]+\.)*stripe\.com(?:[/?#][^\s\\]*)?$/i.test(address);
 }
 
 /** Stripe's payment page for a plan. Never throws; show billingErrorCopy for an error. */

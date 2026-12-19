@@ -97,6 +97,7 @@ function FeedList({ initial, onChanged }: { initial: Item[]; onChanged: () => vo
               user={item.actor.display_name || `@${item.actor.username}`}
               onUserPress={() => router.push(`/u/${item.actor.username}`)}
               avatarUrl={item.actor.avatar_url}
+              supporter={item.actor.supporter}
               title={item.title?.name ?? item.listName ?? ""}
               rating={item.rating}
               time={timeAgo(item.at)}

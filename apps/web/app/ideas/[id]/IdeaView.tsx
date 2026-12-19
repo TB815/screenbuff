@@ -2,10 +2,12 @@
 
 import { track } from "@screenbuff/analytics";
 import {
+  canReportIdea,
   ideaAuthorLabel,
   ideaErrorCopy,
   ideaHasSupporterBadge,
   ideaStatusLabel,
+  toggledIdeaVote,
   voteIdea,
   type Idea,
 } from "@screenbuff/db";
@@ -42,9 +44,7 @@ export function IdeaView({
   const [error, setError] = useState<string | null>(null);
   const [reporting, setReporting] = useState(false);
   const author = ideaAuthorLabel(idea);
-  // Nobody to answer for a team idea, or one whose author has left: the database refuses those.
-  const canReport =
-    signedIn && !idea.isTeam && idea.authorUsername !== null && idea.authorUsername !== viewer;
+  const canReport = canReportIdea(idea, viewer);
 
   async function toggleVote() {
     if (!signedIn) {
@@ -54,8 +54,9 @@ export function IdeaView({
     if (saving.current) return;
     saving.current = true;
     const before = vote;
-    const on = !before.voted;
-    setVote({ voted: on, votes: Math.max(0, before.votes + (on ? 1 : -1)) });
+    const after = toggledIdeaVote(before);
+    const on = after.voted;
+    setVote(after);
     setVoting(true);
     setError(null);
     try {

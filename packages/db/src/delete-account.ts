@@ -23,6 +23,14 @@ export async function cancelAndDeleteAccount(
   return { ok: true };
 }
 
+/** What the "Delete your account?" question says. `member`: as in accountDeletionErrorCopy. */
+export function deleteAccountWarning(member: boolean): string {
+  const warning = "This deletes your account and everything in it. You can't undo this.";
+  return member
+    ? `${warning} Your membership is cancelled first, right away, so you won't be charged again.`
+    : warning;
+}
+
 /**
  * What to say when the account wasn't deleted. `member`: they are a supporter or have a billing
  * account (hasBillingAccount).

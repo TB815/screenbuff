@@ -14,6 +14,11 @@ export const IDEA_TABS: readonly { id: IdeaTab; label: string }[] = [
   { id: "shipped", label: "Shipped" },
 ];
 
+/** The tab an address asks for (?tab=): Top when it names none, or one we don't have. */
+export function ideaTabFrom(param: string | string[] | null | undefined): IdeaTab {
+  return IDEA_TABS.find((t) => t.id === param)?.id ?? "top";
+}
+
 /** Every status, in order (staff pick from these). */
 export const IDEA_STATUSES: readonly { id: IdeaStatus; label: string }[] = [
   { id: "under_review", label: "Under review" },
@@ -54,6 +59,22 @@ export function ideaHasSupporterBadge(
   idea: Pick<Idea, "isTeam" | "authorUsername" | "authorSupporter">,
 ): boolean {
   return !idea.isTeam && idea.authorUsername !== null && idea.authorSupporter;
+}
+
+/**
+ * Whether to offer Report. `viewer` is the signed-in person's username, or null. Nobody answers for a
+ * team idea, or one whose author has left, so the database refuses reports about those.
+ */
+export function canReportIdea(
+  idea: Pick<Idea, "isTeam" | "authorUsername">,
+  viewer: string | null,
+): boolean {
+  return (
+    viewer !== null &&
+    !idea.isTeam &&
+    idea.authorUsername !== null &&
+    idea.authorUsername !== viewer
+  );
 }
 
 // ---------------------------------------------------------------- errors
@@ -164,6 +185,20 @@ export async function getIdea(
   return { kind: "idea", idea: toIdea(found) };
 }
 
+const MAX_MERGES = 5;
+
+/** The idea to show for a link: itself, or the one it was merged into. Null when it isn't there. */
+export async function findIdea(client: ScreenbuffClient, id: number): Promise<Idea | null> {
+  let next = id;
+  for (let hop = 0; hop <= MAX_MERGES; hop++) {
+    const found = await getIdea(client, next);
+    if (!found) return null;
+    if (found.kind === "idea") return found.idea;
+    next = found.mergedInto;
+  }
+  return null;
+}
+
 /** The idea id from a link's last part, or null if it isn't one. */
 export function parseIdeaParam(param: string): number | null {
   return /^[1-9]\d{0,14}$/.test(param) ? Number(param) : null;
@@ -227,6 +262,40 @@ export async function restoreIdea(client: ScreenbuffClient, id: number): Promise
 // ---------------------------------------------------------------- votes and lists that cross
 
 export type IdeaVote = { voted: boolean; votes: number };
+
+/** The vote after a press, to show while it is being saved. */
+export function toggledIdeaVote({ voted, votes }: IdeaVote): IdeaVote {
+  return { voted: !voted, votes: Math.max(0, votes + (voted ? -1 : 1)) };
+}
+
+/** A tab's ideas so far. `ideas` is null while loading, or when they couldn't be loaded. */
+export type IdeaBoard = { tab: IdeaTab; ideas: Idea[] | null; page: number; hasMore: boolean };
+
+/** A tab showing its first page. */
+export function ideaBoard(tab: IdeaTab, ideas: Idea[] | null): IdeaBoard {
+  return { tab, ideas, page: 0, hasMore: ideas?.length === IDEAS_PAGE_SIZE };
+}
+
+/** The same tab with another page added. Page 0 starts over. */
+export function withIdeaPage(board: IdeaBoard, page: number, found: Idea[]): IdeaBoard {
+  const shown = page === 0 ? [] : (board.ideas ?? []);
+  // New votes can move an idea between pages while we read them, so skip repeats.
+  const seen = new Set(shown.map((i) => i.id));
+  return {
+    tab: board.tab,
+    ideas: [...shown, ...found.filter((i) => !seen.has(i.id))],
+    page,
+    hasMore: found.length === IDEAS_PAGE_SIZE,
+  };
+}
+
+/** The same tab with one idea's vote changed. */
+export function withIdeaVote(board: IdeaBoard, id: number, vote: IdeaVote): IdeaBoard {
+  return {
+    ...board,
+    ideas: board.ideas?.map((i) => (i.id === id ? { ...i, ...vote } : i)) ?? null,
+  };
+}
 
 /**
  * Remembers the votes made on this screen, so a list of ideas that was asked for before a vote was

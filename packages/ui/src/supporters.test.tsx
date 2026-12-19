@@ -2,6 +2,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { FeedItemNative } from "./components/FeedItemNative";
+import { spokenVotes } from "./components/IdeaRow";
 import {
   CommentList,
   FeedItem,
@@ -73,6 +74,12 @@ describe("IdeaRow", () => {
     wrap(row({ votes: 1234 }));
     expect(screen.getByRole("group", { name: "1,234 votes" })).toBeTruthy();
     expect(screen.getByText("1,234")).toBeTruthy();
+  });
+  it("says the count on phones too, without changing the button's name", () => {
+    // Android adds an accessibility value to the spoken name; a hint is read after it instead.
+    expect(spokenVotes("android", "42 votes")).toEqual({ accessibilityHint: "42 votes" });
+    expect(spokenVotes("ios", "42 votes")).toEqual({ accessibilityHint: "42 votes" });
+    expect(spokenVotes("web", "42 votes")).toEqual({});
   });
   it("shows the Supporter badge beside a supporter", () => {
     wrap(row({ supporter: true }));

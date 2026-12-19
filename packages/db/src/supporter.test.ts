@@ -17,6 +17,7 @@ import {
   startCheckout,
   SupportersOnlyError,
   supporterSalesOpen,
+  supporterSettings,
   type SupporterStats,
 } from "./supporter";
 
@@ -71,11 +72,53 @@ describe("isStripeUrl", () => {
       "https://checkout.stripe.com@evil.test/",
       "https://user:pw@checkout.stripe.com/",
       "https://checkout.stripe.com:8443/",
+      "https://billing.stripe.com.evil.test/",
+      "https://billing.stripe.com.evil.test/?x=https://billing.stripe.com/",
+      "https://billing.stripe.com:pw@evil.test/",
+      "https://evil.test/@billing.stripe.com/",
+      "https://evil.test#@billing.stripe.com/",
+      "https://evil.test\\@billing.stripe.com/",
+      "https://billing.stripe.com\\@evil.test/",
+      "https://billing.stripe.com\t.evil.test/",
+      "https://billing.stripe.com\n.evil.test/",
+      "https://billing.stripe.com/p\nhttps://evil.test/",
+      "https://billing.stripe.com%2eevil.test/",
+      "https://.stripe.com/",
+      "https:/billing.stripe.com/",
+      "https://https://billing.stripe.com/",
+      " https://billing.stripe.com/",
+      "//billing.stripe.com/",
+      "intent://billing.stripe.com/#Intent;end",
       "javascript:alert(1)",
       "/supporter",
       "",
     ])
       expect(isStripeUrl(bad), bad).toBe(false);
+  });
+  it("doesn't need URL, which phones only have in part", () => {
+    vi.stubGlobal("URL", undefined);
+    expect(isStripeUrl("https://billing.stripe.com/p/session/1?a=b")).toBe(true);
+    expect(isStripeUrl("https://stripe.com")).toBe(true);
+    expect(isStripeUrl("HTTPS://Billing.Stripe.com/p")).toBe(true);
+    expect(isStripeUrl("https://billing.stripe.com.evil.test/")).toBe(false);
+    expect(isStripeUrl("https://billing.stripe.com@evil.test/")).toBe(false);
+  });
+});
+
+describe("supporterSettings", () => {
+  const shown = (supporter: boolean, member: boolean, salesOpen: boolean) =>
+    supporterSettings({ supporter, member, salesOpen });
+  it("shows nothing to someone without a membership while sales are off", () => {
+    expect(shown(false, false, false)).toBeNull();
+  });
+  it("offers joining only to non-supporters, and only while sales are on", () => {
+    expect(shown(false, false, true)).toEqual({ earlyAccess: false, manage: false, join: true });
+    expect(shown(true, true, true)).toEqual({ earlyAccess: true, manage: true, join: false });
+  });
+  it("always lets a supporter, or anyone with a billing account, manage it", () => {
+    expect(shown(true, true, false)).toEqual({ earlyAccess: true, manage: true, join: false });
+    expect(shown(false, true, false)).toEqual({ earlyAccess: false, manage: true, join: false });
+    expect(shown(false, true, true)).toEqual({ earlyAccess: false, manage: true, join: true });
   });
 });
 

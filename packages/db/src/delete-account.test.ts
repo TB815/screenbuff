@@ -1,7 +1,11 @@
 import { FunctionsHttpError } from "@supabase/supabase-js";
 import { describe, expect, it, vi } from "vitest";
 import type { ScreenbuffClient } from "./client";
-import { accountDeletionErrorCopy, cancelAndDeleteAccount } from "./delete-account";
+import {
+  accountDeletionErrorCopy,
+  cancelAndDeleteAccount,
+  deleteAccountWarning,
+} from "./delete-account";
 
 function stub(cancel: { status: number; body: object }, deleteError: string | null = null) {
   const calls: string[] = [];
@@ -75,6 +79,16 @@ describe("accountDeletionErrorCopy", () => {
     );
     expect(accountDeletionErrorCopy("account", true)).toBe(
       "Your membership was cancelled, but your account wasn't deleted. Try again in a moment.",
+    );
+  });
+});
+
+describe("deleteAccountWarning", () => {
+  it("mentions the membership only to people who may have one", () => {
+    const base = "This deletes your account and everything in it. You can't undo this.";
+    expect(deleteAccountWarning(false)).toBe(base);
+    expect(deleteAccountWarning(true)).toBe(
+      `${base} Your membership is cancelled first, right away, so you won't be charged again.`,
     );
   });
 });

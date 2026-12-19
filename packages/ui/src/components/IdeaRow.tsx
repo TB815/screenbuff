@@ -1,3 +1,4 @@
+import { Platform } from "react-native";
 import { Button as TamaguiButton, Text, View, XStack, YStack } from "tamagui";
 import { fontFamilies } from "../fonts";
 import { textLineHeight } from "../textLineHeight";
@@ -20,6 +21,14 @@ export interface IdeaVoteButtonProps {
   voting?: boolean;
 }
 
+/**
+ * Phone screen readers skip the group around the button, so there the button says the count too. As a
+ * hint, which is read after its name: an accessibility value would become part of the name on Android.
+ */
+export function spokenVotes(os: string, words: string): { accessibilityHint?: string } {
+  return os === "web" ? {} : { accessibilityHint: words };
+}
+
 /** The arrow and vote count beside an idea. */
 export function IdeaVoteButton({
   title,
@@ -29,14 +38,16 @@ export function IdeaVoteButton({
   voting = false,
 }: IdeaVoteButtonProps) {
   const count = votes.toLocaleString("en-US");
+  const words = `${count} ${votes === 1 ? "vote" : "votes"}`;
   const color = voted ? "$accent" : "$text";
   return (
     // The button's spoken name says what it does, so the group around it says the count.
-    <View role="group" aria-label={`${count} ${votes === 1 ? "vote" : "votes"}`} flexShrink={0}>
+    <View role="group" aria-label={words} flexShrink={0}>
       <TamaguiButton
         role="button"
         aria-label={voted ? `Remove your vote for ${title}` : `Vote for ${title}`}
         aria-pressed={voted}
+        {...spokenVotes(Platform.OS, words)}
         // Tamagui sets aria-disabled from this, and ignores one passed in.
         disabled={voting}
         onPress={voting ? undefined : onVote}

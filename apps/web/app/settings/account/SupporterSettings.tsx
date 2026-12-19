@@ -1,6 +1,6 @@
 "use client";
 
-import { setEarlyAccess } from "@screenbuff/db";
+import { setEarlyAccess, supporterSettings } from "@screenbuff/db";
 import { Body, Heading, Switch } from "@screenbuff/ui";
 import { useState } from "react";
 import { YStack } from "tamagui";
@@ -23,16 +23,17 @@ export function SupporterSettings({
   earlyAccess: boolean;
   salesOpen: boolean;
 }) {
-  if (!member && !salesOpen) return null;
+  const shown = supporterSettings({ supporter, member, salesOpen });
+  if (!shown) return null;
   return (
     <section aria-label="Supporter">
       <YStack gap={8}>
         <Heading render="h2" fontSize={20}>
           Supporter
         </Heading>
-        {supporter ? <EarlyAccessSwitch initial={earlyAccess} /> : null}
-        {member ? <TextLink href="/supporter">Manage membership</TextLink> : null}
-        {!supporter && salesOpen ? <TextLink href="/supporter">Become a supporter</TextLink> : null}
+        {shown.earlyAccess ? <EarlyAccessSwitch initial={earlyAccess} /> : null}
+        {shown.manage ? <TextLink href="/supporter">Manage membership</TextLink> : null}
+        {shown.join ? <TextLink href="/supporter">Become a supporter</TextLink> : null}
       </YStack>
     </section>
   );

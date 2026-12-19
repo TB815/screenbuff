@@ -1,15 +1,19 @@
 import { describe, expect, it, vi } from "vitest";
 import type { ScreenbuffClient } from "./client";
 import {
+  canReportIdea,
+  findIdea,
   getIdea,
   IDEA_STATUSES,
   IDEA_TABS,
   ideaAuthorLabel,
+  ideaBoard,
   IdeaError,
   ideaErrorCopy,
   ideaHasSupporterBadge,
   IDEAS_PAGE_SIZE,
   ideaStatusLabel,
+  ideaTabFrom,
   ideaVoteLog,
   listIdeas,
   mergeIdea,
@@ -18,7 +22,11 @@ import {
   restoreIdea,
   setIdeaStatus,
   suggestIdea,
+  toggledIdeaVote,
   voteIdea,
+  withIdeaPage,
+  withIdeaVote,
+  type Idea,
 } from "./ideas";
 
 const row = {
@@ -226,5 +234,83 @@ describe("ideaVoteLog", () => {
     expect(log.start(8, { voted: true, votes: 1 })).toBe(true);
     log.finish(7, listed);
     expect(log.start(7, { voted: true, votes: 5 })).toBe(true);
+  });
+});
+
+describe("ideaTabFrom", () => {
+  it("is Top when the address names no tab, or one we don't have", () => {
+    expect(ideaTabFrom("new")).toBe("new");
+    for (const other of [undefined, null, "", "nope", ["new"]])
+      expect(ideaTabFrom(other)).toBe("top");
+  });
+});
+
+describe("findIdea", () => {
+  const client = (answers: Record<number, unknown>) => {
+    const rpc = vi.fn(async (_name: string, { p_id }: { p_id: number }) => ({
+      data: answers[p_id] ?? null,
+      error: null,
+    }));
+    return { rpc, client: { rpc } as unknown as ScreenbuffClient };
+  };
+  it("gives the idea, or the one it was merged into", async () => {
+    const { client: c } = client({ 7: row, 3: { merged_into: 2 }, 2: { merged_into: 7 } });
+    expect(await findIdea(c, 7)).toEqual(idea);
+    expect(await findIdea(c, 3)).toEqual(idea);
+  });
+  it("gives null for a missing idea, and for one merged into a missing idea", async () => {
+    const { client: c } = client({ 3: { merged_into: 9 } });
+    expect(await findIdea(c, 1)).toBeNull();
+    expect(await findIdea(c, 3)).toBeNull();
+  });
+  it("gives up on ideas merged in a circle", async () => {
+    const { client: c, rpc } = client({ 1: { merged_into: 2 }, 2: { merged_into: 1 } });
+    expect(await findIdea(c, 1)).toBeNull();
+    expect(rpc.mock.calls.length).toBeLessThan(10);
+  });
+});
+
+describe("canReportIdea", () => {
+  const by = (over: Partial<Idea>) => ({ ...(idea as Idea), ...over });
+  it("needs someone else's name on it, and someone signed in", () => {
+    expect(canReportIdea(by({}), "dana")).toBe(true);
+    expect(canReportIdea(by({}), null)).toBe(false);
+    expect(canReportIdea(by({}), "movie_fan")).toBe(false);
+    expect(canReportIdea(by({ isTeam: true }), "dana")).toBe(false);
+    expect(canReportIdea(by({ authorUsername: null }), "dana")).toBe(false);
+  });
+});
+
+describe("a tab of the board", () => {
+  const some = (from: number, n: number) =>
+    Array.from({ length: n }, (_, i) => ({ ...(idea as Idea), id: from + i }));
+
+  it("grows a page at a time, skipping ideas that moved between pages", () => {
+    const first = ideaBoard("top", some(1, IDEAS_PAGE_SIZE));
+    expect(first).toMatchObject({ tab: "top", page: 0, hasMore: true });
+    const both = withIdeaPage(first, 1, some(IDEAS_PAGE_SIZE, 3));
+    expect(both.ideas?.map((i) => i.id)).toEqual(some(1, IDEAS_PAGE_SIZE + 2).map((i) => i.id));
+    expect(both).toMatchObject({ tab: "top", page: 1, hasMore: false });
+  });
+  it("starts over with a first page", () => {
+    const again = withIdeaPage(ideaBoard("new", some(1, 2)), 0, some(5, 1));
+    expect(again).toMatchObject({ tab: "new", page: 0, hasMore: false });
+    expect(again.ideas?.map((i) => i.id)).toEqual([5]);
+  });
+  it("has nothing more while loading", () => {
+    expect(ideaBoard("new", null)).toEqual({ tab: "new", ideas: null, page: 0, hasMore: false });
+  });
+  it("shows a vote on its own idea only", () => {
+    const board = withIdeaVote(ideaBoard("top", some(1, 2)), 2, { voted: false, votes: 3 });
+    expect(board.ideas?.map((i) => [i.voted, i.votes])).toEqual([
+      [true, 17],
+      [false, 3],
+    ]);
+    expect(withIdeaVote(ideaBoard("top", null), 2, { voted: true, votes: 1 }).ideas).toBeNull();
+  });
+  it("turns a vote round, never going below zero", () => {
+    expect(toggledIdeaVote({ voted: false, votes: 4 })).toEqual({ voted: true, votes: 5 });
+    expect(toggledIdeaVote({ voted: true, votes: 5 })).toEqual({ voted: false, votes: 4 });
+    expect(toggledIdeaVote({ voted: true, votes: 0 })).toEqual({ voted: false, votes: 0 });
   });
 });

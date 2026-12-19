@@ -4,15 +4,19 @@ import { track } from "@screenbuff/analytics";
 import {
   IDEA_TABS,
   ideaAuthorLabel,
+  ideaBoard,
   ideaErrorCopy,
   ideaHasSupporterBadge,
-  IDEAS_PAGE_SIZE,
   ideaStatusLabel,
+  ideaTabFrom,
   ideaVoteLog,
   latestOnly,
   listIdeas,
   suggestIdea,
+  toggledIdeaVote,
   voteIdea,
+  withIdeaPage,
+  withIdeaVote,
   type Idea,
   type IdeaTab,
   type IdeaVote,
@@ -23,17 +27,7 @@ import { useEffect, useRef, useState } from "react";
 import { View, XStack, YStack } from "tamagui";
 import { createClient } from "../../lib/supabase/browser";
 import { Content } from "../components/Content";
-import { ideaTabFrom } from "./tab";
 
-/** A tab's ideas so far. `ideas` is null while loading, or when they couldn't be loaded. */
-type Board = { tab: IdeaTab; ideas: Idea[] | null; page: number; hasMore: boolean };
-
-const boardOf = (tab: IdeaTab, ideas: Idea[] | null): Board => ({
-  tab,
-  ideas,
-  page: 0,
-  hasMore: ideas?.length === IDEAS_PAGE_SIZE,
-});
 /**
  * The boards the server sent that have been on screen. Coming Back to this page can show one of them
  * again from memory, without the tabs changed and votes made since: then we load it afresh.
@@ -53,7 +47,9 @@ export function IdeasView({
 }) {
   const router = useRouter();
   const [board, setBoard] = useState(() =>
-    alreadyShown.has(initial) ? boardOf(tabInAddress(), null) : boardOf(initial.tab, initial.ideas),
+    alreadyShown.has(initial)
+      ? ideaBoard(tabInAddress(), null)
+      : ideaBoard(initial.tab, initial.ideas),
   );
   const [loading, setLoading] = useState(() => alreadyShown.has(initial));
   const [failed, setFailed] = useState(initial.ideas === null);
@@ -73,7 +69,7 @@ export function IdeasView({
     }
     // New from the server (say, the Ideas link was pressed on another tab).
     alreadyShown.add(initial);
-    setBoard(boardOf(initial.tab, initial.ideas && votes.apply(initial.ideas, votes.mark())));
+    setBoard(ideaBoard(initial.tab, initial.ideas && votes.apply(initial.ideas, votes.mark())));
     setLoading(false);
     setFailed(initial.ideas === null);
     // `load` is a new function on every draw, but only a new board from the server matters here.
@@ -86,7 +82,7 @@ export function IdeasView({
     setFailed(false);
     setVoteError(null);
     if (page === 0) {
-      setBoard(boardOf(tab, null));
+      setBoard(ideaBoard(tab, null));
       // So a reload, or a copied link, opens the same tab.
       window.history.replaceState(null, "", tab === "top" ? "/ideas" : `/ideas?tab=${tab}`);
     }
@@ -94,17 +90,7 @@ export function IdeasView({
       const answer = await listIdeas(createClient(), tab, page);
       if (!latest.isCurrent(request)) return;
       const found = votes.apply(answer, asked);
-      setBoard((current) => {
-        const shown = page === 0 ? [] : (current.ideas ?? []);
-        // New votes can move an idea between pages while we read them, so skip repeats.
-        const seen = new Set(shown.map((i) => i.id));
-        return {
-          tab,
-          ideas: [...shown, ...found.filter((i) => !seen.has(i.id))],
-          page,
-          hasMore: found.length === IDEAS_PAGE_SIZE,
-        };
-      });
+      setBoard((current) => withIdeaPage(current, page, found));
     } catch {
       if (latest.isCurrent(request)) setFailed(true);
     } finally {
@@ -117,13 +103,9 @@ export function IdeasView({
       router.push("/sign-in");
       return;
     }
-    const show = (v: IdeaVote) =>
-      setBoard((current) => ({
-        ...current,
-        ideas: current.ideas?.map((i) => (i.id === idea.id ? { ...i, ...v } : i)) ?? null,
-      }));
-    const on = !idea.voted;
-    const after = { voted: on, votes: Math.max(0, idea.votes + (on ? 1 : -1)) };
+    const show = (v: IdeaVote) => setBoard((current) => withIdeaVote(current, idea.id, v));
+    const after = toggledIdeaVote(idea);
+    const on = after.voted;
     if (!votes.start(idea.id, after)) return;
     show(after);
     setVoting((ids) => new Set(ids).add(idea.id));
