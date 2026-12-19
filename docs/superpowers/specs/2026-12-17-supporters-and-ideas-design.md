@@ -86,7 +86,7 @@ review". Totals only.
    Risk: Apple's appeal (heard 2027-01-11) could later require hiding the link in the iPhone app;
    website payments keep working either way.
 2. Website plus app-store purchases (RevenueCat). Works whatever the courts decide; twice the
-   work, a 15% cut, and untestable until the Apple developer account exists.
+   work, store fees, and untestable until the Apple developer account exists.
 3. Website only with no mention in the phone app. Safest with Apple, but far fewer people would
    find the supporter tier.
 

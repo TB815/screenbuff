@@ -85,7 +85,8 @@ describe("accountDeletionErrorCopy", () => {
 
 describe("deleteAccountWarning", () => {
   it("mentions the membership only to people who may have one", () => {
-    const base = "This deletes your account and everything in it. You can't undo this.";
+    const base =
+      "This deletes your account and everything in it. Ideas you suggested stay on the board without your name. You can't undo this.";
     expect(deleteAccountWarning(false)).toBe(base);
     expect(deleteAccountWarning(true)).toBe(
       `${base} Your membership is cancelled first, right away, so you won't be charged again.`,

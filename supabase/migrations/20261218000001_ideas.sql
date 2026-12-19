@@ -634,6 +634,7 @@ begin
     'ideas', coalesce((
       select jsonb_agg(jsonb_build_object(
         'title', i.title,
+        'body', i.body,
         'status', i.status,
         'created_at', i.created_at
       ) order by i.created_at, i.id)

@@ -231,7 +231,9 @@ Every notice tells people to email `support@screenbuff.app`. If someone writes i
 - **A notice** appears across the top of their home screen the next time they open the app, for example "Your review of Heat was removed because it broke the community guidelines (harassment). If you think we got this wrong, email support@screenbuff.app."
 - **Limited (7 days):** they can still log, rate, like and follow, but can't write review text or comments, make or rename lists, or change their name or bio. They see "Your account is limited right now, so you can't post this."
 - **Suspended (14 days):** they can't sign in. If they were already signed in, they can't post, follow, report or notify anyone from that moment, even before the app signs them out. The sign-in screen says "This account is suspended. If you think we got this wrong, email support@screenbuff.app." Their profile and everything they made is hidden from everyone. When the 14 days pass, everything comes back by itself.
-- **Banned:** the same as suspended, but forever. A banned person can't sign in, so they can't delete their account themselves. If they want it gone, they can email `support@screenbuff.app`; tell Claude and it will be deleted for them.
+- **Banned:** the same as suspended, but forever. A banned person can't sign in, so they can't delete their account themselves. If they want it gone, they can email `support@screenbuff.app`; tell Claude and it will be deleted for them. **If they have a supporter membership, cancel it in Stripe first** (see the next point).
+- **Suspending or banning a supporter doesn't stop their payments.** They can't sign in, so they can't cancel either. When you ban someone with a Supporter badge, cancel their membership in Stripe the same day. For a suspension, cancel it if they email to ask.
+- **Never delete an account by hand** (in the Supabase dashboard, or by asking Claude) before its membership is cancelled in Stripe. Deleting it directly skips the automatic cancellation, and the charges would carry on.
 - Other people who open a suspended, banned or blocking person's profile see only "This account isn't available.", so nobody can tell the reasons apart.
 - **Reporters stay anonymous.** Only staff can see who reported something.
 
@@ -415,6 +417,7 @@ Do these in order, with Claude. None of them is needed to launch the app itself.
 2. **Test with fake money first.** Everything so far has only been tested against a pretend Stripe. Create a Stripe account, switch it to test mode, and have Claude run these on a local copy, **never against the live database**: subscribe, try to subscribe twice, a failed card, cancel, come back after cancelling, and delete an account that has a membership.
 3. **Set up Stripe for real (live mode).** You do this part yourself:
    - Create one product with a monthly and a yearly price.
+   - In the settings for failed payments, choose to **cancel the subscription** after the last retry. If it is left "past due" instead, that person keeps the badge and perks without paying.
    - Turn on the customer portal, and allow people to cancel and change their card.
    - Add a webhook (the messages Stripe sends us) pointing to `https://<your Supabase project>.supabase.co/functions/v1/billing`, with exactly these four events: `customer.subscription.created`, `customer.subscription.updated`, `customer.subscription.deleted`, `checkout.session.completed`.
    - Look for a checkout setting that limits each customer to one subscription, and turn it on if your account has it. Screenbuff already refuses a second membership; this is a backup.
@@ -422,17 +425,18 @@ Do these in order, with Claude. None of them is needed to launch the app itself.
 5. **Check for leftover test customers.** Ask Claude to confirm the live database has no billing rows from test mode. A test customer doesn't exist in live mode, so a leftover one would stop that person from deleting their account.
 6. **Ask Claude to put in the displayed prices** (`SUPPORTER_PLANS` in `packages/config`). They must match Stripe. A plan with no price label is never offered.
 7. **Open sales:** set the GitHub secret `SUPPORTER_SALES` to `on` and run `deploy-db`. Set `NEXT_PUBLIC_SUPPORTER_SALES` to `on` in Vercel and redeploy. For the phone, set `EXPO_PUBLIC_SUPPORTER_SALES` to `on` and make a new app build. Before that build, check Apple's and Google's current rules about linking out to pay.
-8. **Buy one membership yourself**, check the badge appears, then cancel and refund it in Stripe.
+8. **Ask Claude for two last safety steps** before anyone pays: fixing the Stripe API version the app uses, and a nightly check that supporter badges match Stripe.
+9. **Buy one membership yourself**, check the badge appears, then cancel and refund it in Stripe.
 
 ### Turning sales off again
 
-Delete `SUPPORTER_SALES` in GitHub (or set it to `off`) and run `deploy-db`. It only takes effect once that run finishes. From then on nobody can start a membership, even from an old page. Then clear the website setting in Vercel and redeploy, so the button goes too. People who already pay keep their membership and can still manage or cancel it.
+Delete `SUPPORTER_SALES` in GitHub (or set it to `off`) and run `deploy-db`. It only takes effect once that run finishes. From then on no new payment page can be opened. A payment page someone already had open can still be paid until it expires (normally within a day), so check Stripe the next day for any late ones. Then clear the website setting in Vercel and redeploy, so the button goes too. People who already pay keep their membership and can still manage or cancel it.
 
 **Don't remove `STRIPE_SECRET_KEY` while anyone has a membership.** They couldn't cancel, and couldn't delete their account.
 
 ### When something happens with a payment
 
-- **A card fails:** Stripe retries it. The badge normally stays while Stripe retries. If Stripe gives up, the badge goes.
+- **A card fails:** Stripe retries it. The badge normally stays while Stripe retries. When Stripe gives up and cancels (the setting in step 3 above), the badge goes.
 - **Someone loses the badge but still has an open membership:** they still see **Manage membership**, so they can always fix the card or cancel.
 - **Refunds:** a refund alone does **not** end the membership. Cancel the subscription in Stripe too.
 - **Someone deletes their account:** their membership is cancelled first. If the cancellation fails, the account is not deleted and they are asked to try again. If someone gets stuck on this, check that Stripe is up and the key is still set, then ask Claude.
@@ -445,7 +449,8 @@ Delete `SUPPORTER_SALES` in GitHub (or set it to `off`) and run `deploy-db`. It 
 - Tables: `billing_customers`, `billing_subscriptions` (no client grants), `ideas`, `idea_votes`. Migrations: `20261218000000_supporters.sql`, `20261218000001_ideas.sql`, `20261218000002_idea_reports.sql`.
 - `profiles.supporter` is set only by `billing_apply_subscription` (service role). It is recalculated when a Stripe event arrives, not on a timer. Older events are ignored.
 - Edge Function `billing` (`packages/catalog/src/handlers/billing.ts`): `checkout`, `portal`, `cancel_all`, and the signed webhook. Account deletion goes through `cancelAndDeleteAccount` in `packages/db`; `delete_my_account` raises `active_membership` while a live row exists.
-- Account deletion now depends on the `billing` function being deployed, even for people who never paid.
+- Account deletion now depends on the `billing` function being deployed, even for people who never paid. Deleting an `auth.users` row directly bypasses `active_membership` and the Stripe cancellation.
+- Ideas outlive their author (`author_id` becomes null, shown as "A former member").
 
 ## Piece 7 go-live
 

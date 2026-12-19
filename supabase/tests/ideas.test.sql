@@ -335,7 +335,7 @@ reset role;
 select ok((current_setting('id.export')::jsonb -> 'ideas') @> '[{"title": "Ann one", "status": "under_review"}]'::jsonb,
   'export_includes_ideas: my ideas with their status');
 select is((select array_agg(k order by k) from jsonb_object_keys((current_setting('id.export')::jsonb -> 'ideas') -> 0) k),
-  array['created_at', 'status', 'title'], 'export_includes_ideas: only title, status and date');
+  array['body', 'created_at', 'status', 'title'], 'export_includes_ideas: title, details, status and date');
 select ok((current_setting('id.export')::jsonb -> 'idea_votes') @> '["Ann one"]'::jsonb, 'export_includes_ideas: the ideas I voted for');
 select is(jsonb_array_length(current_setting('id.export')::jsonb -> 'ideas'), 3, 'export_includes_ideas: all three of mine');
 
