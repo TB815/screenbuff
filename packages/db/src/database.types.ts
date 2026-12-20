@@ -149,16 +149,30 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
-                },"comments": {
+                },"check_settings": {
                   Row: {
-                    "author_id": string,"body": string,"created_at": string,"hidden_at": string | null,"id": number,"list_id": number | null,"log_id": number | null,"removed_at": string | null
+                    "claude_daily_limit": number,"claude_enabled": boolean,"claude_monthly_limit": number,"enabled": boolean,"id": boolean,"last_free_ok_at": string | null,"outage_minutes": number
                   }
                   ComputedFields: never
                   Insert: {
-                    "author_id": string,"body": string,"created_at"?: string,"hidden_at"?: string | null,"id"?: never,"list_id"?: number | null,"log_id"?: number | null,"removed_at"?: string | null
+                    "claude_daily_limit"?: number,"claude_enabled"?: boolean,"claude_monthly_limit"?: number,"enabled"?: boolean,"id"?: boolean,"last_free_ok_at"?: string | null,"outage_minutes"?: number
                   }
                   Update: {
-                    "author_id"?: string,"body"?: string,"created_at"?: string,"hidden_at"?: string | null,"id"?: never,"list_id"?: number | null,"log_id"?: number | null,"removed_at"?: string | null
+                    "claude_daily_limit"?: number,"claude_enabled"?: boolean,"claude_monthly_limit"?: number,"enabled"?: boolean,"id"?: boolean,"last_free_ok_at"?: string | null,"outage_minutes"?: number
+                  }
+                  Relationships: [
+                    
+                  ]
+                },"comments": {
+                  Row: {
+                    "author_id": string,"body": string,"created_at": string,"held_at": string | null,"hidden_at": string | null,"id": number,"list_id": number | null,"log_id": number | null,"notified_at": string | null,"removed_at": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "author_id": string,"body": string,"created_at"?: string,"held_at"?: string | null,"hidden_at"?: string | null,"id"?: never,"list_id"?: number | null,"log_id"?: number | null,"notified_at"?: string | null,"removed_at"?: string | null
+                  }
+                  Update: {
+                    "author_id"?: string,"body"?: string,"created_at"?: string,"held_at"?: string | null,"hidden_at"?: string | null,"id"?: never,"list_id"?: number | null,"log_id"?: number | null,"notified_at"?: string | null,"removed_at"?: string | null
                   }
                   Relationships: [
                     {
@@ -178,6 +192,56 @@ isOneToOne: false
       columns: ["log_id"]
 isOneToOne: false
       referencedRelation: "logs"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"content_checks": {
+                  Row: {
+                    "attempts": number,"comment_id": number | null,"created_at": string,"held_body": string | null,"id": number,"idea_id": number | null,"kind": string,"lease_until": string | null,"list_id": number | null,"log_id": number | null,"priority": number,"reason": string | null,"shown_early": boolean,"status": string,"target_key": string,"title_id": number | null,"updated_at": string,"user_id": string,"version": number
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "attempts"?: number,"comment_id"?: number | null,"created_at"?: string,"held_body"?: string | null,"id"?: never,"idea_id"?: number | null,"kind": string,"lease_until"?: string | null,"list_id"?: number | null,"log_id"?: number | null,"priority"?: number,"reason"?: string | null,"shown_early"?: boolean,"status"?: string,"target_key"?: never,"title_id"?: number | null,"updated_at"?: string,"user_id": string,"version"?: number
+                  }
+                  Update: {
+                    "attempts"?: number,"comment_id"?: number | null,"created_at"?: string,"held_body"?: string | null,"id"?: never,"idea_id"?: number | null,"kind"?: string,"lease_until"?: string | null,"list_id"?: number | null,"log_id"?: number | null,"priority"?: number,"reason"?: string | null,"shown_early"?: boolean,"status"?: string,"target_key"?: never,"title_id"?: number | null,"updated_at"?: string,"user_id"?: string,"version"?: number
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "content_checks_comment_id_fkey"
+      columns: ["comment_id"]
+isOneToOne: false
+      referencedRelation: "comments"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "content_checks_idea_id_fkey"
+      columns: ["idea_id"]
+isOneToOne: false
+      referencedRelation: "ideas"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "content_checks_list_id_fkey"
+      columns: ["list_id"]
+isOneToOne: false
+      referencedRelation: "lists"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "content_checks_list_note_fkey"
+      columns: ["list_id","title_id"]
+isOneToOne: false
+      referencedRelation: "list_entries"
+      referencedColumns: ["list_id","title_id"]
+    },{
+      foreignKeyName: "content_checks_log_id_fkey"
+      columns: ["log_id"]
+isOneToOne: false
+      referencedRelation: "logs"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "content_checks_user_id_fkey"
+      columns: ["user_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
       referencedColumns: ["id"]
     }
                   ]
@@ -353,14 +417,14 @@ isOneToOne: false
                   ]
                 },"ideas": {
                   Row: {
-                    "author_id": string | null,"body": string | null,"created_at": string,"id": number,"is_team": boolean,"merged_into": number | null,"removed_at": string | null,"status": string,"title": string,"updated_at": string
+                    "author_id": string | null,"body": string | null,"created_at": string,"held_at": string | null,"id": number,"is_team": boolean,"merged_into": number | null,"removed_at": string | null,"status": string,"title": string,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "author_id"?: string | null,"body"?: string | null,"created_at"?: string,"id"?: never,"is_team"?: boolean,"merged_into"?: number | null,"removed_at"?: string | null,"status"?: string,"title": string,"updated_at"?: string
+                    "author_id"?: string | null,"body"?: string | null,"created_at"?: string,"held_at"?: string | null,"id"?: never,"is_team"?: boolean,"merged_into"?: number | null,"removed_at"?: string | null,"status"?: string,"title": string,"updated_at"?: string
                   }
                   Update: {
-                    "author_id"?: string | null,"body"?: string | null,"created_at"?: string,"id"?: never,"is_team"?: boolean,"merged_into"?: number | null,"removed_at"?: string | null,"status"?: string,"title"?: string,"updated_at"?: string
+                    "author_id"?: string | null,"body"?: string | null,"created_at"?: string,"held_at"?: string | null,"id"?: never,"is_team"?: boolean,"merged_into"?: number | null,"removed_at"?: string | null,"status"?: string,"title"?: string,"updated_at"?: string
                   }
                   Relationships: [
                     {
@@ -445,14 +509,14 @@ isOneToOne: false
                   ]
                 },"list_collaborators": {
                   Row: {
-                    "invited_at": string,"list_id": number,"status": string,"user_id": string
+                    "invited_at": string,"list_id": number,"notified_at": string | null,"status": string,"user_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "invited_at"?: string,"list_id": number,"status": string,"user_id": string
+                    "invited_at"?: string,"list_id": number,"notified_at"?: string | null,"status": string,"user_id": string
                   }
                   Update: {
-                    "invited_at"?: string,"list_id"?: number,"status"?: string,"user_id"?: string
+                    "invited_at"?: string,"list_id"?: number,"notified_at"?: string | null,"status"?: string,"user_id"?: string
                   }
                   Relationships: [
                     {
@@ -529,14 +593,14 @@ isOneToOne: false
                   ]
                 },"lists": {
                   Row: {
-                    "created_at": string,"description": string | null,"id": number,"is_collaborative": boolean,"is_ranked": boolean,"name": string,"owner_id": string,"removed_at": string | null,"search_text": string | null,"source": string,"updated_at": string,"entry_count": number | null
+                    "created_at": string,"description": string | null,"held_at": string | null,"id": number,"is_collaborative": boolean,"is_ranked": boolean,"name": string,"owner_id": string,"removed_at": string | null,"search_text": string | null,"source": string,"updated_at": string,"entry_count": number | null
                   }
                   ComputedFields: "entry_count"
                   Insert: {
-                    "created_at"?: string,"description"?: string | null,"id"?: never,"is_collaborative"?: boolean,"is_ranked"?: boolean,"name": string,"owner_id": string,"removed_at"?: string | null,"search_text"?: never,"source"?: string,"updated_at"?: string
+                    "created_at"?: string,"description"?: string | null,"held_at"?: string | null,"id"?: never,"is_collaborative"?: boolean,"is_ranked"?: boolean,"name": string,"owner_id": string,"removed_at"?: string | null,"search_text"?: never,"source"?: string,"updated_at"?: string
                   }
                   Update: {
-                    "created_at"?: string,"description"?: string | null,"id"?: never,"is_collaborative"?: boolean,"is_ranked"?: boolean,"name"?: string,"owner_id"?: string,"removed_at"?: string | null,"search_text"?: never,"source"?: string,"updated_at"?: string
+                    "created_at"?: string,"description"?: string | null,"held_at"?: string | null,"id"?: never,"is_collaborative"?: boolean,"is_ranked"?: boolean,"name"?: string,"owner_id"?: string,"removed_at"?: string | null,"search_text"?: never,"source"?: string,"updated_at"?: string
                   }
                   Relationships: [
                     {
@@ -1335,6 +1399,9 @@ isOneToOne: false
 "catalog_upsert_stubs":
 { Args: { "stubs": Json }; Returns: number[]
                            },
+"check_target_key":
+{ Args: { "p_comment_id"?: number,"p_idea_id"?: number,"p_kind": string,"p_list_id"?: number,"p_log_id"?: number,"p_title_id"?: number,"p_user": string }; Returns: string
+                           },
 "claim_import_job":
 { Args: { "p_job"?: number,"p_lease_seconds"?: number }; Returns: number
                            },
@@ -1362,6 +1429,9 @@ isOneToOne: false
         isOneToOne: true
         isSetofReturn: false
       } },
+"comment_send_notifications":
+{ Args: { "p_comment_id": number }; Returns: undefined
+                           },
 "comment_visible_to_me":
 { Args: { "p_comment_id": number }; Returns: boolean
                            },
@@ -1388,6 +1458,12 @@ isOneToOne: false
                            },
 "delete_my_account":
 { Args: Record<PropertyKey, never>; Returns: undefined
+                           },
+"drop_check":
+{ Args: { "p_comment_id"?: number,"p_idea_id"?: number,"p_kind": string,"p_list_id"?: number,"p_log_id"?: number,"p_title_id"?: number,"p_user": string }; Returns: undefined
+                           },
+"enqueue_check":
+{ Args: { "p_comment_id"?: number,"p_held"?: string,"p_idea_id"?: number,"p_kind": string,"p_list_id"?: number,"p_log_id"?: number,"p_title_id"?: number,"p_user": string }; Returns: undefined
                            },
 "entry_count":
 { Args: { "": Database["public"]['Tables']["lists"]['Row'] }; Returns: { error: true } & "the function public.entry_count with parameter or with a single unnamed json/jsonb parameter, but no matches were found in the schema cache"
@@ -1427,6 +1503,9 @@ isOneToOne: false
                            },
 "hide_comment":
 { Args: { "p_comment_id": number,"p_hidden": boolean }; Returns: undefined
+                           },
+"hold_text":
+{ Args: { "p_kind": string,"p_list_id"?: number,"p_log_id"?: number,"p_new": string,"p_old": string,"p_title_id"?: number,"p_user": string }; Returns: string
                            },
 "idea_visible":
 { Args: { "p_idea": Omit<Database["public"]['Tables']["ideas"]['Row'], Database["public"]['Tables']["ideas"]['ComputedFields']>,"p_viewer": string }; Returns: boolean
@@ -1480,6 +1559,9 @@ isOneToOne: false
 { Args: { "p_limit"?: number,"p_offset"?: number,"p_tab": string }; Returns: {
               "author_supporter": boolean,"author_username": string,"body": string,"created_at": string,"id": number,"is_team": boolean,"status": string,"title": string,"voted": boolean,"votes": number
             }[]
+                           },
+"list_invite_send":
+{ Args: { "p_list_id": number,"p_user": string }; Returns: undefined
                            },
 "list_like_count":
 { Args: { "p_list_id": number }; Returns: number
@@ -1580,6 +1662,9 @@ isOneToOne: false
                            },
 "my_wrapped_years":
 { Args: Record<PropertyKey, never>; Returns: (number)[]
+                           },
+"on_shown_list":
+{ Args: { "p_list_id": number }; Returns: boolean
                            },
 "person_unavailable":
 { Args: { "p_user": string }; Returns: boolean
@@ -1755,6 +1840,9 @@ isOneToOne: false
                            },
 "tap_pick":
 { Args: { "p_row": string,"p_title": number }; Returns: undefined
+                           },
+"text_needs_check":
+{ Args: { "p_user": string }; Returns: boolean
                            },
 "title_rating_summary":
 { Args: { "p_title_id": number }; Returns: {
