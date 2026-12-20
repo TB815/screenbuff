@@ -5,7 +5,8 @@
 //
 // Local database only: it runs psql inside the local Supabase container, takes no address, and stops
 // if Docker points at another computer. Nothing is sent to Claude; claude_reserve() only counts.
-// Settings and counts are put back afterwards. Exits with 1 if a cap was broken.
+// Settings and counts are put back afterwards, also after an error or Ctrl+C. Exits with 1 if a cap was
+// broken or anything went wrong.
 import { execFileSync, spawn } from "node:child_process";
 import console from "node:console";
 import { readFileSync } from "node:fs";
@@ -35,20 +36,22 @@ const config = readFileSync(new URL("../supabase/config.toml", import.meta.url),
 const project = /^project_id\s*=\s*"([^"]+)"/m.exec(config)?.[1];
 if (!project) throw new Error("No project_id in supabase/config.toml");
 
-// Each call is its own connection. Returns the output lines.
-function psql(sql) {
+// Our own connections carry this name, so putting things back can stop any that are still asking.
+const APP = "check-claude-caps";
+let stopping = false;
+
+// Each call is its own connection. Returns the output lines. Once things are being put back, only the
+// restore itself may still run.
+function psql(sql, { restoring = false } = {}) {
   return new Promise((resolve, reject) => {
-    const args = [
-      "exec",
-      "-i",
-      `supabase_db_${project}`,
-      "psql",
-      "-U",
-      "postgres",
-      "-d",
-      "postgres",
-    ];
-    const child = spawn("docker", [...args, "-qAt", "-v", "ON_ERROR_STOP=1"]);
+    if (stopping && !restoring) throw new Error("Stopped.");
+    const container = `supabase_db_${project}`;
+    const args = ["exec", "-i", "-e", `PGAPPNAME=${APP}`, container, "psql", "-U", "postgres"];
+    // On its own, so Ctrl+C reaches this script only and can't cut the restore short.
+    const child = spawn("docker", [...args, "-d", "postgres", "-qAt", "-v", "ON_ERROR_STOP=1"], {
+      detached: true,
+      windowsHide: true,
+    });
     let out = "";
     let err = "";
     child.stdout.on("data", (d) => (out += d));
@@ -70,6 +73,15 @@ const setUp = (daily, monthly, used) =>
     commit;`);
 const counted = async () => Number((await psql("select sum(calls) from public.claude_usage;"))[0]);
 
+// Runs everything to its end, then throws if any part failed. (Promise.all would give up at the first
+// failure and leave the others running.)
+async function all(promises) {
+  const results = await Promise.allSettled(promises);
+  const broken = results.find((r) => r.status === "rejected");
+  if (broken) throw broken.reason;
+  return results.map((r) => r.value);
+}
+
 let failed = false;
 function report(what, ok, detail) {
   console.log(`${ok ? "ok    " : "FAILED"} ${what}: ${detail}`);
@@ -79,7 +91,7 @@ function report(what, ok, detail) {
 // Eight connections, ten asks each, all at once.
 async function burst(what, limit) {
   const ask = "select public.claude_reserve('unclear');\n".repeat(10);
-  const answers = (await Promise.all(Array.from({ length: 8 }, () => psql(ask)))).flat();
+  const answers = (await all(Array.from({ length: 8 }, () => psql(ask)))).flat();
   const yes = answers.filter((a) => a === "t").length;
   const total = await counted();
   const ok = answers.length === 80 && yes === limit && total === limit;
@@ -91,15 +103,54 @@ const [usage] = await psql(
   "select coalesce(json_agg(u), '[]'::json)::jsonb::text from public.claude_usage u;",
 );
 
+// Puts everything back, once, however many times it is asked for.
+let restored;
+function restore() {
+  stopping = true;
+  restored ??= psql(
+    `select pg_terminate_backend(pid, 5000) from pg_stat_activity
+       where application_name = '${APP}' and pid <> pg_backend_pid();
+     begin;
+     update public.check_settings s
+       set enabled = o.enabled, claude_enabled = o.claude_enabled,
+           claude_daily_limit = o.claude_daily_limit, claude_monthly_limit = o.claude_monthly_limit
+       from json_populate_record(null::public.check_settings, $json$${settings}$json$) o;
+     delete from public.claude_usage;
+     insert into public.claude_usage
+       select * from json_populate_recordset(null::public.claude_usage, $json$${usage}$json$);
+     commit;`,
+    { restoring: true },
+  ).catch((error) => {
+    console.error(`Could not put the local settings back. They were: ${settings} ${usage}`);
+    throw error;
+  });
+  return restored;
+}
+
+for (const signal of ["SIGINT", "SIGTERM"]) {
+  process.on(signal, () => {
+    console.error("Stopping, and putting the local settings back.");
+    restore().then(
+      () => process.exit(130),
+      () => process.exit(1),
+    );
+  });
+}
+
 try {
   // One call left. The first connection takes it and stays open; the second has to wait for it.
   await setUp(12, 1000, 11);
-  const first = psql("begin; select public.claude_reserve('unclear'); select pg_sleep(2); commit;");
-  await sleep(700);
-  const started = Date.now();
-  const [b] = await psql("select public.claude_reserve('unclear');");
-  const waited = Date.now() - started;
-  const [a] = await first;
+  let waited = 0;
+  const [[a], [b]] = await all([
+    psql("begin; select public.claude_reserve('unclear'); select pg_sleep(2); commit;"),
+    (async () => {
+      await sleep(700);
+      const started = Date.now();
+      const answer = await psql("select public.claude_reserve('unclear');");
+      waited = Date.now() - started;
+      return answer;
+    })(),
+  ]);
   const total = await counted();
   report(
     "last call, two at once",
@@ -111,15 +162,10 @@ try {
   await burst("daily limit", 37);
   await setUp(1000, 23, 0);
   await burst("monthly limit", 23);
+} catch (error) {
+  failed = true;
+  if (!stopping) console.error(`FAILED ${error.message}`);
 } finally {
-  await psql(`begin;
-    update public.check_settings s
-      set enabled = o.enabled, claude_enabled = o.claude_enabled,
-          claude_daily_limit = o.claude_daily_limit, claude_monthly_limit = o.claude_monthly_limit
-      from json_populate_record(null::public.check_settings, $json$${settings}$json$) o;
-    delete from public.claude_usage;
-    insert into public.claude_usage
-      select * from json_populate_recordset(null::public.claude_usage, $json$${usage}$json$);
-    commit;`);
+  await restore();
 }
 process.exitCode = failed ? 1 : 0;
