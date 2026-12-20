@@ -541,6 +541,9 @@ update public.content_checks set priority = 1 where held_body = 'CR imported';
 update public.check_settings set last_free_ok_at = null;
 select public.checks_free_ok();
 select is((select last_free_ok_at from public.check_settings), now(), 'checks_free_ok: stamped');
+-- This test can't switch on the API's own rule (no update without a WHERE, even inside a function), so it
+-- checks the function's text.
+select matches((select p.prosrc from pg_proc p where p.oid = 'public.checks_free_ok()'::regprocedure), 'where s\.id', 'checks_free_ok: works through the API');
 select is(public.checks_release_overdue(), 0, 'slow_import_is_not_an_outage: the free check works, so nothing is shown early');
 select public.cr_as(4);
 select is((public.mod_checks_status() ->> 'delayed')::boolean, true, 'mod_checks_status: a new post has waited over an hour');

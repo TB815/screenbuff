@@ -553,7 +553,8 @@ language sql
 security definer
 set search_path = ''
 as $$
-  update public.check_settings s set last_free_ok_at = now()
+  -- The API refuses an update with no WHERE, even inside a function.
+  update public.check_settings s set last_free_ok_at = now() where s.id
 $$;
 
 -- The free check has been down for outage_minutes (or has never worked): posts that have waited that
