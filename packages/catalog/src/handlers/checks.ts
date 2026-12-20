@@ -196,6 +196,10 @@ const statusOf = (err: unknown): number | null => {
 };
 /** The free check can't take this text at all, so trying again is no use. */
 const refusedText = (err: unknown) => [400, 413, 422].includes(statusOf(err) ?? 0);
+/** "Too many requests": never about the text. */
+const askedToSlowDown = (err: unknown) => statusOf(err) === 429;
+/** A timeout (504), an unreadable answer (502) or another 5xx: may be this text's doing. */
+const mayBeTheText = (err: unknown) => (statusOf(err) ?? 0) >= 500;
 
 /** Only the text and what it is about. A username is sent alone. */
 function judgeInput(check: ClaimedCheck): JudgeInput {
@@ -215,7 +219,7 @@ const noCounts = () => ({
   reject: 0,
   staff: 0,
   claude: 0,
-  /** The free check is down. Doesn't count against the text. */
+  /** The free check is down, busy or refusing us. Doesn't count against the text. */
   retry: 0,
   /** The free check works, but not on this text. After five of these it goes to staff. */
   failed: 0,
@@ -307,7 +311,8 @@ export async function handleChecks(deps: ChecksDeps, budgetMs: number): Promise<
 
   let stamped = false;
   let outage = false;
-  while (now() < deadline && !outage && done.unanswered === 0) {
+  let slowDown = false;
+  while (now() < deadline && !outage && !slowDown && done.unanswered === 0) {
     const batch = await db.claim(BATCH_SIZE, LEASE_SECONDS);
     if (batch.length === 0) break;
     done.claimed += batch.length;
@@ -320,6 +325,8 @@ export async function handleChecks(deps: ChecksDeps, budgetMs: number): Promise<
       works = "result" in (await read(PROBE_TEXT));
       outage = !works;
     }
+    // Asked to slow down: finish this batch, and leave the rest for the next run.
+    slowDown = answers.some((a) => "error" in a && askedToSlowDown(a.error));
 
     await Promise.all(
       batch.map((check, i) => {
@@ -330,7 +337,8 @@ export async function handleChecks(deps: ChecksDeps, budgetMs: number): Promise<
         // Both make the check wait a minute, which is longer than this run goes on claiming, so it isn't
         // tried twice in one run. On a needs_claude check the database turns both into staff and
         // keeps the first reason.
-        return finish(check, outage ? "retry" : "failed", null);
+        const counts = !outage && mayBeTheText(answer.error);
+        return finish(check, counts ? "failed" : "retry", null);
       }),
     );
     if (works && !stamped) {

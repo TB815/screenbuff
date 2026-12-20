@@ -60,6 +60,11 @@ describe("createModerator", () => {
     });
   });
 
+  it("an answer that isn't JSON is unreadable, not a network error", async () => {
+    const html = withFetch(async () => new Response("<html>", { status: 200 }));
+    await expect(html.check("x")).rejects.toMatchObject({ status: 502 });
+  });
+
   it("times out, even when only the answer's body hangs", async () => {
     const never = withFetch(() => new Promise(() => {}), 10);
     await expect(never.check("x")).rejects.toMatchObject({ status: 504 });

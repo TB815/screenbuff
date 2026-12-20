@@ -75,7 +75,11 @@ export function createModerator(options: ModeratorOptions): Moderator {
           signal: controller.signal,
         });
         if (!res.ok) throw new ModerationError(res.status, `OpenAI moderation ${res.status}`);
-        const result = parse(await res.json());
+        const json: unknown = await res.json().catch((err: unknown) => {
+          if (err instanceof SyntaxError) return null; // not JSON: an answer we can't read
+          throw err;
+        });
+        const result = parse(json);
         if (!result)
           throw new ModerationError(502, "OpenAI moderation sent an answer we don't understand");
         return result;

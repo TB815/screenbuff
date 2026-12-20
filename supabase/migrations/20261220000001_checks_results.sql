@@ -403,8 +403,8 @@ $$;
 
 -- ---------------------------------------------------------------- the checking service
 
--- Hands out up to p_limit waiting checks: those not tried before first, so texts that keep failing can't
--- hold up the rest, then most important, then oldest. Nobody else gets the same ones for p_lease_seconds.
+-- Hands out up to p_limit waiting checks: most important first, then those not tried before (so texts that
+-- keep failing can't hold up the rest), then oldest. Nobody else gets the same ones for p_lease_seconds.
 -- A hand-out that is never answered means the service crashed on it:
 --   pending       handed out again, up to five times (the free check costs nothing), then staff
 --   needs_claude  straight to staff, because Claude may already have been asked
@@ -456,7 +456,7 @@ begin
     select k.id from public.content_checks k
     where (k.status = 'pending' and k.attempts < 5 and (k.lease_until is null or k.lease_until <= now()))
        or (k.status = 'needs_claude' and k.lease_until is null)
-    order by k.attempts > 0, k.priority, k.created_at, k.id
+    order by k.priority, k.attempts > 0, k.created_at, k.id
     limit greatest(coalesce(p_limit, 0), 0)
     for update skip locked
   ), taken as (
@@ -497,7 +497,7 @@ $$;
 --   claude   the free check isn't sure: wait for Claude. Only for a pending check, so a slow worker
 --            can't send the same text to Claude again.
 --   staff    wait for a person
---   retry    the free check was down: try again in a minute. Never uses up an attempt. For a check that
+--   retry    the free check was down or busy: try again in a minute. Never uses up an attempt. For a check that
 --            waits for Claude it means staff, because Claude may already have been asked.
 --   failed   the free check works, but not on this text: like retry, except that it uses up the attempt,
 --            so after five of them checks_claim passes the text to staff.

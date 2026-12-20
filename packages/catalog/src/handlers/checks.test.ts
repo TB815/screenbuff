@@ -417,6 +417,47 @@ describe("handleChecks", () => {
     expect(free.check).not.toHaveBeenCalledWith(PROBE_TEXT);
   });
 
+  /** Reads "fine" texts; any other text is an error: a status code, or "network". */
+  const byText = (probe = "fine") => ({
+    check: vi.fn(async (text: string) => {
+      const what = text === PROBE_TEXT ? probe : text;
+      if (what === "network") throw new TypeError("fetch failed");
+      if (what !== "fine") throw new ModerationError(Number(what), "x");
+      return { flagged: false, scores: { violence: 0 } };
+    }),
+  });
+  const texts = (...bodies: string[]) => bodies.map((body, i) => claimed({ id: i + 1, body }));
+
+  it("429 next to texts that got through: no attempt counted, and the run stops", async () => {
+    const { db } = fakeDb([...texts("fine", "429", "fine", "429", "503"), ...many(BATCH_SIZE)]);
+    const done = await handleChecks({ db, moderator: byText(), judge: null, now }, BUDGET);
+    expect(db.finish).toHaveBeenCalledWith(2, 1, "retry", null);
+    expect(db.finish).toHaveBeenCalledWith(4, 1, "retry", null);
+    expect(done).toMatchObject({ approve: 2, retry: 2, failed: 1 });
+    expect(db.claim).toHaveBeenCalledTimes(1);
+    expect(db.freeOk).toHaveBeenCalledTimes(1);
+    expect(db.releaseOverdue).not.toHaveBeenCalled();
+  });
+
+  it("only 429s, but the test text gets through: retry, stop, and no outage", async () => {
+    const { db } = fakeDb([...texts("429", "429", "429", "429", "429"), ...many(BATCH_SIZE)]);
+    const done = await handleChecks({ db, moderator: byText(), judge: null, now }, BUDGET);
+    expect(done).toMatchObject({ retry: BATCH_SIZE, failed: 0 });
+    expect(db.claim).toHaveBeenCalledTimes(1);
+    expect(db.releaseOverdue).not.toHaveBeenCalled();
+  });
+
+  it("only timeouts, 5xx and unreadable answers count against a text", async () => {
+    const { db } = fakeDb([
+      ...texts("fine", "504", "502", "401", "network"),
+      claimed({ id: 6, body: "fine" }),
+    ]);
+    const done = await handleChecks({ db, moderator: byText(), judge: null, now }, BUDGET);
+    expect(db.finish.mock.calls.filter((c) => c[2] === "failed").map((c) => c[0])).toEqual([2, 3]);
+    expect(db.finish.mock.calls.filter((c) => c[2] === "retry").map((c) => c[0])).toEqual([4, 5]);
+    expect(done.approve).toBe(2); // the run went on
+  });
+
   it("stops at an outage that starts during the run", async () => {
     const { db } = fakeDb(many(BATCH_SIZE * 3));
     const free = moderator();

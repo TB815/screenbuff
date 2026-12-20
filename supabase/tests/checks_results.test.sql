@@ -224,7 +224,11 @@ select is((select public.checks_finish(id, version, 'failed', null) from public.
 select is((select row(status, attempts, lease_until = now() + interval '1 minute')::text from public.content_checks where held_body = 'CR odd'),
   row('pending', 1, true)::text, 'failed: keeps the attempt and waits a minute');
 update public.content_checks set lease_until = now() - interval '1 second' where held_body = 'CR odd';
-select is((select string_agg(body, ',') from public.checks_claim(1, 60)), 'CR untried', 'failed: behind everything not tried yet, imports too');
+select is((select string_agg(body, ',') from public.checks_claim(1, 60)), 'CR odd', 'failed: a new post that failed still comes before untried imports');
+select public.checks_finish(id, version, 'retry', null) from public.content_checks where held_body = 'CR odd';
+update public.content_checks set lease_until = now() - interval '1 second' where held_body = 'CR odd';
+update public.content_checks set priority = 0 where held_body = 'CR untried';
+select is((select string_agg(body, ',') from public.checks_claim(1, 60)), 'CR untried', 'failed: but behind a newer post that was not tried yet');
 select is((select public.checks_finish(id, version - 1, 'failed', null) from public.content_checks where held_body = 'CR untried'), false, 'failed: a stale version is ignored');
 select is((select row(status, attempts, lease_until = now() + interval '60 seconds')::text from public.content_checks where held_body = 'CR untried'),
   row('pending', 1, true)::text, 'failed: and changes nothing');
