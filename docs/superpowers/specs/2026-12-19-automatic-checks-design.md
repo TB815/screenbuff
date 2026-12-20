@@ -114,8 +114,12 @@ checkbox.
 
 - **Everything works with no Claude credit.** The free check still runs, unclear posts go to Tyler's
   queue, and spoiler checks and report sorting are simply off. Claude is an add-on, with its own switch.
-- **Our own daily limit on Claude calls**, kept in the database and set low, on top of the monthly limit
-  in the Anthropic account. When it is reached, the app behaves as if Claude were down until the next day.
+- **Claude starts switched off.** Tyler's Claude credit is shared with another app, so Screenbuff must
+  never be able to use it up. Nothing is sent to Claude until Tyler says to turn it on. [Tyler, 2026-12-19]
+- **Our own daily and monthly limits on Claude calls**, kept in the database and set low, on top of the
+  Screenbuff workspace's spending limit in the Anthropic account. Each call is counted before it is sent
+  and never retried automatically, and each answer has a maximum length. At a limit, the app behaves as
+  if Claude were down until the next day or month.
 - **Unclear posts come first** when the daily limit is nearly used up, ahead of spoilers and report sorting.
 - Automated tests never call the paid service. The one measuring run before launch is small, and Tyler
   is told its expected cost first.
@@ -127,7 +131,7 @@ checkbox.
   usernames, emails and account ids are not sent as separate details (a person may write a name
   in the text itself).
 - Private accounts' posts are checked too, because followers see them.
-- We keep the result and the reason, not another copy of the text. Staff only. They are deleted with
+- We keep the result and the reason, plus the text itself only while it is hidden. They are deleted with
   the account.
 - The privacy policy (piece 10) must name both companies and say what is sent.
 
