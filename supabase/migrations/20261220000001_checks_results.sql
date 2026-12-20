@@ -8,10 +8,12 @@
 --    moderation queue ('check:<id>').
 --  * Claude is called only after claude_reserve() says yes. It counts every call before it is made and
 --    stops at the daily and monthly limits. Claude is off unless check_settings says otherwise.
+--  * Claude may only be asked about a check handed out as 'needs_claude', and each version of a text is
+--    handed out that way once. If that one try fails, a person decides.
 --
 -- Lock order everywhere: the post's own row, then its check row (the same as when a person edits).
 --
--- Backward-compatible: one new table, two new columns, and mod_recent returns two more. The functions
+-- Backward-compatible: one new table, three new columns, and mod_recent returns three more. The functions
 -- re-created here are their latest definitions with only the check rules added.
 
 -- ---------------------------------------------------------------- tables
@@ -30,6 +32,11 @@ revoke all on public.claude_usage from anon, authenticated;
 -- it stays in the check, only while it is hidden.
 alter table public.moderation_actions add column automatic boolean not null default false;
 alter table public.moderation_actions add column check_id bigint null;
+
+-- For the writer's own screen: show the crisis line. A yes or no only, so the reason itself stays private.
+alter table public.content_checks add column needs_support boolean not null
+  generated always as (status = 'needs_staff' and reason is not distinct from 'risk') stored;
+grant select (needs_support) on public.content_checks to authenticated;
 
 create index content_checks_staff_idx on public.content_checks (id) where status = 'needs_staff';
 
@@ -84,15 +91,15 @@ as $$
 $$;
 
 -- A check's reason as one of the report reasons, so it ranks and reads the same way. 'risk' is
--- "Someone may be at risk".
+-- "Someone may be at risk"; self-harm in any spelling ("self_harm", "self-harm/intent") is the same.
 create function public.check_report_reason(p_reason text) returns text
 language sql
 immutable
 set search_path = ''
 as $$
   select case
-    when p_reason = 'risk' then 'self_harm'
-    when p_reason in ('spoiler', 'harassment', 'spam', 'sexual', 'self_harm', 'illegal') then p_reason
+    when p_reason ~* '^\s*(risk|self[-_ ]?harm)' then 'self_harm'
+    when p_reason in ('spoiler', 'harassment', 'spam', 'sexual', 'illegal') then p_reason
     else 'other'
   end
 $$;
@@ -240,6 +247,72 @@ begin
 end;
 $$;
 
+-- The automatic removal of exactly these words, while it still stands; null if there is none.
+create function public.check_auto_removal(p_check public.content_checks) returns bigint
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select a.id from public.moderation_actions a
+  where p_check.status = 'rejected' and a.check_id = p_check.id and a.target_user_id = p_check.user_id
+    and a.automatic and a.action = 'remove' and a.undone_at is null
+    and (a.snapshot ->> 'version')::int = p_check.version
+  order by a.id desc
+  limit 1
+$$;
+
+-- Adds a strike: warn, limit (7 days), suspend (14 days) or ban. Returns the action's id and the
+-- sentence for the author's notice, null for a suspension or ban. p_check_id and p_version: the check it
+-- was given for, if any. Callers check is_staff() and the kind of strike first.
+create function public.mod_strike(
+  p_staff uuid,
+  p_user uuid,
+  p_strike text,
+  p_kind text,
+  p_reason text,
+  p_check_id bigint default null,
+  p_version int default null,
+  out action_id bigint,
+  out notice text
+)
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_until timestamptz;
+begin
+  v_until := case p_strike
+    when 'limit' then now() + interval '7 days'
+    when 'suspend' then now() + interval '14 days'
+    when 'ban' then 'infinity'::timestamptz
+  end;
+  insert into public.moderation_actions (staff_id, target_user_id, action, target_kind, reason, ends_at, check_id, snapshot)
+  values (p_staff, p_user, p_strike, p_kind, p_reason, v_until, p_check_id,
+          case when p_check_id is not null then jsonb_build_object('version', p_version) end)
+  returning id into action_id;
+
+  if p_strike = 'warn' then
+    notice := 'Please keep it friendly. Another break may limit your account.';
+  elsif p_strike = 'limit' then
+    insert into public.account_standings as s (user_id, limited_until) values (p_user, v_until)
+    on conflict (user_id) do update
+      set limited_until = greatest(coalesce(s.limited_until, excluded.limited_until), excluded.limited_until)
+    returning s.limited_until into v_until;
+    notice := format(
+      'Your account is limited until %s: you can still log and rate, but not write reviews, comments or lists.',
+      public.mod_date(v_until));
+  else
+    -- Suspend or ban: no notice in the app (they can't sign in); sign-in says why.
+    insert into public.account_standings as s (user_id, suspended_until) values (p_user, v_until)
+    on conflict (user_id) do update
+      set suspended_until = greatest(coalesce(s.suspended_until, excluded.suspended_until), excluded.suspended_until);
+    perform public.mod_sync_sign_in(p_user);
+  end if;
+end;
+$$;
+
 -- The three ways a check ends. Each expects a check from check_lock().
 
 create function public.check_approve(p_check public.content_checks) returns void
@@ -256,7 +329,7 @@ end;
 $$;
 
 -- Waits for a person. A post shown early is hidden again; one from before the checks stays up until
--- someone decides.
+-- someone decides. Someone at risk is always stored as 'risk', however the reason was spelled.
 create function public.check_to_staff(p_check public.content_checks, p_reason text) returns void
 language plpgsql
 security definer
@@ -267,16 +340,17 @@ begin
     perform public.check_hide(p_check);
   end if;
   update public.content_checks k
-    set status = 'needs_staff', reason = p_reason, lease_until = null
+    set status = 'needs_staff', lease_until = null,
+        reason = case when public.check_report_reason(p_reason) = 'self_harm' then 'risk' else p_reason end
     where k.id = p_check.id;
 end;
 $$;
 
--- Hides the text, records the removal and tells the author. p_staff is null when the checks decided by
--- themselves. The post isn't marked as removed (that would delete the check, and the hidden words with
--- it): its author can change it, and the new text is checked afresh. A username is taken away and
--- reserved instead, as mod_act does, and its check goes with it.
-create function public.check_reject(p_check public.content_checks, p_reason text, p_staff uuid) returns void
+-- Hides the text, records the removal (and staff's strike, if any) and tells the author. p_staff is null
+-- when the checks decided by themselves. The post isn't marked as removed (that would delete the check,
+-- and the hidden words with it): its author can change it, and the new text is checked afresh. A
+-- username is taken away and reserved instead, as mod_act does, and its check goes with it.
+create function public.check_reject(p_check public.content_checks, p_reason text, p_staff uuid, p_strike text default null) returns void
 language plpgsql
 security definer
 set search_path = ''
@@ -286,6 +360,7 @@ declare
   v_what text;
   v_name text;
   v_reserved int;
+  v_strike_notice text;
   v_snap jsonb := jsonb_build_object('version', p_check.version);
 begin
   v_what := case p_check.kind
@@ -317,16 +392,22 @@ begin
     (staff_id, target_user_id, action, target_kind, log_id, comment_id, list_id, idea_id, snapshot, reason, automatic, check_id)
   values (p_staff, p_check.user_id, 'remove', p_check.kind, p_check.log_id, p_check.comment_id, p_check.list_id, p_check.idea_id,
           v_snap, v_reason, p_staff is null, p_check.id);
+  if p_strike is not null then
+    select s.notice into v_strike_notice
+    from public.mod_strike(p_staff, p_check.user_id, p_strike, p_check.kind, v_reason, p_check.id, p_check.version) s;
+  end if;
   insert into public.account_notices (user_id, message)
-  values (p_check.user_id, public.mod_removal_notice(v_what, v_reason));
+  values (p_check.user_id, concat_ws(' ', public.mod_removal_notice(v_what, v_reason), v_strike_notice));
 end;
 $$;
 
 -- ---------------------------------------------------------------- the checking service
 
 -- Hands out up to p_limit waiting checks, most important first, then oldest. Nobody else gets the same
--- ones for p_lease_seconds. Each hand-out counts as an attempt until it is answered: text that was
--- handed out five times without any answer (the service crashed on it) goes to staff.
+-- ones for p_lease_seconds. A hand-out that is never answered means the service crashed on it:
+--   pending       handed out again, up to five times (the free check costs nothing), then staff
+--   needs_claude  straight to staff, because Claude may already have been asked
+-- Hands out nothing while checks are off.
 create function public.checks_claim(p_limit int, p_lease_seconds int)
 returns table (
   id bigint,
@@ -349,25 +430,31 @@ declare
   v_check public.content_checks;
   v_ids bigint[];
 begin
+  if not coalesce((select s.enabled from public.check_settings s), false) then
+    return;
+  end if;
+
   -- One caller at a time is enough for this part; the others skip it.
   if pg_try_advisory_xact_lock(hashtextextended('checks_claim:crashed', 0)) then
     for v_id in
       select k.id from public.content_checks k
-      where k.status in ('pending', 'needs_claude') and k.attempts >= 5 and k.lease_until <= now()
+      where k.lease_until <= now()
+        and (k.status = 'needs_claude' or (k.status = 'pending' and k.attempts >= 5))
       order by k.id
       limit 20
     loop
       v_check := public.check_lock(v_id);
-      if v_check.status in ('pending', 'needs_claude') and v_check.attempts >= 5 and v_check.lease_until <= now() then
-        perform public.check_to_staff(v_check, 'failed');
+      if v_check.lease_until <= now()
+         and (v_check.status = 'needs_claude' or (v_check.status = 'pending' and v_check.attempts >= 5)) then
+        perform public.check_to_staff(v_check, coalesce(v_check.reason, 'failed'));
       end if;
     end loop;
   end if;
 
   with picked as (
     select k.id from public.content_checks k
-    where k.status in ('pending', 'needs_claude') and k.attempts < 5
-      and (k.lease_until is null or k.lease_until <= now())
+    where (k.status = 'pending' and k.attempts < 5 and (k.lease_until is null or k.lease_until <= now()))
+       or (k.status = 'needs_claude' and k.lease_until is null)
     order by k.priority, k.created_at, k.id
     limit greatest(coalesce(p_limit, 0), 0)
     for update skip locked
@@ -403,12 +490,14 @@ end;
 $$;
 
 -- Answers one check. Returns false, and does nothing, when the text has changed since it was handed
--- out or the check is already answered, so calling it again is always safe.
+-- out, the check is already answered or checks are off, so calling it again is always safe.
 --   approve  show the text to everyone who could normally see it
 --   reject   hide it, record an automatic removal, tell the author
---   claude   the free check isn't sure: wait for Claude
+--   claude   the free check isn't sure: wait for Claude. Only for a pending check, so a slow worker
+--            can't send the same text to Claude again.
 --   staff    wait for a person
---   retry    a service was down: try again in a minute. Never uses up an attempt.
+--   retry    the free check was down: try again in a minute. Never uses up an attempt. For a check that
+--            waits for Claude it means staff, because Claude may already have been asked.
 create function public.checks_finish(p_id bigint, p_version int, p_outcome text, p_reason text) returns boolean
 language plpgsql
 security definer
@@ -422,13 +511,15 @@ begin
     raise exception 'invalid_outcome';
   end if;
   -- Someone at risk is never treated as breaking a rule: no removal, no notice, only a person.
-  if v_outcome = 'reject' and p_reason = 'risk' then
+  if v_outcome = 'reject' and public.check_report_reason(p_reason) = 'self_harm' then
     v_outcome := 'staff';
   end if;
 
   v_check := public.check_lock(p_id);
   if v_check.id is null or v_check.version is distinct from p_version
-     or v_check.status not in ('pending', 'needs_claude') then
+     or v_check.status not in ('pending', 'needs_claude')
+     or (v_outcome = 'claude' and v_check.status <> 'pending')
+     or not coalesce((select s.enabled from public.check_settings s), false) then
     return false;
   end if;
 
@@ -441,12 +532,16 @@ begin
       perform public.check_to_staff(v_check, p_reason);
     when 'claude' then
       update public.content_checks k
-        set status = 'needs_claude', reason = p_reason, lease_until = null, attempts = greatest(k.attempts - 1, 0)
+        set status = 'needs_claude', reason = p_reason, lease_until = null, attempts = 0
         where k.id = v_check.id;
     when 'retry' then
-      update public.content_checks k
-        set lease_until = now() + interval '1 minute', attempts = greatest(k.attempts - 1, 0)
-        where k.id = v_check.id;
+      if v_check.status = 'needs_claude' then
+        perform public.check_to_staff(v_check, coalesce(p_reason, v_check.reason, 'failed'));
+      else
+        update public.content_checks k
+          set lease_until = now() + interval '1 minute', attempts = greatest(k.attempts - 1, 0)
+          where k.id = v_check.id;
+      end if;
   end case;
   return true;
 end;
@@ -477,8 +572,9 @@ declare
   v_count int := 0;
 begin
   select now() - make_interval(mins => s.outage_minutes), s.last_free_ok_at into v_before, v_last_ok
-  from public.check_settings s;
-  if v_last_ok >= v_before then
+  from public.check_settings s
+  where s.enabled;
+  if not found or v_last_ok >= v_before then
     return 0;
   end if;
   for v_id in
@@ -499,10 +595,11 @@ begin
 end;
 $$;
 
--- For switching the checks off: set check_settings.enabled to false, then call this. Everything still
--- waiting is shown, and forgotten, so it counts as never checked if the checks come back on. Text that
--- was refused or waits for staff stays hidden. Returns how many.
-create function public.checks_release_all_held() returns int
+-- For switching the checks off: set check_settings.enabled to false, then call this until it returns 0.
+-- Each call shows up to p_limit of the posts still waiting, and forgets their checks, so they count as
+-- never checked if the checks come back on. Text that was refused or waits for staff stays hidden.
+-- Returns how many.
+create function public.checks_release_all_held(p_limit int) returns int
 language plpgsql
 security definer
 set search_path = ''
@@ -517,6 +614,7 @@ begin
   end if;
   for v_id in
     select k.id from public.content_checks k where k.status in ('pending', 'needs_claude') order by k.id
+    limit greatest(coalesce(p_limit, 0), 0)
   loop
     v_check := public.check_lock(v_id);
     continue when v_check.id is null or v_check.status not in ('pending', 'needs_claude');
@@ -585,7 +683,8 @@ end;
 $$;
 
 -- May Claude be called once, now? Yes also counts the call, so ask right before each call and never
--- call without a yes. Purposes: 'unclear', 'spoiler', 'triage'. The last 10 calls of a day are kept
+-- call without a yes. For a post's safety check, ask only about one handed out as 'needs_claude'.
+-- Purposes: 'unclear', 'spoiler', 'triage'. The last 10 calls of a day are kept
 -- for unclear posts.
 create function public.claude_reserve(p_purpose text) returns boolean
 language plpgsql
@@ -785,13 +884,21 @@ $$;
 
 -- ---------------------------------------------------------------- staff: deciding a check
 
--- Approve or remove a 'check:<id>' case. p_version is the version mod_case showed: when given, text
--- that changed in the meantime isn't decided unread (case_not_found). Removing hides the text, tells
--- the author and can be undone; it adds no strike.
+-- Approve or remove a 'check:<id>' case. p_version is the version mod_case showed, so text that changed
+-- in the meantime isn't decided unread (case_not_found). Removing hides the text, tells the author and
+-- can be undone. It is a strike only if staff say so: p_strike is warn, limit, suspend or ban.
+-- Text the checks removed by themselves can be given a strike the same way, once; it is already hidden
+-- and its author already told, so only the strike is added.
 -- Open reports on the same review, comment, list or idea are settled too: by a removal all of them, by
 -- an approval those about these same words. Reports on a whole profile are left for staff, because they
 -- cover more than the one name or bio.
-create function public.mod_check_decide(p_id bigint, p_approve boolean, p_reason text, p_version int default null) returns void
+create function public.mod_check_decide(
+  p_id bigint,
+  p_approve boolean,
+  p_reason text,
+  p_version int,
+  p_strike text default null
+) returns void
 language plpgsql
 security definer
 set search_path = ''
@@ -800,11 +907,12 @@ declare
   me uuid := auth.uid();
   v_check public.content_checks;
   v_text text;
+  v_notice text;
 begin
   if not public.is_staff() then
     raise exception 'insufficient_privilege' using errcode = '42501';
   end if;
-  if p_approve is null then
+  if p_approve is null or (p_strike is not null and (p_approve or p_strike not in ('warn', 'limit', 'suspend', 'ban'))) then
     raise exception 'invalid_action';
   end if;
   -- Reports first, then the post: the same order as mod_act.
@@ -813,19 +921,36 @@ begin
     and r.target_kind || ':' || (r.snapshot ->> 'id') = (select k.target_key from public.content_checks k where k.id = p_id)
   for update;
   v_check := public.check_lock(p_id);
-  if v_check.id is null or v_check.status <> 'needs_staff' or v_check.version <> coalesce(p_version, v_check.version) then
+  if v_check.id is null or v_check.version is distinct from p_version then
+    raise exception 'case_not_found';
+  end if;
+  if v_check.status <> 'needs_staff' and (
+    p_strike is null or public.check_auto_removal(v_check) is null
+    or exists (
+      select 1 from public.moderation_actions a
+      where a.check_id = v_check.id and a.target_user_id = v_check.user_id and a.undone_at is null
+        and a.action in ('warn', 'limit', 'suspend', 'ban') and (a.snapshot ->> 'version')::int = v_check.version
+    )
+  ) then
     raise exception 'case_not_found';
   end if;
 
   v_text := public.check_body(v_check);
-  if p_approve then
+  if v_check.status = 'rejected' then
+    select s.notice into v_notice
+    from public.mod_strike(me, v_check.user_id, p_strike, v_check.kind,
+                           public.check_report_reason(coalesce(p_reason, v_check.reason)), v_check.id, v_check.version) s;
+    if v_notice is not null then
+      insert into public.account_notices (user_id, message) values (v_check.user_id, v_notice);
+    end if;
+  elsif p_approve then
     perform public.check_approve(v_check);
     insert into public.moderation_actions
       (staff_id, target_user_id, action, target_kind, log_id, comment_id, list_id, idea_id, reason, check_id)
     values (me, v_check.user_id, 'dismiss', v_check.kind, v_check.log_id, v_check.comment_id, v_check.list_id, v_check.idea_id,
             p_reason, v_check.id);
   else
-    perform public.check_reject(v_check, p_reason, me);
+    perform public.check_reject(v_check, p_reason, me, p_strike);
   end if;
 
   update public.reports r
@@ -956,9 +1081,10 @@ begin
 end;
 $$;
 
--- Same as 20261220000000_checks_hold.sql, plus: 'check:<id>' cases. The text and what it is about are in
--- current_content and snapshot, the check's version and reason in check, and any open reports on the
--- same post in reports.
+-- Same as 20261220000000_checks_hold.sql, plus: 'check:<id>' cases, for checks that wait for staff and
+-- for what the checks removed by themselves. The text and what it is about are in current_content and
+-- snapshot, and any open reports on the same post in reports. For every case, check is how the post's
+-- own check stands (null if it has none): status 'rejected' means the post is hidden.
 create or replace function public.mod_case(p_case_key text) returns jsonb
 language plpgsql
 stable
@@ -982,7 +1108,8 @@ begin
   end if;
   if v_kind = 'check' then
     select k.* into v_check from public.content_checks k
-    where k.id = case when v_key ~ '^[0-9]{1,18}$' then v_key::bigint end and k.status = 'needs_staff';
+    where k.id = case when v_key ~ '^[0-9]{1,18}$' then v_key::bigint end
+      and (k.status = 'needs_staff' or public.check_auto_removal(k) is not null);
     v_user := v_check.user_id;
     v_report_kind := split_part(v_check.target_key, ':', 1);
     v_report_key := split_part(v_check.target_key, ':', 2);
@@ -992,6 +1119,7 @@ begin
     where r.status = 'open' and r.target_kind = v_kind and r.snapshot ->> 'id' = v_key
     order by r.created_at
     limit 1;
+    select k.* into v_check from public.content_checks k where k.target_key = p_case_key;
   end if;
   if v_user is null then
     raise exception 'case_not_found';
@@ -1038,8 +1166,8 @@ begin
       order by r.created_at, r.id
       limit 1
     ) end,
-    'check', case when v_kind = 'check' then
-      jsonb_build_object('id', v_check.id, 'version', v_check.version, 'reason', v_check.reason) end,
+    'check', case when v_check.id is not null then
+      jsonb_build_object('id', v_check.id, 'version', v_check.version, 'status', v_check.status, 'reason', v_check.reason) end,
     'reports', coalesce((
       select jsonb_agg(jsonb_build_object(
         'reason', r.reason, 'note', r.note, 'reporter_username', rp.username::text, 'created_at', r.created_at
@@ -1076,9 +1204,11 @@ begin
 end;
 $$;
 
--- Same as 20261220000000_checks_hold.sql, plus: dismissing a report approves a check that waits for staff
--- on the same post, if it is about the words that were reported (newer words keep their own case).
--- Removing the post already settles its check. The notice comes from mod_removal_notice().
+-- Same as 20261220000000_checks_hold.sql, plus: dismissing a report also settles the post's check, if it is
+-- about the words that were reported (newer words keep their own case). One that waits for staff is
+-- approved; words the checks removed by themselves are put back, as mod_undo does. Removing the post
+-- already settles its check. The removal notice and the strikes come from mod_removal_notice() and
+-- mod_strike(), shared with the checks.
 create or replace function public.mod_act(p_case_key text, p_remove boolean, p_strike text, p_reason text) returns bigint
 language plpgsql
 security definer
@@ -1094,7 +1224,7 @@ declare
   v_id bigint;
   v_snap jsonb;
   v_what text;
-  v_until timestamptz;
+  v_strike_notice text;
   v_parts text[] := '{}';
   v_reserved int := 0;
   v_check public.content_checks;
@@ -1197,44 +1327,32 @@ begin
 
   -- Strike.
   if p_strike is not null then
-    v_until := case p_strike
-      when 'limit' then now() + interval '7 days'
-      when 'suspend' then now() + interval '14 days'
-      when 'ban' then 'infinity'::timestamptz
-    end;
-    insert into public.moderation_actions (staff_id, target_user_id, action, target_kind, reason, ends_at)
-    values (me, v_user, p_strike, v_kind, p_reason, v_until)
-    returning id into v_id;
+    select s.action_id, s.notice into v_id, v_strike_notice
+    from public.mod_strike(me, v_user, p_strike, v_kind, p_reason) s;
     v_first := coalesce(v_first, v_id);
-
-    if p_strike = 'warn' then
-      v_parts := v_parts || 'Please keep it friendly. Another break may limit your account.'::text;
-    elsif p_strike = 'limit' then
-      insert into public.account_standings as s (user_id, limited_until) values (v_user, v_until)
-      on conflict (user_id) do update
-        set limited_until = greatest(coalesce(s.limited_until, excluded.limited_until), excluded.limited_until)
-      returning s.limited_until into v_until;
-      v_parts := v_parts || format(
-        'Your account is limited until %s: you can still log and rate, but not write reviews, comments or lists.',
-        public.mod_date(v_until));
-    else
-      -- Suspend or ban: no notice in the app (they can't sign in); sign-in says why.
-      insert into public.account_standings as s (user_id, suspended_until) values (v_user, v_until)
-      on conflict (user_id) do update
-        set suspended_until = greatest(coalesce(s.suspended_until, excluded.suspended_until), excluded.suspended_until);
-      perform public.mod_sync_sign_in(v_user);
+    if v_strike_notice is not null then
+      v_parts := v_parts || v_strike_notice;
     end if;
   end if;
 
   if not coalesce(p_remove, false) and p_strike is null then
+    -- The automatic removal first, then the post: the same order as mod_undo.
+    perform 1 from public.moderation_actions m
+      where m.id = (select public.check_auto_removal(k) from public.content_checks k where k.target_key = v_kind || ':' || v_key)
+      for update;
     v_check := public.check_lock(
-      (select k.id from public.content_checks k where k.target_key = v_kind || ':' || v_key and k.status = 'needs_staff'));
-    if v_check.status = 'needs_staff' and exists (
+      (select k.id from public.content_checks k
+       where k.target_key = v_kind || ':' || v_key and k.status in ('needs_staff', 'rejected')));
+    if v_check.id is not null and exists (
       select 1 from public.reports r
       where r.status = 'open' and r.target_kind = v_kind and r.snapshot ->> 'id' = v_key
         and public.report_text(v_kind, r.snapshot) = public.check_body(v_check)
     ) then
-      perform public.check_approve(v_check);
+      if v_check.status = 'needs_staff' then
+        perform public.check_approve(v_check);
+      elsif public.check_auto_removal(v_check) is not null then
+        perform public.mod_undo(public.check_auto_removal(v_check));
+      end if;
     end if;
   end if;
 
@@ -1258,8 +1376,9 @@ end;
 $$;
 
 -- Same as 20261211000001_moderation.sql, plus: whether the checks did it by themselves, and the hidden
--- text (its first 200 characters) while undoing would still bring it back. New columns in the result
--- mean it has to be dropped first.
+-- text (its first 200 characters) while undoing would still bring it back. check_id is set when staff can
+-- open what the checks removed as a case ('check:<id>'). New columns in the result mean it has to be
+-- dropped first.
 drop function public.mod_recent(int);
 create function public.mod_recent(p_limit int default 50)
 returns table (
@@ -1271,7 +1390,8 @@ returns table (
   created_at timestamptz,
   undone_at timestamptz,
   automatic boolean,
-  preview text
+  preview text,
+  check_id bigint
 )
 language plpgsql
 stable
@@ -1286,7 +1406,8 @@ begin
   return query
   select m.id, m.action, coalesce(p.username::text, m.snapshot ->> 'username'), m.target_kind, m.reason,
          m.created_at, m.undone_at, m.automatic,
-         left(case when m.target_kind = 'username' then m.snapshot ->> 'username' else public.check_body(k) end, 200)
+         left(case when m.target_kind = 'username' then m.snapshot ->> 'username' else public.check_body(k) end, 200),
+         case when m.automatic and m.undone_at is null then k.id end
   from public.moderation_actions m
   left join public.content_checks k
     on k.id = m.check_id and m.action = 'remove' and k.status = 'rejected' and k.version = (m.snapshot ->> 'version')::int
@@ -1298,7 +1419,8 @@ $$;
 
 -- Same as 20261220000000_checks_hold.sql, plus: undoing what a check removed approves that exact text. If
 -- the author has changed or deleted it since, there is nothing to put back (nothing_to_undo). A username
--- goes back the way it does for a removed profile.
+-- goes back the way it does for a removed profile, but if its owner has picked another by now, they
+-- aren't told that something was put back.
 create or replace function public.mod_undo(p_action_id bigint) returns void
 language plpgsql
 security definer
@@ -1404,6 +1526,11 @@ begin
   values (me, a.target_user_id, 'undo', a.target_kind, a.log_id, a.comment_id, a.list_id, a.idea_id,
           jsonb_build_object('undid', a.id, 'action', a.action));
 
+  if a.action = 'remove' and a.target_kind = 'username' and not exists (
+    select 1 from public.profiles p where p.id = a.target_user_id and p.username::text = v_old
+  ) then
+    return;
+  end if;
   insert into public.account_notices (user_id, message)
   values (a.target_user_id, 'We looked again and put things back. Sorry about that.');
 end;
@@ -1424,7 +1551,9 @@ revoke execute on function
   public.check_hide(public.content_checks),
   public.check_approve(public.content_checks),
   public.check_to_staff(public.content_checks, text),
-  public.check_reject(public.content_checks, text, uuid)
+  public.check_reject(public.content_checks, text, uuid, text),
+  public.check_auto_removal(public.content_checks),
+  public.mod_strike(uuid, uuid, text, text, text, bigint, int)
   from public, anon, authenticated;
 
 -- Only the checking service.
@@ -1433,7 +1562,7 @@ revoke execute on function
   public.checks_finish(bigint, int, text, text),
   public.checks_free_ok(),
   public.checks_release_overdue(),
-  public.checks_release_all_held(),
+  public.checks_release_all_held(int),
   public.checks_backfill(int),
   public.claude_reserve(text)
   from public, anon, authenticated;
@@ -1442,15 +1571,15 @@ grant execute on function
   public.checks_finish(bigint, int, text, text),
   public.checks_free_ok(),
   public.checks_release_overdue(),
-  public.checks_release_all_held(),
+  public.checks_release_all_held(int),
   public.checks_backfill(int),
   public.claude_reserve(text)
   to service_role;
 
 -- Staff: signed-in people can call these, and each one checks is_staff() first.
 revoke execute on function
-  public.mod_check_decide(bigint, boolean, text, int), public.mod_checks_status(), public.mod_recent(int)
+  public.mod_check_decide(bigint, boolean, text, int, text), public.mod_checks_status(), public.mod_recent(int)
   from public, anon;
 grant execute on function
-  public.mod_check_decide(bigint, boolean, text, int), public.mod_checks_status(), public.mod_recent(int)
+  public.mod_check_decide(bigint, boolean, text, int, text), public.mod_checks_status(), public.mod_recent(int)
   to authenticated;

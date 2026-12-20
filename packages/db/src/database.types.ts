@@ -211,14 +211,14 @@ isOneToOne: false
                   ]
                 },"content_checks": {
                   Row: {
-                    "attempts": number,"comment_id": number | null,"created_at": string,"episode_id": number | null,"held_body": string | null,"id": number,"idea_id": number | null,"kind": string,"lease_until": string | null,"list_id": number | null,"log_id": number | null,"priority": number,"reason": string | null,"shown_early": boolean,"status": string,"target_key": string,"title_id": number | null,"updated_at": string,"user_id": string,"version": number,"check_approve": undefined | null,"check_body": string | null,"check_context": Json | null,"check_hide": undefined | null,"check_show": undefined | null
+                    "attempts": number,"comment_id": number | null,"created_at": string,"episode_id": number | null,"held_body": string | null,"id": number,"idea_id": number | null,"kind": string,"lease_until": string | null,"list_id": number | null,"log_id": number | null,"needs_support": boolean,"priority": number,"reason": string | null,"shown_early": boolean,"status": string,"target_key": string,"title_id": number | null,"updated_at": string,"user_id": string,"version": number,"check_approve": undefined | null,"check_auto_removal": number | null,"check_body": string | null,"check_context": Json | null,"check_hide": undefined | null,"check_show": undefined | null
                   }
-                  ComputedFields: "check_approve" | "check_body" | "check_context" | "check_hide" | "check_show"
+                  ComputedFields: "check_approve" | "check_auto_removal" | "check_body" | "check_context" | "check_hide" | "check_show"
                   Insert: {
-                    "attempts"?: number,"comment_id"?: number | null,"created_at"?: string,"episode_id"?: number | null,"held_body"?: string | null,"id"?: never,"idea_id"?: number | null,"kind": string,"lease_until"?: string | null,"list_id"?: number | null,"log_id"?: number | null,"priority"?: number,"reason"?: string | null,"shown_early"?: boolean,"status"?: string,"target_key"?: never,"title_id"?: number | null,"updated_at"?: string,"user_id": string,"version"?: number
+                    "attempts"?: number,"comment_id"?: number | null,"created_at"?: string,"episode_id"?: number | null,"held_body"?: string | null,"id"?: never,"idea_id"?: number | null,"kind": string,"lease_until"?: string | null,"list_id"?: number | null,"log_id"?: number | null,"needs_support"?: never,"priority"?: number,"reason"?: string | null,"shown_early"?: boolean,"status"?: string,"target_key"?: never,"title_id"?: number | null,"updated_at"?: string,"user_id": string,"version"?: number
                   }
                   Update: {
-                    "attempts"?: number,"comment_id"?: number | null,"created_at"?: string,"episode_id"?: number | null,"held_body"?: string | null,"id"?: never,"idea_id"?: number | null,"kind"?: string,"lease_until"?: string | null,"list_id"?: number | null,"log_id"?: number | null,"priority"?: number,"reason"?: string | null,"shown_early"?: boolean,"status"?: string,"target_key"?: never,"title_id"?: number | null,"updated_at"?: string,"user_id"?: string,"version"?: number
+                    "attempts"?: number,"comment_id"?: number | null,"created_at"?: string,"episode_id"?: number | null,"held_body"?: string | null,"id"?: never,"idea_id"?: number | null,"kind"?: string,"lease_until"?: string | null,"list_id"?: number | null,"log_id"?: number | null,"needs_support"?: never,"priority"?: number,"reason"?: string | null,"shown_early"?: boolean,"status"?: string,"target_key"?: never,"title_id"?: number | null,"updated_at"?: string,"user_id"?: string,"version"?: number
                   }
                   Relationships: [
                     {
@@ -1416,6 +1416,9 @@ isOneToOne: false
 "check_approve":
 { Args: { "p_check": Omit<Database["public"]['Tables']["content_checks"]['Row'], Database["public"]['Tables']["content_checks"]['ComputedFields']> }; Returns: undefined
                            },
+"check_auto_removal":
+{ Args: { "p_check": Omit<Database["public"]['Tables']["content_checks"]['Row'], Database["public"]['Tables']["content_checks"]['ComputedFields']> }; Returns: number
+                           },
 "check_body":
 { Args: { "p_check": Omit<Database["public"]['Tables']["content_checks"]['Row'], Database["public"]['Tables']["content_checks"]['ComputedFields']> }; Returns: string
                            },
@@ -1438,6 +1441,7 @@ isOneToOne: false
 "lease_until": string | null,
 "list_id": number | null,
 "log_id": number | null,
+"needs_support": boolean,
 "priority": number,
 "reason": string | null,
 "shown_early": boolean,
@@ -1455,7 +1459,7 @@ isOneToOne: false
         isSetofReturn: false
       } },
 "check_reject":
-{ Args: { "p_check": Omit<Database["public"]['Tables']["content_checks"]['Row'], Database["public"]['Tables']["content_checks"]['ComputedFields']>,"p_reason": string,"p_staff": string }; Returns: undefined
+{ Args: { "p_check": Omit<Database["public"]['Tables']["content_checks"]['Row'], Database["public"]['Tables']["content_checks"]['ComputedFields']>,"p_reason": string,"p_staff": string,"p_strike"?: string }; Returns: undefined
                            },
 "check_report_reason":
 { Args: { "p_reason": string }; Returns: string
@@ -1487,7 +1491,7 @@ isOneToOne: false
 { Args: Record<PropertyKey, never>; Returns: undefined
                            },
 "checks_release_all_held":
-{ Args: Record<PropertyKey, never>; Returns: number
+{ Args: { "p_limit": number }; Returns: number
                            },
 "checks_release_overdue":
 { Args: Record<PropertyKey, never>; Returns: number
@@ -1687,7 +1691,7 @@ isOneToOne: false
 { Args: { "p_case_key": string }; Returns: Json
                            },
 "mod_check_decide":
-{ Args: { "p_approve": boolean,"p_id": number,"p_reason": string,"p_version"?: number }; Returns: undefined
+{ Args: { "p_approve": boolean,"p_id": number,"p_reason": string,"p_strike"?: string,"p_version": number }; Returns: undefined
                            },
 "mod_checks_status":
 { Args: Record<PropertyKey, never>; Returns: Json
@@ -1711,11 +1715,14 @@ isOneToOne: false
                            },
 "mod_recent":
 { Args: { "p_limit"?: number }; Returns: {
-              "action": string,"automatic": boolean,"created_at": string,"id": number,"preview": string,"reason": string,"target_kind": string,"undone_at": string,"username": string
+              "action": string,"automatic": boolean,"check_id": number,"created_at": string,"id": number,"preview": string,"reason": string,"target_kind": string,"undone_at": string,"username": string
             }[]
                            },
 "mod_removal_notice":
 { Args: { "p_reason": string,"p_what": string }; Returns: string
+                           },
+"mod_strike":
+{ Args: { "p_check_id"?: number,"p_kind": string,"p_reason": string,"p_staff": string,"p_strike": string,"p_user": string,"p_version"?: number }; Returns: Record<string, unknown>
                            },
 "mod_sync_sign_in":
 { Args: { "p_user": string }; Returns: undefined
