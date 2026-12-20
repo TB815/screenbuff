@@ -1,0 +1,544 @@
+begin;
+select no_plan();
+
+-- What happens with the results of the automatic checks (20261220000001_checks_results.sql).
+-- People: ann writes things, bob is her friend, cat is a stranger, new is a new account, sam is staff.
+-- Fixtures from supabase/seed.sql: movies 900000001 and 900000003, show 900000002.
+create function public.cr_uid(p_n int) returns uuid language sql immutable
+as $$ select ('c6000000-0000-0000-0000-00000000000' || p_n)::uuid $$;
+grant execute on function public.cr_uid(int) to authenticated, anon;
+
+create function public.cr_user(p_n int, p_name text) returns void
+language plpgsql as $$
+begin
+  insert into auth.users (id, instance_id, aud, role, email, raw_app_meta_data, raw_user_meta_data, created_at, updated_at)
+  values (public.cr_uid(p_n), '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', p_name || '@example.test', '{}', '{}', now(), now());
+  update public.profiles set username = p_name where id = public.cr_uid(p_n);
+end;
+$$;
+
+-- Become someone (null = nobody, like the service). The role is switched separately.
+create function public.cr_as(p_n int) returns void
+language sql
+as $$ select set_config('request.jwt.claims',
+        case when p_n is null then '' else json_build_object('sub', public.cr_uid(p_n), 'role', 'authenticated')::text end, true) $$;
+grant execute on function public.cr_as(int) to authenticated, anon;
+
+select public.cr_user(1, 'cr_ann');
+select public.cr_user(2, 'cr_bob');
+select public.cr_user(3, 'cr_cat');
+select public.cr_user(4, 'cr_sam');
+select public.cr_user(5, 'cr_new');
+update public.profiles set created_at = now() - interval '10 days' where username::text like 'cr\_%' and username::text <> 'cr_new';
+insert into public.staff (user_id) values (public.cr_uid(4));
+insert into public.follows (follower_id, followee_id, status, accepted_at) values
+  (public.cr_uid(1), public.cr_uid(2), 'accepted', now()),
+  (public.cr_uid(2), public.cr_uid(1), 'accepted', now());
+
+create temp table cr (k text primary key, id bigint);
+grant select, insert on cr to authenticated, anon;
+insert into cr
+select 'm1', id from public.titles where tmdb_id = 900000001 and media_type = 'movie'
+union all select 'm3', id from public.titles where tmdb_id = 900000003 and media_type = 'movie'
+union all select 'show', id from public.titles where tmdb_id = 900000002 and media_type = 'tv';
+insert into cr select 'ep' || row_number() over (order by e.season_number, e.episode_number), e.id
+  from public.episodes e where e.title_id = (select id from cr where k = 'show');
+create function public.cr_id(p_k text) returns bigint language sql stable as $$ select id from pg_temp.cr where k = p_k $$;
+grant execute on function public.cr_id(text) to authenticated, anon;
+
+-- Three logs each, so ann, bob and cat are not new accounts.
+insert into public.logs (user_id, title_id, kind, rating)
+select p.id, public.cr_id('m3'), 'movie', 3
+from public.profiles p, generate_series(1, 3)
+where p.username::text in ('cr_ann', 'cr_bob', 'cr_cat');
+
+-- Someone's newest check of a kind, and answering it the way the service does.
+create function public.cr_check(p_kind text, p_user int default 1) returns public.content_checks
+language sql stable as $$
+  select c.* from public.content_checks c where c.kind = p_kind and c.user_id = public.cr_uid(p_user) order by c.id desc limit 1
+$$;
+create function public.cr_fin(p_kind text, p_outcome text, p_reason text default null, p_user int default 1) returns boolean
+language plpgsql as $$
+declare
+  c public.content_checks := public.cr_check(p_kind, p_user);
+begin
+  return public.checks_finish(c.id, c.version, p_outcome, p_reason);
+end;
+$$;
+-- A new review by someone, its log id kept under p_k.
+create function public.cr_review(p_k text, p_user int, p_text text) returns void
+language plpgsql as $$
+declare
+  v_id bigint;
+begin
+  perform public.cr_as(p_user);
+  insert into public.logs (user_id, title_id, kind, rating, review)
+    values (public.cr_uid(p_user), public.cr_id('m1'), 'movie', 4, p_text) returning id into v_id;
+  insert into pg_temp.cr values (p_k, v_id);
+  perform public.cr_as(null);
+end;
+$$;
+create function public.cr_text(p_k text) returns text language sql stable as $$
+  select review from public.logs where id = public.cr_id(p_k) $$;
+create function public.cr_n(p_user int, p_kind text) returns int language sql stable as $$
+  select count(*)::int from public.notifications n where n.recipient_id = public.cr_uid(p_user) and n.kind = p_kind $$;
+create function public.cr_notices(p_user int) returns int language sql stable as $$
+  select count(*)::int from public.account_notices n where n.user_id = public.cr_uid(p_user) $$;
+create function public.cr_last_notice(p_user int) returns text language sql stable as $$
+  select n.message from public.account_notices n where n.user_id = public.cr_uid(p_user) order by n.id desc limit 1 $$;
+
+-- Text from before the checks, for the backfill further down.
+select public.cr_review('old', 3, 'CR old review');
+select public.cr_review('old2', 3, 'CR old review two');
+update public.profiles set bio = 'CR old bio' where id = public.cr_uid(3);
+
+update public.check_settings set enabled = true, last_free_ok_at = now();
+
+-- ---------------------------------------------------------------- approve_shows_everywhere
+select public.cr_review('r1', 1, 'CR review one');
+select public.cr_as(1);
+update public.profiles set display_name = 'CR Ann', bio = 'CR bio' where id = public.cr_uid(1);
+select public.claim_username('cr_anna');
+insert into cr values ('list', public.create_list('CR list', 'CR desc', false, true));
+select public.add_to_list(public.cr_id('list'), public.cr_id('m1'), 'CR note');
+insert into cr values ('idea', public.suggest_idea('CR idea', 'CR idea body'));
+with x as (insert into public.logs (user_id, title_id, kind, rating) values (public.cr_uid(1), public.cr_id('show'), 'show', 4) returning id)
+insert into cr select 'showlog', id from x;
+create function public.cr_top5(p_ep1 text, p_first text, p_ep2 text, p_second text) returns void language sql as $$
+  select public.save_top5(public.cr_id('show'), jsonb_build_array(
+    jsonb_build_object('episode_id', public.cr_id(p_ep1), 'note', p_first),
+    jsonb_build_object('episode_id', public.cr_id(p_ep2), 'note', p_second)))
+$$;
+select public.cr_top5('ep1', 'CR pick one', 'ep2', null);
+-- Moved down the ranking while its note waits: the note must land on the episode, not the rank.
+select public.cr_top5('ep2', null, 'ep1', 'CR pick one');
+insert into cr values ('com', public.post_comment(null, public.cr_id('list'), 'CR comment @cr_bob'));
+select public.cr_as(null);
+
+select is((select count(*)::int from public.content_checks where user_id = public.cr_uid(1) and status = 'pending'), 9,
+  'approve_shows_everywhere: nine kinds wait');
+select is((select string_agg(kind || '=' || body, '; ' order by kind collate "C") from public.checks_claim(50, 60)),
+  E'bio=CR bio; comment=CR comment @cr_bob; display_name=CR Ann; idea=CR idea\nCR idea body; list=CR list\nCR desc; list_note=CR note; review=CR review one; top5_note=CR pick one; username=cr_anna',
+  'claim: the text of every kind');
+select is((select count(*)::int from public.checks_claim(50, 60)), 0, 'claim: nothing is handed out twice');
+select is((select count(*)::int from public.content_checks where kind <> 'list' and user_id = public.cr_uid(1)
+    and not public.checks_finish(id, version, 'approve', null)), 0, 'approve_shows_everywhere: all answered');
+select is(public.cr_n(2, 'mention'), 0, 'approve_shows_everywhere: the mention waits for the list');
+select ok(public.cr_fin('list', 'approve'), 'approve_shows_everywhere: the list too');
+select is(public.cr_n(2, 'mention'), 1, 'approve_shows_everywhere: then the mention goes out');
+select is((select count(*)::int from public.content_checks where status = 'approved' and held_body is null and lease_until is null), 9,
+  'approve_shows_everywhere: marked approved, no text kept');
+select is(public.cr_fin('review', 'approve'), false, 'finish: a second answer does nothing');
+set local role authenticated;
+select public.cr_as(3);
+select is((select review from public.logs where id = public.cr_id('r1')), 'CR review one', 'approve_shows_everywhere: review');
+select is((select count(*)::int from public.title_reviews(public.cr_id('m1')) r where r.log_id = public.cr_id('r1')), 1, 'approve_shows_everywhere: title page');
+select is((select row(username::text, display_name, bio)::text from public.profiles where id = public.cr_uid(1)),
+  row('cr_anna', 'CR Ann', 'CR bio')::text, 'approve_shows_everywhere: profile');
+select is((select name from public.lists where id = public.cr_id('list')), 'CR list', 'approve_shows_everywhere: list');
+select is((select note from public.list_entries where list_id = public.cr_id('list')), 'CR note', 'approve_shows_everywhere: list note');
+select is((select count(*)::int from public.search_people_lists('CR list')), 1, 'approve_shows_everywhere: search');
+select is((select body from public.comments where id = public.cr_id('com')), 'CR comment @cr_bob', 'approve_shows_everywhere: comment');
+select isnt(public.get_idea(public.cr_id('idea')), null, 'approve_shows_everywhere: idea');
+select is((select string_agg(rank || ':' || coalesce(note, '-'), ',' order by rank) from public.top5_picks where log_id = public.cr_id('showlog')),
+  '1:-,2:CR pick one', 'approve_shows_everywhere: Top 5 note, on the right episode');
+reset role;
+select public.cr_as(null);
+select is((select count(*)::int from public.content_checks where status = 'pending'), 0, 'approve_shows_everywhere: letting text through queues nothing');
+select throws_ok($$select public.checks_finish(1, 1, 'maybe', null)$$, 'P0001', 'invalid_outcome', 'finish: only the known outcomes');
+select is(public.checks_finish(-1, 1, 'approve', null), false, 'finish: a check that is gone');
+
+-- ---------------------------------------------------------------- claim: context and signs
+select public.cr_review('ctx', 2, 'CR see www.example.com');
+select public.cr_as(2);
+insert into cr values ('ctxcom', public.post_comment(public.cr_id('r1'), null, 'CR I disagree'));
+select public.cr_as(null);
+create temp table claimed as select * from public.checks_claim(50, 60);
+select is((select context from claimed where kind = 'review'),
+  (select jsonb_build_object('title_name', t.name, 'year', extract(year from t.release_date)::int, 'type', 'movie') from public.titles t where t.id = public.cr_id('m1')),
+  'claim: a review comes with its title''s name, year and type, and nothing else');
+select is((select context ->> 'replying_to' from claimed where kind = 'comment'), 'CR review one', 'claim: a comment comes with the review it answers');
+select is((select string_agg(kind || ':' || has_link || ':' || new_account || ':' || repeated, ',' order by kind) from claimed),
+  'comment:false:false:false,review:true:false:false', 'claim: link, new account and repeat signs');
+select public.cr_fin('review', 'approve', null, 2), public.cr_fin('comment', 'approve', null, 2);
+
+select public.cr_review('rep1', 2, 'CR buy my thing');
+select public.cr_review('rep2', 2, 'cr buy my thing ');
+select is((select bool_or(repeated) from public.checks_claim(50, 60)), false, 'claim: the same text twice is not a repeat');
+select public.checks_finish(id, version, 'approve', null) from public.content_checks where log_id in (public.cr_id('rep1'), public.cr_id('rep2'));
+select public.cr_review('rep3', 2, 'CR buy my thing');
+select is((select string_agg(new_account || ':' || repeated, ',') from public.checks_claim(50, 60)), 'false:true', 'claim: on a third target it is');
+delete from public.logs where id in (public.cr_id('rep1'), public.cr_id('rep2'), public.cr_id('rep3'));
+
+-- Priority, then age.
+select public.cr_review('p1', 1, 'CR import'), public.cr_review('p2', 1, 'CR younger'), public.cr_review('p3', 1, 'CR older');
+update public.content_checks set priority = 1, created_at = now() - interval '2 days' where held_body = 'CR import';
+update public.content_checks set created_at = now() - interval '1 hour' where held_body = 'CR older';
+select is((select string_agg(body, ',') from public.checks_claim(2, 60)), 'CR older,CR younger', 'claim: priority, then age, and no more than asked');
+select is((select string_agg(body, ',') from public.checks_claim(2, 60)), 'CR import', 'claim: the rest next time');
+
+-- ---------------------------------------------------------------- retry and crashes
+select is((select bool_and(public.checks_finish(id, version, 'retry', null)) from public.content_checks where held_body in ('CR older', 'CR younger')), true, 'retry: accepted');
+select is((select count(*)::int from public.checks_claim(50, 60)), 0, 'retry: not handed out again straight away');
+do $$
+begin
+  for i in 1..8 loop
+    update public.content_checks set lease_until = now() - interval '1 second' where held_body = 'CR older';
+    perform public.checks_claim(50, 60);
+    perform public.checks_finish(id, version, 'retry', null) from public.content_checks where held_body = 'CR older';
+  end loop;
+end;
+$$;
+select is((select row(status, attempts)::text from public.content_checks where held_body = 'CR older'), row('pending', 0)::text,
+  'retry: a service being down never uses up the attempts');
+do $$
+begin
+  for i in 1..4 loop
+    update public.content_checks set lease_until = now() - interval '1 second' where held_body = 'CR younger';
+    perform public.checks_claim(50, 60);
+  end loop;
+end;
+$$;
+select is((select row(status, attempts)::text from public.content_checks where held_body = 'CR younger'), row('pending', 4)::text, 'crash: four times, still trying');
+update public.content_checks set lease_until = now() - interval '1 second' where held_body = 'CR younger';
+select is((select count(*)::int from public.checks_claim(50, 60)), 1, 'crash: a fifth try');
+update public.content_checks set lease_until = now() - interval '1 second' where held_body = 'CR younger';
+select is((select count(*)::int from public.checks_claim(50, 60)), 0, 'crash: no sixth');
+select is((select row(status, reason, lease_until)::text from public.content_checks where held_body = 'CR younger'),
+  row('needs_staff', 'failed', null::timestamptz)::text, 'crash: five times goes to staff');
+delete from public.logs where id in (public.cr_id('p1'), public.cr_id('p2'), public.cr_id('p3'));
+
+-- 'claude': stays waiting, for the second reader.
+select public.cr_review('cl', 1, 'CR unclear');
+select count(*) from public.checks_claim(50, 60);
+select ok(public.cr_fin('review', 'claude', 'harassment'), 'claude: accepted');
+select is((select row(body, status)::text from public.checks_claim(50, 60)), row('CR unclear', 'needs_claude')::text, 'claude: handed out again, marked');
+select is(public.cr_text('cl'), null, 'claude: still hidden');
+
+-- ---------------------------------------------------------------- stale_version_ignored
+create temp table stale as select id, version from public.content_checks where log_id = public.cr_id('cl');
+select public.cr_as(1);
+update public.logs set review = 'CR changed' where id = public.cr_id('cl');
+select public.cr_as(null);
+select is((select public.checks_finish(id, version, 'approve', null) from stale), false, 'stale_version_ignored: approve');
+select is((select public.checks_finish(id, version, 'reject', 'spam') from stale), false, 'stale_version_ignored: reject');
+select is(public.cr_text('cl'), null, 'stale_version_ignored: the new text still waits');
+select is((select row(held_body, status)::text from public.content_checks where log_id = public.cr_id('cl')), row('CR changed', 'pending')::text,
+  'stale_version_ignored: untouched');
+select is(public.cr_notices(1), 0, 'stale_version_ignored: and nobody is told anything');
+
+-- ---------------------------------------------------------------- reject_hides_and_notifies_author
+select ok(public.cr_fin('review', 'reject', 'harassment'), 'reject_hides: accepted');
+select is(public.cr_text('cl'), null, 'reject_hides: hidden');
+select is((select row(held_body, status, reason)::text from public.content_checks where log_id = public.cr_id('cl')),
+  row('CR changed', 'rejected', 'harassment')::text, 'reject_hides: the author can still read it');
+select is(public.cr_last_notice(1),
+  (select 'Your review of ' || t.name || ' was removed because it broke the community guidelines (harassment). If you think we got this wrong, email support@screenbuff.app.'
+     from public.titles t where t.id = public.cr_id('m1')), 'reject_notifies: the same sentence as a moderator''s removal');
+select is((select row(staff_id, action, target_kind, log_id, reason, automatic)::text from public.moderation_actions where target_user_id = public.cr_uid(1)),
+  row(null::uuid, 'remove', 'review', public.cr_id('cl'), 'harassment', true)::text, 'reject_hides: recorded as automatic');
+select is((select snapshot::text like '%CR changed%' from public.moderation_actions where target_user_id = public.cr_uid(1)), false,
+  'reject_hides: the record holds no copy of the text');
+select is((select count(*)::int from public.log_review_removals where log_id = public.cr_id('cl')), 0, 'reject_hides: the author may write another');
+select is((select count(*)::int from public.checks_claim(50, 60)), 0, 'reject_hides: done with');
+select is(public.cr_fin('review', 'reject', 'harassment'), false, 'reject_hides: answering again does nothing');
+select is(public.cr_notices(1), 1, 'reject_hides: one notice');
+-- Saving the form again with the same words must not bring it back, even with the checks off.
+update public.check_settings set enabled = false;
+select public.cr_as(1);
+update public.logs set review = 'CR changed', rating = 2 where id = public.cr_id('cl');
+select public.cr_as(null);
+select is(public.cr_text('cl'), null, 'reject_hides: the same words saved again with checks off');
+update public.check_settings set enabled = true;
+
+-- ---------------------------------------------------------------- auto_reject_is_not_a_strike
+select public.cr_as(3);
+select public.report_content('review', public.cr_id('r1')::text, 'spam', null);
+select public.cr_as(4);
+select is((select (c #>> '{author,strikes_12mo}') || ':' || (c ->> 'suggested_action') from public.mod_case('review:' || public.cr_id('r1')) c),
+  '0:warn', 'auto_reject_is_not_a_strike');
+select is((select row(action, target_kind, automatic, preview, username)::text from public.mod_recent(1)),
+  row('remove', 'review', true, 'CR changed', 'cr_anna')::text, 'mod_recent: shows automatic removals, with the text');
+
+-- ---------------------------------------------------------------- undo_auto_reject
+select lives_ok($$select public.mod_undo((select id from public.mod_recent(1)))$$, 'undo_auto_reject: works');
+select is(public.cr_text('cl'), 'CR changed', 'undo_auto_reject: the text is public');
+select is((select row(status, held_body)::text from public.content_checks where log_id = public.cr_id('cl')), row('approved', null::text)::text,
+  'undo_auto_reject: approved, not checked again');
+select is(public.cr_last_notice(1), 'We looked again and put things back. Sorry about that.', 'undo_auto_reject: the author is told');
+select throws_ok($$select public.mod_undo((select id from public.moderation_actions where automatic))$$, 'P0001', 'already_undone', 'undo_auto_reject: once');
+select public.cr_as(null);
+
+-- Rejected, then rewritten: undo must not let the newer words through.
+select public.cr_review('un', 1, 'CR bad words');
+select public.cr_fin('review', 'reject', 'spam');
+select public.cr_as(1);
+update public.logs set review = 'CR newer words' where id = public.cr_id('un');
+select public.cr_as(4);
+select throws_ok($$select public.mod_undo((select id from public.mod_recent(1)))$$, 'P0001', 'nothing_to_undo', 'undo_auto_reject: only that exact text');
+select is(public.cr_text('un'), null, 'undo_auto_reject: the newer words still wait');
+select public.cr_as(null);
+select public.cr_fin('review', 'approve');
+
+-- A list: held, not removed.
+select public.cr_as(1);
+insert into cr values ('badlist', public.create_list('CR bad list', null, false, false));
+select public.cr_as(null);
+select public.cr_fin('list', 'reject', 'sexual');
+select is((select row(held_at is not null, removed_at)::text from public.lists where id = public.cr_id('badlist')), row(true, null::timestamptz)::text,
+  'reject_hides: a list stays held, not removed');
+select is((public.cr_check('list')).status, 'rejected', 'reject_hides: and keeps its check');
+select is(public.cr_last_notice(1) like 'Your list "CR bad list" was removed%(sexual or graphic content)%', true, 'reject_notifies: a list');
+select public.cr_as(4);
+select public.mod_undo((select id from public.mod_recent(1)));
+select public.cr_as(null);
+select is((select held_at from public.lists where id = public.cr_id('badlist')), null, 'undo_auto_reject: a list');
+
+-- ---------------------------------------------------------------- username_reject_reserves
+select public.cr_as(3);
+select public.claim_username('cr_badname');
+select public.cr_as(null);
+select ok(public.cr_fin('username', 'reject', 'harassment', 3), 'username_reject_reserves: accepted');
+select is((select username::text from public.profiles where id = public.cr_uid(3)), null, 'username_reject_reserves: taken away');
+select is((select count(*)::int from public.reserved_usernames where name::text = 'cr_badname'), 1, 'username_reject_reserves: reserved');
+select is(public.cr_last_notice(3) like 'Your username was removed because%', true, 'username_reject_reserves: told');
+select public.cr_as(3);
+select throws_ok($$select public.claim_username('cr_badname')$$, 'P0001', 'username_reserved', 'username_reject_reserves: can''t be taken again');
+select public.cr_as(4);
+select is((select row(username, target_kind, preview)::text from public.mod_recent(1)), row('cr_badname', 'username', 'cr_badname')::text,
+  'username_reject_reserves: in Recent actions');
+select public.mod_undo((select id from public.mod_recent(1)));
+select is((select username::text from public.profiles where id = public.cr_uid(3)), 'cr_badname', 'undo_auto_reject: the username is back');
+select is((select count(*)::int from public.reserved_usernames where name::text = 'cr_badname'), 0, 'undo_auto_reject: and not reserved');
+select is((select count(*)::int from public.content_checks where kind = 'username' and user_id = public.cr_uid(3)), 0, 'undo_auto_reject: and not checked again');
+update public.profiles set username = 'cr_cat' where id = public.cr_uid(3);
+select public.cr_as(null);
+delete from public.reports;
+
+-- ---------------------------------------------------------------- staff_case_approve_and_remove, risk_ranks_top_no_notice
+create temp table before as select public.cr_notices(1) as notices, (select count(*)::int from public.moderation_actions) as actions;
+select public.cr_review('s1', 1, 'CR unsure one'), public.cr_review('s2', 1, 'CR unsure two'), public.cr_review('s3', 1, 'CR at risk');
+select public.checks_finish(id, version, 'staff', 'spam') from public.content_checks where held_body like 'CR unsure%';
+-- Even a reject with this reason only goes to staff.
+select public.checks_finish(id, version, 'reject', 'risk') from public.content_checks where held_body = 'CR at risk';
+select is(row(public.cr_notices(1), (select count(*)::int from public.moderation_actions))::text, (select row(notices, actions)::text from before),
+  'risk_ranks_top_no_notice: no notice and no removal');
+select is((select status from public.content_checks where held_body = 'CR at risk'), 'needs_staff', 'risk_ranks_top_no_notice: waits for staff');
+select public.cr_as(4);
+select is((select row(preview, top_reason, score, report_count)::text from public.mod_queue() limit 1),
+  row('CR at risk', 'self_harm', 90, 0)::text, 'risk_ranks_top_no_notice: first in the queue');
+select is(public.mod_open_count(), 3, 'staff_case: counted');
+select is((select count(*)::int from public.mod_queue() where case_key like 'check:%' and target_kind = 'review' and username = 'cr_anna'), 3, 'staff_case: in the queue');
+create temp table s as select held_body as t, id, version from public.content_checks where status = 'needs_staff';
+select is((select row(c #>> '{current_content,text}', c #>> '{check,reason}', (c #>> '{check,version}')::int = s.version, c -> 'reports', c #>> '{target,kind}', c #>> '{author,open_cases}')::text
+    from s, lateral public.mod_case('check:' || s.id) c where s.t = 'CR unsure one'),
+  row('CR unsure one', 'spam', true, '[]'::jsonb, 'review', '2')::text, 'staff_case: the case');
+select throws_ok($$select public.mod_case('check:0')$$, 'P0001', 'case_not_found', 'staff_case: no such case');
+select throws_ok($$select public.mod_check_decide((select id from s where t = 'CR unsure one'), true, null, 99)$$, 'P0001', 'case_not_found',
+  'staff_case: not if the text changed since staff opened it');
+select lives_ok($$select public.mod_check_decide((select id from s where t = 'CR unsure one'), true, null)$$, 'staff_case_approve: works');
+select is(public.cr_text('s1'), 'CR unsure one', 'staff_case_approve: public');
+select lives_ok($$select public.mod_check_decide((select id from s where t = 'CR unsure two'), false, 'spam')$$, 'staff_case_remove: works');
+select is(public.cr_text('s2'), null, 'staff_case_remove: hidden');
+select is(public.cr_last_notice(1) like '%community guidelines (spam)%', true, 'staff_case_remove: the author is told');
+select is((select row(staff_id, action, automatic)::text from public.moderation_actions order by id desc limit 1),
+  row(public.cr_uid(4), 'remove', false)::text, 'staff_case_remove: recorded under the moderator');
+select is(public.mod_open_count(), 1, 'staff_case: both closed');
+select throws_ok($$select public.mod_check_decide((select id from s where t = 'CR unsure two'), true, null)$$, 'P0001', 'case_not_found', 'staff_case: decided once');
+select public.mod_undo((select id from public.mod_recent(1)));
+select is(public.cr_text('s2'), 'CR unsure two', 'staff_case_remove: can be undone');
+select public.mod_check_decide((select id from s where t = 'CR at risk'), true, null);
+select is(public.cr_text('s3'), 'CR at risk', 'risk_ranks_top_no_notice: approved like any other');
+select public.cr_as(1);
+select throws_ok($$select public.mod_check_decide(1, true, null)$$, '42501', null, 'staff_case: staff only');
+select throws_ok($$select public.mod_checks_status()$$, '42501', null, 'staff_case: staff only, the status too');
+select public.cr_as(null);
+
+-- ---------------------------------------------------------------- backfill_stays_visible
+select is(public.checks_backfill(0), 0, 'backfill: none asked for, none queued');
+select cmp_ok(public.checks_backfill(1000), '>', 0, 'backfill: queues what exists');
+select is(public.checks_backfill(1000), 0, 'backfill: once');
+select is((select string_agg(kind || ':' || priority || ':' || status || ':' || coalesce(held_body, '-'), ', ' order by kind, id) from public.content_checks where user_id = public.cr_uid(3)),
+  'bio:2:pending:-, review:2:pending:-, review:2:pending:-, username:2:pending:-', 'backfill: at the lowest priority');
+select is((select count(*)::int from public.content_checks where user_id = public.cr_uid(4)), 0, 'backfill: not staff');
+select is((select status from public.content_checks where log_id = public.cr_id('r1')), 'approved', 'backfill: not what was checked before');
+select is(public.cr_text('old'), 'CR old review', 'backfill_stays_visible: while it waits');
+delete from public.content_checks where priority = 2 and user_id <> public.cr_uid(3);
+select is((select string_agg(body, ',' order by body collate "C") from public.checks_claim(50, 60)), 'CR old bio,CR old review,CR old review two,cr_cat',
+  'backfill: the live text is what gets read');
+select public.checks_finish(id, version, 'staff', 'harassment') from public.content_checks where log_id in (public.cr_id('old'), public.cr_id('old2'));
+select is(public.cr_text('old'), 'CR old review', 'backfill_stays_visible: and while staff decide');
+select public.cr_as(4);
+select is((select count(*)::int from public.mod_queue() where preview like 'CR old review%'), 2, 'backfill: in the queue');
+
+-- A decision on the check settles reports about the same words, and the other way round.
+select public.cr_as(1);
+select public.report_content('review', public.cr_id('old')::text, 'harassment', null), public.report_content('review', public.cr_id('old2')::text, 'harassment', null);
+select public.cr_as(4);
+select is(jsonb_array_length(public.mod_case('check:' || (select id from public.content_checks where log_id = public.cr_id('old'))) -> 'reports'), 1,
+  'reports: shown with the check');
+select public.mod_check_decide((select id from public.content_checks where log_id = public.cr_id('old')), false, 'harassment');
+select is(public.cr_text('old'), null, 'backfill: removing hides it');
+select is((select held_body from public.content_checks where log_id = public.cr_id('old')), 'CR old review', 'backfill: and puts the words aside');
+select is((select string_agg(status, ',') from public.reports where log_id = public.cr_id('old')), 'actioned', 'reports: removing settles them');
+select public.mod_dismiss('review:' || public.cr_id('old2'));
+select is((select status from public.content_checks where log_id = public.cr_id('old2')), 'approved', 'reports: dismissing one approves the same words');
+select is(public.mod_open_count(), 0, 'reports: nothing left open');
+select public.mod_undo((select max(id) from public.moderation_actions where action = 'remove'));
+select is(public.cr_text('old'), 'CR old review', 'backfill: undo shows it again');
+
+-- Approving settles reports about those words; a dismissal of old words leaves newer ones waiting.
+select public.cr_as(1);
+select public.report_content('review', public.cr_id('old')::text, 'spam', null), public.report_content('review', public.cr_id('old2')::text, 'spam', null);
+select public.cr_as(3);
+update public.logs set review = 'CR quite new' where id = public.cr_id('old2');
+select public.cr_as(null);
+update public.content_checks set status = 'needs_staff' where log_id in (public.cr_id('old'), public.cr_id('old2'));
+select public.cr_as(4);
+select public.mod_check_decide((select id from public.content_checks where log_id = public.cr_id('old')), true, null);
+select is((select string_agg(status, ',' order by id) from public.reports where log_id = public.cr_id('old')), 'actioned,dismissed', 'reports: approving settles them');
+select public.mod_dismiss('review:' || public.cr_id('old2'));
+select is((select row(status, held_body)::text from public.content_checks where log_id = public.cr_id('old2')), row('needs_staff', 'CR quite new')::text,
+  'reports: dismissing one about older words leaves the newer ones in the queue');
+select public.cr_as(null);
+delete from public.content_checks where user_id = public.cr_uid(3);
+
+-- ---------------------------------------------------------------- outage_shows_established_only, slow_import_is_not_an_outage
+select public.cr_review('o1', 1, 'CR outage'), public.cr_review('o2', 1, 'CR just now'), public.cr_review('o4', 1, 'CR imported');
+select public.cr_review('o3', 5, 'CR from a new account');
+update public.content_checks set updated_at = now() - interval '61 minutes' where held_body in ('CR outage', 'CR from a new account', 'CR imported');
+update public.content_checks set priority = 1 where held_body = 'CR imported';
+update public.check_settings set last_free_ok_at = null;
+select public.checks_free_ok();
+select is((select last_free_ok_at from public.check_settings), now(), 'checks_free_ok: stamped');
+select is(public.checks_release_overdue(), 0, 'slow_import_is_not_an_outage: the free check works, so nothing is shown early');
+select public.cr_as(4);
+select is((public.mod_checks_status() ->> 'delayed')::boolean, true, 'mod_checks_status: a new post has waited over an hour');
+select is((public.mod_checks_status() ->> 'waiting')::int, 4, 'mod_checks_status: how many wait');
+select public.cr_as(null);
+update public.check_settings set last_free_ok_at = now() - interval '61 minutes';
+select is(public.checks_release_overdue(), 1, 'outage_shows_established_only: one post');
+select is((select string_agg(coalesce(public.cr_text(k), '-'), ',' order by k) from unnest(array['o1', 'o2', 'o3', 'o4']) k), 'CR outage,-,-,-',
+  'outage_shows_established_only: not the newer one, the new account''s or the import');
+select is((select row(status, shown_early, held_body)::text from public.content_checks where log_id = public.cr_id('o1')), row('pending', true, null::text)::text,
+  'outage_shows_established_only: it keeps its place in the queue');
+select is(public.checks_release_overdue(), 0, 'outage_shows_established_only: once');
+select is((select count(*)::int from public.checks_claim(50, 60) where body = 'CR outage'), 1, 'shown_early: checked when the service is back');
+select public.checks_finish(id, version, 'staff', 'spam') from public.content_checks where log_id = public.cr_id('o1');
+select is(public.cr_text('o1'), null, 'shown_early: not sure hides it');
+select is((select row(held_body, shown_early)::text from public.content_checks where log_id = public.cr_id('o1')), row('CR outage', false)::text,
+  'shown_early: the words are put aside');
+update public.content_checks set status = 'pending', updated_at = now() - interval '2 hours' where log_id = public.cr_id('o1');
+select is(public.checks_release_overdue(), 1, 'shown_early: again');
+select public.checks_finish(id, version, 'reject', 'spam') from public.content_checks where log_id = public.cr_id('o1');
+select is(public.cr_text('o1'), null, 'shown_early: rejected hides it');
+delete from public.logs where id in (public.cr_id('o1'), public.cr_id('o2'), public.cr_id('o3'), public.cr_id('o4'));
+
+-- ---------------------------------------------------------------- notification_sent_once_after_edits
+select public.cr_review('n', 1, 'CR to talk about');
+select public.cr_fin('review', 'approve');
+create temp table n0 as select public.cr_n(1, 'comment') as n;
+select public.cr_as(2);
+insert into cr values ('nc', public.post_comment(public.cr_id('n'), null, 'CR hello'));
+select public.cr_as(null);
+update public.content_checks set updated_at = now() - interval '2 hours' where comment_id = public.cr_id('nc');
+select is(public.checks_release_overdue(), 1, 'notification_sent_once: shown early');
+select is(public.cr_n(1, 'comment') - (select n from n0), 1, 'notification_sent_once: sent then');
+select public.cr_fin('comment', 'staff', 'spam', 2);
+select isnt((select held_at from public.comments where id = public.cr_id('nc')), null, 'shown_early: a comment is hidden again');
+select public.cr_as(2);
+update public.comments set body = 'CR hello again' where id = public.cr_id('nc');
+select public.cr_as(null);
+select public.cr_fin('comment', 'approve', null, 2);
+select is((select held_at from public.comments where id = public.cr_id('nc')), null, 'notification_sent_once: visible after the edit');
+select is(public.cr_n(1, 'comment') - (select n from n0), 1, 'notification_sent_once_after_edits');
+
+-- ---------------------------------------------------------------- Claude's caps
+select is(public.claude_reserve('unclear'), false, 'claude_off_by_default');
+select is((select count(*)::int from public.claude_usage), 0, 'claude_off_by_default: nothing is counted');
+update public.check_settings set claude_enabled = true, claude_daily_limit = 12;
+select is((select string_agg(public.claude_reserve('spoiler')::text, ',') from generate_series(1, 4)), 'true,true,false,false',
+  'last_calls_kept_for_unclear: others stop early');
+select is(public.claude_reserve(null), false, 'last_calls_kept_for_unclear: an unnamed purpose too');
+select is((select string_agg(public.claude_reserve('unclear')::text, ',') from generate_series(1, 12)),
+  repeat('true,', 10) || 'false,false', 'last_calls_kept_for_unclear: the last 10');
+select is((select calls from public.claude_usage), 12, 'caps_are_atomic: counted exactly');
+update public.claude_usage set day = day - 1;
+select is(public.claude_reserve('unclear'), true, 'caps: a new day');
+delete from public.claude_usage;
+insert into public.claude_usage (day, calls) values
+  (date_trunc('month', now() at time zone 'utc')::date, 5), (date_trunc('month', now() at time zone 'utc')::date - 1, 900);
+update public.check_settings set claude_daily_limit = 50, claude_monthly_limit = 6;
+select is((select string_agg(public.claude_reserve('unclear')::text, ',') from generate_series(1, 2)), 'true,false', 'monthly_cap_stops');
+select public.cr_as(4);
+select is((select string_agg(k, ',' order by k) from jsonb_object_keys(public.mod_checks_status()) k),
+  'claude_daily_limit,claude_enabled,claude_month,claude_monthly_limit,claude_today,delayed,waiting', 'mod_checks_status: what it says');
+select is((public.mod_checks_status() ->> 'claude_month')::int, 6, 'mod_checks_status: this month, not last');
+select public.cr_as(null);
+update public.check_settings set enabled = false, claude_monthly_limit = 1000;
+select is(public.claude_reserve('unclear'), false, 'caps: nothing when the whole system is off');
+update public.check_settings set enabled = true, claude_enabled = false;
+
+-- ---------------------------------------------------------------- top5_note_rules
+delete from public.content_checks;
+insert into public.account_standings (user_id, limited_until) values (public.cr_uid(1), now() + interval '1 day');
+select public.cr_as(1);
+select lives_ok($$select public.cr_top5('ep1', 'CR pick one', 'ep2', null)$$, 'top5_note_rules: a limited account keeps its notes');
+select lives_ok($$select public.cr_top5('ep1', null, 'ep2', null)$$, 'top5_note_rules: and can save without any');
+select throws_ok($$select public.cr_top5('ep1', 'CR other', 'ep2', null)$$, 'P0001', 'account_limited', 'top5_note_rules: but not write one');
+update public.account_standings set suspended_until = now() + interval '1 day' where user_id = public.cr_uid(1);
+select throws_ok($$select public.cr_top5('ep1', 'CR other', 'ep2', null)$$, 'P0001', 'account_suspended', 'top5_note_rules: nor when suspended');
+delete from public.account_standings where user_id = public.cr_uid(1);
+select lives_ok($$select public.cr_top5('ep1', 'CR see www.example.com', 'ep2', null)$$, 'top5_note_rules: links are fine from an established account');
+update public.profiles set created_at = now() where id = public.cr_uid(1);
+select lives_ok($$select public.cr_top5('ep1', 'CR see www.example.com', 'ep2', 'CR two')$$, 'top5_note_rules: a waiting note saved again is not new');
+select throws_ok($$select public.cr_top5('ep1', 'CR see www.example.org', 'ep2', null)$$, 'P0001', 'links_not_allowed_yet',
+  'top5_note_rules: no new links from a new account');
+update public.profiles set created_at = now() - interval '10 days' where id = public.cr_uid(1);
+select public.cr_as(null);
+
+-- ---------------------------------------------------------------- release_all_held
+delete from public.content_checks;
+select public.cr_review('h1', 1, 'CR held'), public.cr_review('h2', 1, 'CR for claude'), public.cr_review('h3', 1, 'CR for staff'), public.cr_review('h4', 1, 'CR refused');
+select public.cr_as(2);
+insert into cr values ('hc', public.post_comment(public.cr_id('r1'), null, 'CR held comment'));
+select public.cr_as(null);
+select public.checks_finish(id, version, 'claude', null) from public.content_checks where held_body = 'CR for claude';
+select public.checks_finish(id, version, 'staff', null) from public.content_checks where held_body = 'CR for staff';
+select public.checks_finish(id, version, 'reject', 'spam') from public.content_checks where held_body = 'CR refused';
+select throws_ok($$select public.checks_release_all_held()$$, 'P0001', 'checks_still_on', 'release_all_held: only after switching off');
+update public.check_settings set enabled = false;
+select is(public.checks_backfill(10), 0, 'backfill: not while checks are off');
+select is(public.checks_release_all_held(), 3, 'release_all_held: what was waiting');
+select is((select string_agg(coalesce(public.cr_text(k), '-'), ',' order by k) from unnest(array['h1', 'h2', 'h3', 'h4']) k), 'CR held,CR for claude,-,-',
+  'release_all_held: staff cases and refused text stay hidden');
+select is((select held_at from public.comments where id = public.cr_id('hc')), null, 'release_all_held: comments too');
+select is((select string_agg(status, ',' order by status) from public.content_checks), 'needs_staff,rejected',
+  'release_all_held: what it let through can be checked when checks are on again');
+select is(public.checks_release_all_held(), 0, 'release_all_held: safe to repeat');
+
+-- ---------------------------------------------------------------- clients_cannot_call
+set local role authenticated;
+select public.cr_as(1);
+select throws_ok($$select * from public.checks_claim(1, 60)$$, '42501', null, 'clients_cannot_call: claim');
+select throws_ok($$select public.checks_finish(1, 1, 'approve', null)$$, '42501', null, 'clients_cannot_call: finish');
+select throws_ok($$select * from public.claude_usage$$, '42501', null, 'clients_cannot_call: usage');
+reset role;
+select is((select string_agg(f, ', ') from unnest(array[
+    'checks_claim(int,int)', 'checks_finish(bigint,int,text,text)', 'checks_free_ok()', 'checks_release_overdue()', 'checks_release_all_held()',
+    'checks_backfill(int)', 'claude_reserve(text)']) f
+  where has_function_privilege('anon', 'public.' || f, 'execute') or has_function_privilege('authenticated', 'public.' || f, 'execute')
+     or not has_function_privilege('service_role', 'public.' || f, 'execute')), null, 'clients_cannot_call: only the service');
+select is((select count(*)::int from pg_proc p
+  where p.pronamespace = 'public'::regnamespace
+    and p.proname in ('check_body', 'check_context', 'check_report_reason', 'report_text', 'mod_removal_notice', 'check_lock', 'check_write',
+                      'check_show', 'check_hide', 'check_approve', 'check_reject', 'check_to_staff')
+    and not has_function_privilege('anon', p.oid, 'execute') and not has_function_privilege('authenticated', p.oid, 'execute')), 12,
+  'clients_cannot_call: nor the inner steps');
+select is((select string_agg(f, ', ') from unnest(array['mod_check_decide(bigint,boolean,text,int)', 'mod_checks_status()', 'mod_recent(int)']) f
+  where has_function_privilege('anon', 'public.' || f, 'execute') or not has_function_privilege('authenticated', 'public.' || f, 'execute')), null,
+  'clients_cannot_call: staff functions need a sign-in');
+
+select lives_ok('set constraints all immediate', 'every check still points at something real');
+select * from finish();
+rollback;
