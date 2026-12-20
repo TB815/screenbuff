@@ -403,8 +403,19 @@ $$;
 
 -- ---------------------------------------------------------------- the checking service
 
--- Hands out up to p_limit waiting checks: most important first, then those not tried before (so texts that
--- keep failing can't hold up the rest), then oldest. Nobody else gets the same ones for p_lease_seconds.
+-- A waiting check the service has had enough tries at, which then goes to staff: five that crashed or
+-- failed on this text, or twenty in which the free check put it off while working for others.
+create function public.check_tries_used(p_check public.content_checks) returns boolean
+language sql
+immutable
+set search_path = ''
+as $$
+  select p_check.attempts >= 5 or p_check.busy_retries >= 20
+$$;
+
+-- Hands out up to p_limit waiting checks: most important first, then those never handed out (so texts
+-- that keep coming back can't hold up the rest), then oldest. Nobody else gets the same ones for
+-- p_lease_seconds.
 -- A hand-out that is never answered means the service crashed on it:
 --   pending       handed out again, up to five times (the free check costs nothing), then staff
 --   needs_claude  straight to staff, because Claude may already have been asked
@@ -440,13 +451,13 @@ begin
     for v_id in
       select k.id from public.content_checks k
       where k.lease_until <= now()
-        and (k.status = 'needs_claude' or (k.status = 'pending' and k.attempts >= 5))
+        and (k.status = 'needs_claude' or (k.status = 'pending' and public.check_tries_used(k)))
       order by k.id
       limit 20
     loop
       v_check := public.check_lock(v_id);
       if v_check.lease_until <= now()
-         and (v_check.status = 'needs_claude' or (v_check.status = 'pending' and v_check.attempts >= 5)) then
+         and (v_check.status = 'needs_claude' or (v_check.status = 'pending' and public.check_tries_used(v_check))) then
         perform public.check_to_staff(v_check, coalesce(v_check.reason, 'failed'));
       end if;
     end loop;
@@ -454,9 +465,10 @@ begin
 
   with picked as (
     select k.id from public.content_checks k
-    where (k.status = 'pending' and k.attempts < 5 and (k.lease_until is null or k.lease_until <= now()))
+    where (k.status = 'pending' and not public.check_tries_used(k) and (k.lease_until is null or k.lease_until <= now()))
        or (k.status = 'needs_claude' and k.lease_until is null)
-    order by k.priority, k.attempts > 0, k.created_at, k.id
+    -- lease_until stays set after a retry; new text clears it.
+    order by k.priority, k.lease_until is not null, k.created_at, k.id
     limit greatest(coalesce(p_limit, 0), 0)
     for update skip locked
   ), taken as (
@@ -497,10 +509,13 @@ $$;
 --   claude   the free check isn't sure: wait for Claude. Only for a pending check, so a slow worker
 --            can't send the same text to Claude again.
 --   staff    wait for a person
---   retry    the free check was down or busy: try again in a minute. Never uses up an attempt. For a check that
---            waits for Claude it means staff, because Claude may already have been asked.
---   failed   the free check works, but not on this text: like retry, except that it uses up the attempt,
---            so after five of them checks_claim passes the text to staff.
+--   retry    the free check is down for everyone: try again in a minute. Counts nothing. For a check that
+--            waits for Claude, this and the next two mean staff, because Claude may already have been
+--            asked.
+--   busy     the free check works, but put this text off (too many requests, say): like retry, but
+--            counted in busy_retries
+--   failed   the free check works, but not on this text: like retry, but it uses up the attempt
+-- After enough busy or failed answers (check_tries_used) checks_claim passes the text to staff.
 create function public.checks_finish(p_id bigint, p_version int, p_outcome text, p_reason text) returns boolean
 language plpgsql
 security definer
@@ -510,7 +525,7 @@ declare
   v_check public.content_checks;
   v_outcome text := p_outcome;
 begin
-  if p_outcome is null or p_outcome not in ('approve', 'reject', 'claude', 'staff', 'retry', 'failed') then
+  if p_outcome is null or p_outcome not in ('approve', 'reject', 'claude', 'staff', 'retry', 'busy', 'failed') then
     raise exception 'invalid_outcome';
   end if;
   -- Someone at risk is never treated as breaking a rule: no removal, no notice, only a person.
@@ -537,13 +552,14 @@ begin
       update public.content_checks k
         set status = 'needs_claude', reason = p_reason, lease_until = null, attempts = 0
         where k.id = v_check.id;
-    when 'retry', 'failed' then
+    when 'retry', 'busy', 'failed' then
       if v_check.status = 'needs_claude' then
         perform public.check_to_staff(v_check, coalesce(p_reason, v_check.reason, 'failed'));
       else
         update public.content_checks k
           set lease_until = now() + interval '1 minute',
-              attempts = case when v_outcome = 'retry' then greatest(k.attempts - 1, 0) else k.attempts end
+              attempts = case when v_outcome = 'failed' then k.attempts else greatest(k.attempts - 1, 0) end,
+              busy_retries = k.busy_retries + (case when v_outcome = 'busy' then 1 else 0 end)
           where k.id = v_check.id;
       end if;
   end case;
@@ -1556,6 +1572,7 @@ revoke execute on function
   public.check_hide(public.content_checks),
   public.check_approve(public.content_checks),
   public.check_to_staff(public.content_checks, text),
+  public.check_tries_used(public.content_checks),
   public.check_reject(public.content_checks, text, uuid, text),
   public.check_auto_removal(public.content_checks),
   public.mod_strike(uuid, uuid, text, text, text, bigint, int)

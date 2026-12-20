@@ -431,18 +431,18 @@ describe("handleChecks", () => {
   it("429 next to texts that got through: no attempt counted, and the run stops", async () => {
     const { db } = fakeDb([...texts("fine", "429", "fine", "429", "503"), ...many(BATCH_SIZE)]);
     const done = await handleChecks({ db, moderator: byText(), judge: null, now }, BUDGET);
-    expect(db.finish).toHaveBeenCalledWith(2, 1, "retry", null);
-    expect(db.finish).toHaveBeenCalledWith(4, 1, "retry", null);
-    expect(done).toMatchObject({ approve: 2, retry: 2, failed: 1 });
+    expect(db.finish).toHaveBeenCalledWith(2, 1, "busy", null);
+    expect(db.finish).toHaveBeenCalledWith(4, 1, "busy", null);
+    expect(done).toMatchObject({ approve: 2, busy: 2, retry: 0, failed: 1 });
     expect(db.claim).toHaveBeenCalledTimes(1);
     expect(db.freeOk).toHaveBeenCalledTimes(1);
     expect(db.releaseOverdue).not.toHaveBeenCalled();
   });
 
-  it("only 429s, but the test text gets through: retry, stop, and no outage", async () => {
+  it("only 429s, but the test text gets through: busy, stop, and no outage", async () => {
     const { db } = fakeDb([...texts("429", "429", "429", "429", "429"), ...many(BATCH_SIZE)]);
     const done = await handleChecks({ db, moderator: byText(), judge: null, now }, BUDGET);
-    expect(done).toMatchObject({ retry: BATCH_SIZE, failed: 0 });
+    expect(done).toMatchObject({ busy: BATCH_SIZE, retry: 0, failed: 0 });
     expect(db.claim).toHaveBeenCalledTimes(1);
     expect(db.releaseOverdue).not.toHaveBeenCalled();
   });
@@ -454,7 +454,7 @@ describe("handleChecks", () => {
     ]);
     const done = await handleChecks({ db, moderator: byText(), judge: null, now }, BUDGET);
     expect(db.finish.mock.calls.filter((c) => c[2] === "failed").map((c) => c[0])).toEqual([2, 3]);
-    expect(db.finish.mock.calls.filter((c) => c[2] === "retry").map((c) => c[0])).toEqual([4, 5]);
+    expect(db.finish.mock.calls.filter((c) => c[2] === "busy").map((c) => c[0])).toEqual([4, 5]);
     expect(done.approve).toBe(2); // the run went on
   });
 
@@ -476,24 +476,26 @@ describe("handleChecks", () => {
       id: i + 1,
       body,
       attempts: 0,
-      lease: 0,
+      busy: 0,
+      lease: 0, // 0 = never handed out
       state: "pending",
     }));
     const free = () => rows.filter((r) => r.state === "pending" && r.lease <= t);
     const { db } = fakeDb([], {
       anyWaiting: async () => free().length > 0,
       claim: async (max, leaseSeconds) => {
-        for (const r of free()) if (r.attempts >= 5) r.state = "staff";
+        for (const r of free()) if (r.attempts >= 5 || r.busy >= 20) r.state = "staff";
         const picked = free()
-          .sort((a, b) => Number(a.attempts > 0) - Number(b.attempts > 0) || a.id - b.id)
+          .sort((a, b) => Number(a.lease > 0) - Number(b.lease > 0) || a.id - b.id)
           .slice(0, max);
         for (const r of picked) [r.attempts, r.lease] = [r.attempts + 1, t + leaseSeconds * 1000];
         return picked.map((r) => claimed({ id: r.id, body: r.body }));
       },
       finish: async (id, _version, outcome) => {
         const r = rows[id - 1]!;
-        if (outcome === "retry" || outcome === "failed") {
-          if (outcome === "retry") r.attempts--;
+        if (outcome === "retry" || outcome === "busy" || outcome === "failed") {
+          if (outcome !== "failed") r.attempts--;
+          if (outcome === "busy") r.busy++;
           r.lease = t + 60_000;
         } else r.state = outcome;
         return true;
@@ -532,9 +534,40 @@ describe("handleChecks", () => {
       const done = await sweep(async () => {
         throw new ModerationError(503, "x");
       });
-      expect(done).toMatchObject({ failed: 0, retry: BATCH_SIZE });
+      expect(done).toMatchObject({ failed: 0, busy: 0 });
+      expect(done.retry).toBe(BATCH_SIZE);
     }
-    expect(rows.every((r) => r.state === "pending" && r.attempts === 0)).toBe(true);
+    expect(rows.every((r) => r.state === "pending" && r.attempts === 0 && r.busy === 0)).toBe(true);
+  });
+
+  it("an outage that answers 429 counts nothing either", async () => {
+    const { rows, sweep } = queueDb(Array(8).fill("good"));
+    for (let i = 0; i < 30; i++)
+      await sweep(async () => {
+        throw new ModerationError(429, "x");
+      });
+    expect(rows.every((r) => r.state === "pending" && r.attempts === 0 && r.busy === 0)).toBe(true);
+  });
+
+  it("5 texts that always get 429 don't block 35 good ones, and end up with staff", async () => {
+    const { rows, sweep } = queueDb([...Array(5).fill("429"), ...Array(35).fill("fine")]);
+    const { check } = byText();
+    for (let i = 0; i < 2; i++) await sweep(check);
+    expect(rows.filter((r) => r.state === "approve")).toHaveLength(35);
+    for (let i = 0; i < 19; i++) await sweep(check);
+    expect(rows.filter((r) => r.state === "staff").map((r) => r.body)).toEqual(
+      Array(5).fill("429"),
+    );
+    expect(rows.slice(0, 5).every((r) => r.attempts === 0)).toBe(true); // never as failed attempts
+  });
+
+  it.each(["403", "network"])("one text that always gets %s ends up with staff", async (body) => {
+    const { rows, sweep } = queueDb([body]);
+    const { check } = byText();
+    for (let i = 0; i < 20; i++) await sweep(check);
+    expect(rows[0]!.state).toBe("pending");
+    await sweep(check);
+    expect(rows[0]!.state).toBe("staff");
   });
 
   it("a text the free check can't take goes to staff, and the run goes on", async () => {

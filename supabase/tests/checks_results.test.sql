@@ -247,6 +247,51 @@ select is((select count(*)::int from public.checks_claim(50, 60)), 0, 'failed: n
 select is((select row(status, reason)::text from public.content_checks where held_body = 'CR odd'), row('needs_staff', 'failed')::text, 'failed: then staff');
 delete from public.logs where id in (public.cr_id('f1'), public.cr_id('f2'));
 
+-- 'busy': the free check works, but put this text off (too many requests, say). Uses up no attempt, but
+-- twenty of them mean staff. 'retry' is a real outage and counts nothing.
+select public.cr_review('b1', 1, 'CR big'), public.cr_review('b2', 1, 'CR fresh');
+update public.content_checks set created_at = now() - interval '1 hour' where held_body = 'CR big';
+select is((select string_agg(body, ',') from public.checks_claim(1, 60)), 'CR big', 'busy: first in line');
+select is((select public.checks_finish(id, version, 'retry', null) from public.content_checks where held_body = 'CR big'), true, 'busy: an outage first');
+select is((select row(attempts, busy_retries)::text from public.content_checks where held_body = 'CR big'), row(0, 0)::text, 'retry: an outage counts nothing');
+update public.content_checks set lease_until = now() - interval '1 second' where held_body = 'CR big';
+select is((select string_agg(body, ',') from public.checks_claim(1, 60)), 'CR fresh', 'order: handed out before, so behind a newer one that was not');
+select public.checks_finish(id, version, 'approve', null) from public.content_checks where held_body = 'CR fresh';
+select public.cr_review('b3', 1, 'CR import two');
+update public.content_checks set priority = 1, created_at = now() - interval '2 days' where held_body = 'CR import two';
+select is((select string_agg(body, ',') from public.checks_claim(1, 60)), 'CR big', 'order: but still before imports that were never handed out');
+delete from public.logs where id = public.cr_id('b3');
+select is((select public.checks_finish(id, version - 1, 'busy', null) from public.content_checks where held_body = 'CR big'), false, 'busy: a stale version is ignored');
+select is((select public.checks_finish(id, version, 'busy', null) from public.content_checks where held_body = 'CR big'), true, 'busy: accepted');
+select is((select row(status, attempts, busy_retries, lease_until = now() + interval '1 minute')::text from public.content_checks where held_body = 'CR big'),
+  row('pending', 0, 1, true)::text, 'busy: waits a minute and counts by itself');
+select public.cr_as(1);
+update public.logs set review = 'CR bigger' where id = public.cr_id('b1');
+select public.cr_as(null);
+select is((select row(attempts, busy_retries, lease_until)::text from public.content_checks where held_body = 'CR bigger'),
+  row(0, 0, null::timestamptz)::text, 'busy: new text starts again, as never handed out');
+do $$
+begin
+  for i in 1..20 loop
+    update public.content_checks set lease_until = now() - interval '1 second' where held_body = 'CR bigger';
+    perform public.checks_claim(50, 60);
+    perform public.checks_finish(id, version, 'busy', null) from public.content_checks where held_body = 'CR bigger';
+  end loop;
+end;
+$$;
+select is((select row(status, attempts, busy_retries)::text from public.content_checks where held_body = 'CR bigger'), row('pending', 0, 20)::text, 'busy: twenty times');
+update public.content_checks set lease_until = now() - interval '1 second' where held_body = 'CR bigger';
+select is((select count(*)::int from public.checks_claim(50, 60)), 0, 'busy: no more tries');
+select is((select row(status, reason)::text from public.content_checks where held_body = 'CR bigger'), row('needs_staff', 'failed')::text, 'busy: then staff');
+delete from public.logs where id in (public.cr_id('b1'), public.cr_id('b2'));
+select public.cr_review('b4', 1, 'CR unclear four');
+select public.cr_fin('review', 'claude', 'spam');
+select count(*) from public.checks_claim(50, 60);
+select public.cr_fin('review', 'busy');
+select is((select row(status, reason)::text from public.content_checks where log_id = public.cr_id('b4')), row('needs_staff', 'spam')::text,
+  'busy: on a check that waits for Claude it means staff, with the first reason');
+delete from public.logs where id = public.cr_id('b4');
+
 -- 'claude': stays waiting, for the second reader.
 select public.cr_review('cl', 1, 'CR unclear');
 select count(*) from public.checks_claim(50, 60);

@@ -211,14 +211,14 @@ isOneToOne: false
                   ]
                 },"content_checks": {
                   Row: {
-                    "attempts": number,"comment_id": number | null,"created_at": string,"episode_id": number | null,"held_body": string | null,"id": number,"idea_id": number | null,"kind": string,"lease_until": string | null,"list_id": number | null,"log_id": number | null,"needs_support": boolean,"priority": number,"reason": string | null,"shown_early": boolean,"status": string,"target_key": string,"title_id": number | null,"updated_at": string,"user_id": string,"version": number,"check_approve": undefined | null,"check_auto_removal": number | null,"check_body": string | null,"check_context": Json | null,"check_hide": undefined | null,"check_show": undefined | null
+                    "attempts": number,"busy_retries": number,"comment_id": number | null,"created_at": string,"episode_id": number | null,"held_body": string | null,"id": number,"idea_id": number | null,"kind": string,"lease_until": string | null,"list_id": number | null,"log_id": number | null,"needs_support": boolean,"priority": number,"reason": string | null,"shown_early": boolean,"status": string,"target_key": string,"title_id": number | null,"updated_at": string,"user_id": string,"version": number,"check_approve": undefined | null,"check_auto_removal": number | null,"check_body": string | null,"check_context": Json | null,"check_hide": undefined | null,"check_show": undefined | null,"check_tries_used": boolean | null
                   }
-                  ComputedFields: "check_approve" | "check_auto_removal" | "check_body" | "check_context" | "check_hide" | "check_show"
+                  ComputedFields: "check_approve" | "check_auto_removal" | "check_body" | "check_context" | "check_hide" | "check_show" | "check_tries_used"
                   Insert: {
-                    "attempts"?: number,"comment_id"?: number | null,"created_at"?: string,"episode_id"?: number | null,"held_body"?: string | null,"id"?: never,"idea_id"?: number | null,"kind": string,"lease_until"?: string | null,"list_id"?: number | null,"log_id"?: number | null,"needs_support"?: never,"priority"?: number,"reason"?: string | null,"shown_early"?: boolean,"status"?: string,"target_key"?: never,"title_id"?: number | null,"updated_at"?: string,"user_id": string,"version"?: number
+                    "attempts"?: number,"busy_retries"?: number,"comment_id"?: number | null,"created_at"?: string,"episode_id"?: number | null,"held_body"?: string | null,"id"?: never,"idea_id"?: number | null,"kind": string,"lease_until"?: string | null,"list_id"?: number | null,"log_id"?: number | null,"needs_support"?: never,"priority"?: number,"reason"?: string | null,"shown_early"?: boolean,"status"?: string,"target_key"?: never,"title_id"?: number | null,"updated_at"?: string,"user_id": string,"version"?: number
                   }
                   Update: {
-                    "attempts"?: number,"comment_id"?: number | null,"created_at"?: string,"episode_id"?: number | null,"held_body"?: string | null,"id"?: never,"idea_id"?: number | null,"kind"?: string,"lease_until"?: string | null,"list_id"?: number | null,"log_id"?: number | null,"needs_support"?: never,"priority"?: number,"reason"?: string | null,"shown_early"?: boolean,"status"?: string,"target_key"?: never,"title_id"?: number | null,"updated_at"?: string,"user_id"?: string,"version"?: number
+                    "attempts"?: number,"busy_retries"?: number,"comment_id"?: number | null,"created_at"?: string,"episode_id"?: number | null,"held_body"?: string | null,"id"?: never,"idea_id"?: number | null,"kind"?: string,"lease_until"?: string | null,"list_id"?: number | null,"log_id"?: number | null,"needs_support"?: never,"priority"?: number,"reason"?: string | null,"shown_early"?: boolean,"status"?: string,"target_key"?: never,"title_id"?: number | null,"updated_at"?: string,"user_id"?: string,"version"?: number
                   }
                   Relationships: [
                     {
@@ -1431,6 +1431,7 @@ isOneToOne: false
 "check_lock":
 { Args: { "p_id": number }; Returns: {
               "attempts": number,
+"busy_retries": number,
 "comment_id": number | null,
 "created_at": string,
 "episode_id": number | null,
@@ -1472,6 +1473,9 @@ isOneToOne: false
                            },
 "check_to_staff":
 { Args: { "p_check": Omit<Database["public"]['Tables']["content_checks"]['Row'], Database["public"]['Tables']["content_checks"]['ComputedFields']>,"p_reason": string }; Returns: undefined
+                           },
+"check_tries_used":
+{ Args: { "p_check": Omit<Database["public"]['Tables']["content_checks"]['Row'], Database["public"]['Tables']["content_checks"]['ComputedFields']> }; Returns: boolean
                            },
 "check_write":
 { Args: { "p_check": Omit<Database["public"]['Tables']["content_checks"]['Row'], Database["public"]['Tables']["content_checks"]['ComputedFields']>,"p_text": string }; Returns: undefined

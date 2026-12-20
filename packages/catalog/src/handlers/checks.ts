@@ -151,7 +151,7 @@ export type ClaimedCheck = {
   repeated: boolean;
   status: "pending" | "needs_claude";
 };
-export type CheckOutcome = Decision["outcome"] | "claude" | "retry" | "failed";
+export type CheckOutcome = Decision["outcome"] | "claude" | "retry" | "busy" | "failed";
 
 /** What the run needs from the database (the checks_* SQL functions). */
 export type ChecksDb = {
@@ -196,7 +196,10 @@ const statusOf = (err: unknown): number | null => {
 };
 /** The free check can't take this text at all, so trying again is no use. */
 const refusedText = (err: unknown) => [400, 413, 422].includes(statusOf(err) ?? 0);
-/** "Too many requests": never about the text. */
+/**
+ * "Too many requests": the service asks us to wait. Usually that has nothing to do with the text, but a
+ * very long one can go over a limit by itself, every time.
+ */
 const askedToSlowDown = (err: unknown) => statusOf(err) === 429;
 /** A timeout (504), an unreadable answer (502) or another 5xx: may be this text's doing. */
 const mayBeTheText = (err: unknown) => (statusOf(err) ?? 0) >= 500;
@@ -219,8 +222,10 @@ const noCounts = () => ({
   reject: 0,
   staff: 0,
   claude: 0,
-  /** The free check is down, busy or refusing us. Doesn't count against the text. */
+  /** The free check is down for everyone. Counts nothing. */
   retry: 0,
+  /** The free check works, but put this text off. After twenty of these it goes to staff. */
+  busy: 0,
   /** The free check works, but not on this text. After five of these it goes to staff. */
   failed: 0,
   /** The text had changed, so the answer didn't count. */
@@ -334,11 +339,11 @@ export async function handleChecks(deps: ChecksDeps, budgetMs: number): Promise<
         if ("result" in answer) return settle(check, answer.result);
         if (check.status === "pending" && refusedText(answer.error))
           return finish(check, "staff", "failed");
-        // Both make the check wait a minute, which is longer than this run goes on claiming, so it isn't
-        // tried twice in one run. On a needs_claude check the database turns both into staff and
-        // keeps the first reason.
-        const counts = !outage && mayBeTheText(answer.error);
-        return finish(check, counts ? "failed" : "retry", null);
+        // All three make the check wait a minute, which is longer than this run goes on claiming, so it
+        // isn't tried twice in one run. On a needs_claude check the database turns them into staff
+        // and keeps the first reason.
+        if (outage) return finish(check, "retry", null);
+        return finish(check, mayBeTheText(answer.error) ? "failed" : "busy", null);
       }),
     );
     if (works && !stamped) {

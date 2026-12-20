@@ -109,6 +109,8 @@ create table public.content_checks (
   reason text null,
   lease_until timestamptz null,
   attempts int not null default 0,
+  -- How often the free check put this text off while it was working for others (20261220000001).
+  busy_retries int not null default 0,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   -- Not null also means every kind must come with the thing it is about.
@@ -202,6 +204,7 @@ as $$
         reason = null,
         lease_until = null,
         attempts = 0,
+        busy_retries = 0,
         updated_at = now()
 $$;
 
