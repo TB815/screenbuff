@@ -215,6 +215,34 @@ select is((select row(status, reason, lease_until)::text from public.content_che
   row('needs_staff', 'failed', null::timestamptz)::text, 'crash: five times goes to staff');
 delete from public.logs where id in (public.cr_id('p1'), public.cr_id('p2'), public.cr_id('p3'));
 
+-- 'failed': the free check works, but not on this text. Waits like retry, and uses up an attempt.
+select public.cr_review('f1', 1, 'CR odd'), public.cr_review('f2', 1, 'CR untried');
+update public.content_checks set created_at = now() - interval '1 hour' where held_body = 'CR odd';
+update public.content_checks set priority = 1 where held_body = 'CR untried';
+select is((select string_agg(body, ',') from public.checks_claim(1, 60)), 'CR odd', 'failed: first in line');
+select is((select public.checks_finish(id, version, 'failed', null) from public.content_checks where held_body = 'CR odd'), true, 'failed: accepted');
+select is((select row(status, attempts, lease_until = now() + interval '1 minute')::text from public.content_checks where held_body = 'CR odd'),
+  row('pending', 1, true)::text, 'failed: keeps the attempt and waits a minute');
+update public.content_checks set lease_until = now() - interval '1 second' where held_body = 'CR odd';
+select is((select string_agg(body, ',') from public.checks_claim(1, 60)), 'CR untried', 'failed: behind everything not tried yet, imports too');
+select is((select public.checks_finish(id, version - 1, 'failed', null) from public.content_checks where held_body = 'CR untried'), false, 'failed: a stale version is ignored');
+select is((select row(status, attempts, lease_until = now() + interval '60 seconds')::text from public.content_checks where held_body = 'CR untried'),
+  row('pending', 1, true)::text, 'failed: and changes nothing');
+do $$
+begin
+  for i in 2..5 loop
+    update public.content_checks set lease_until = now() - interval '1 second' where held_body = 'CR odd';
+    perform public.checks_claim(50, 60);
+    perform public.checks_finish(id, version, 'failed', null) from public.content_checks where held_body = 'CR odd';
+  end loop;
+end;
+$$;
+select is((select row(status, attempts)::text from public.content_checks where held_body = 'CR odd'), row('pending', 5)::text, 'failed: five times');
+update public.content_checks set lease_until = now() - interval '1 second' where held_body = 'CR odd';
+select is((select count(*)::int from public.checks_claim(50, 60)), 0, 'failed: no sixth try');
+select is((select row(status, reason)::text from public.content_checks where held_body = 'CR odd'), row('needs_staff', 'failed')::text, 'failed: then staff');
+delete from public.logs where id in (public.cr_id('f1'), public.cr_id('f2'));
+
 -- 'claude': stays waiting, for the second reader.
 select public.cr_review('cl', 1, 'CR unclear');
 select count(*) from public.checks_claim(50, 60);
@@ -241,6 +269,13 @@ select is(public.cr_fin('review', 'retry'), true, 'one_claude_call_per_text: "re
 select is((select row(status, reason)::text from public.content_checks where log_id = public.cr_id('cl2')), row('needs_staff', 'spam')::text,
   'one_claude_call_per_text: but means staff');
 delete from public.logs where id = public.cr_id('cl2');
+select public.cr_review('cl3', 1, 'CR unclear three');
+select public.cr_fin('review', 'claude', 'spam');
+select count(*) from public.checks_claim(50, 60);
+select is(public.cr_fin('review', 'failed'), true, 'one_claude_call_per_text: "failed" is accepted');
+select is((select row(status, reason)::text from public.content_checks where log_id = public.cr_id('cl3')), row('needs_staff', 'spam')::text,
+  'one_claude_call_per_text: and means staff, with the first reason');
+delete from public.logs where id = public.cr_id('cl3');
 
 -- ---------------------------------------------------------------- stale_version_ignored
 create temp table stale as select id, version from public.content_checks where log_id = public.cr_id('cl');

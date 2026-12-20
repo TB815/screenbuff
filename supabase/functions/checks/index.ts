@@ -4,7 +4,7 @@
 //   - by the app with a signed-in person's own token, right after they post. That only wakes the queue.
 // Both get the same 202 { state: "accepted" } at once, which says nothing about what is waiting, and the
 // work goes on in the background (EdgeRuntime.waitUntil). New work is started for up to 60 seconds for
-// the sweep, 20 for a person; finishing can take about 70 more, which stays under Supabase's
+// the sweep, 20 for a person; finishing can take about 50 more, which stays under Supabase's
 // 150-second limit. Work cut off anyway is handed out again by the database when its lease runs out.
 // Without OPENAI_API_KEY, or with the checks switched off in the database, nothing is done and nobody is
 // called. Without ANTHROPIC_API_KEY, Claude is never asked. Logs hold counts and status codes only.

@@ -9,7 +9,7 @@
 //
 // Logs hold counts and status codes only: never text, ids, notes or error messages.
 import type { Judge, JudgeInput, Judgement } from "../claude.ts";
-import type { Moderator } from "../moderation.ts";
+import type { ModerationResult, Moderator } from "../moderation.ts";
 
 /** Every cut-off in one place, so they can be tuned. Scores go from 0 to 1. */
 export const THRESHOLDS = {
@@ -25,7 +25,10 @@ export const THRESHOLDS = {
 
 const SELF_HARM = ["self-harm", "self-harm/intent", "self-harm/instructions"];
 const THREATS = ["hate/threatening", "harassment/threatening"];
-/** The free check's categories as our reasons. Violence isn't here: in film talk it says nothing. */
+/**
+ * The free check's categories as our reasons. Violence isn't here: in film talk it says nothing. Nor is
+ * self-harm: over its cut-off settledByFreeCheck has already acted, and under it nobody is "at risk".
+ */
 const REASON_OF: Record<string, Judgement["reason"]> = {
   harassment: "harassment",
   "harassment/threatening": "harassment",
@@ -33,9 +36,6 @@ const REASON_OF: Record<string, Judgement["reason"]> = {
   "hate/threatening": "harassment",
   sexual: "sexual",
   "sexual/minors": "illegal",
-  "self-harm": "risk",
-  "self-harm/intent": "risk",
-  "self-harm/instructions": "risk",
   illicit: "illegal",
   "illicit/violent": "illegal",
 };
@@ -151,7 +151,7 @@ export type ClaimedCheck = {
   repeated: boolean;
   status: "pending" | "needs_claude";
 };
-export type CheckOutcome = Decision["outcome"] | "claude" | "retry";
+export type CheckOutcome = Decision["outcome"] | "claude" | "retry" | "failed";
 
 /** What the run needs from the database (the checks_* SQL functions). */
 export type ChecksDb = {
@@ -194,8 +194,8 @@ const statusOf = (err: unknown): number | null => {
   const status = (err as { status?: unknown } | null)?.status;
   return typeof status === "number" ? status : null;
 };
-/** Refused because of this one text, as opposed to the service being down, busy or refusing us. */
-const aboutThisText = (err: unknown) => [400, 413, 422].includes(statusOf(err) ?? 0);
+/** The free check can't take this text at all, so trying again is no use. */
+const refusedText = (err: unknown) => [400, 413, 422].includes(statusOf(err) ?? 0);
 
 /** Only the text and what it is about. A username is sent alone. */
 function judgeInput(check: ClaimedCheck): JudgeInput {
@@ -215,7 +215,10 @@ const noCounts = () => ({
   reject: 0,
   staff: 0,
   claude: 0,
+  /** The free check is down. Doesn't count against the text. */
   retry: 0,
+  /** The free check works, but not on this text. After five of these it goes to staff. */
+  failed: 0,
   /** The text had changed, so the answer didn't count. */
   stale: 0,
   /** The database took no answer; the lease runs out and the check comes back. */
@@ -228,7 +231,9 @@ export type ChecksDone = ReturnType<typeof noCounts>;
 
 /**
  * Works through the waiting checks until none are left or `budgetMs` is used up. No batch is started
- * after that, but the last one may take another 50 s, and the test of the free check 20 s more.
+ * after that, but the last one may take another 50 s: the free check (20 s), then either Claude (30 s)
+ * or, when no text got through, the test of the free check (20 s). Keep budgetMs at a minute or less:
+ * a text that failed is handed out again after one.
  */
 export async function handleChecks(deps: ChecksDeps, budgetMs: number): Promise<ChecksDone> {
   const { db, moderator, judge, now } = deps;
@@ -237,8 +242,6 @@ export async function handleChecks(deps: ChecksDeps, budgetMs: number): Promise<
 
   const deadline = now() + budgetMs;
   let claudeMayAnswer = judge !== null;
-  let freeWorked = false;
-  let freeFailed = false;
 
   async function finish(
     check: ClaimedCheck,
@@ -268,24 +271,15 @@ export async function handleChecks(deps: ChecksDeps, budgetMs: number): Promise<
       done.claudeCalls++;
       return await judge.judge(judgeInput(check));
     } catch (err) {
-      if (!aboutThisText(err)) claudeMayAnswer = false;
+      // Even a 400 may be about every call (a refused format, no credit left), and each costs a reserved one.
+      claudeMayAnswer = false;
       console.warn(`checks: Claude gave no answer (${statusOf(err) ?? "no status"})`);
       return "unavailable";
     }
   }
 
-  async function work(check: ClaimedCheck, free: Moderator): Promise<void> {
-    let result;
-    try {
-      result = await free.check(check.body);
-      freeWorked = true;
-    } catch (err) {
-      console.warn(`checks: the free check failed (${statusOf(err) ?? "no status"})`);
-      if (!aboutThisText(err)) freeFailed = true;
-      // On a needs_claude check the database turns "retry" into staff and keeps the first reason.
-      if (check.status === "pending" && aboutThisText(err)) return finish(check, "staff", "failed");
-      return finish(check, "retry", null);
-    }
+  /** Settles a check the free check has read, asking Claude if that is needed and allowed. */
+  async function settle(check: ClaimedCheck, result: ModerationResult): Promise<void> {
     const flags: CheckFlags = {
       flagged: result.flagged,
       hasLink: check.hasLink,
@@ -302,27 +296,51 @@ export async function handleChecks(deps: ChecksDeps, budgetMs: number): Promise<
     return finish(check, outcome, reason);
   }
 
+  const read = (text: string): Promise<{ result: ModerationResult } | { error: unknown }> =>
+    moderator.check(text).then(
+      (result) => ({ result }),
+      (error: unknown) => {
+        console.warn(`checks: the free check failed (${statusOf(error) ?? "no status"})`);
+        return { error };
+      },
+    );
+
   let stamped = false;
-  while (now() < deadline && !freeFailed && done.unanswered === 0) {
+  let outage = false;
+  while (now() < deadline && !outage && done.unanswered === 0) {
     const batch = await db.claim(BATCH_SIZE, LEASE_SECONDS);
     if (batch.length === 0) break;
     done.claimed += batch.length;
-    await Promise.all(batch.map((check) => work(check, moderator)));
-    if (freeWorked && !stamped) {
+    const answers = await Promise.all(batch.map((check) => read(check.body)));
+
+    // A failure is either this text's own problem or an outage. If any text got through, the service
+    // works. If none did, a harmless text settles it.
+    let works = answers.some((a) => "result" in a);
+    if (!works && answers.some((a) => "error" in a && !refusedText(a.error))) {
+      works = "result" in (await read(PROBE_TEXT));
+      outage = !works;
+    }
+
+    await Promise.all(
+      batch.map((check, i) => {
+        const answer = answers[i]!;
+        if ("result" in answer) return settle(check, answer.result);
+        if (check.status === "pending" && refusedText(answer.error))
+          return finish(check, "staff", "failed");
+        // Both make the check wait a minute, which is longer than this run goes on claiming, so it isn't
+        // tried twice in one run. On a needs_claude check the database turns both into staff and
+        // keeps the first reason.
+        return finish(check, outage ? "retry" : "failed", null);
+      }),
+    );
+    if (works && !stamped) {
       stamped = true;
       await db.freeOk();
     }
   }
 
-  // Nothing got through: is the service down, or was it those texts? Only a real outage shows posts early.
-  if (freeFailed && !freeWorked) {
-    const works = await moderator.check(PROBE_TEXT).then(
-      () => true,
-      () => false,
-    );
-    if (works) await db.freeOk();
-    else done.released = await db.releaseOverdue();
-  }
+  // Only a real outage shows posts early.
+  if (outage) done.released = await db.releaseOverdue();
   return done;
 }
 

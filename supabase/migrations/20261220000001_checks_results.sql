@@ -403,8 +403,9 @@ $$;
 
 -- ---------------------------------------------------------------- the checking service
 
--- Hands out up to p_limit waiting checks, most important first, then oldest. Nobody else gets the same
--- ones for p_lease_seconds. A hand-out that is never answered means the service crashed on it:
+-- Hands out up to p_limit waiting checks: those not tried before first, so texts that keep failing can't
+-- hold up the rest, then most important, then oldest. Nobody else gets the same ones for p_lease_seconds.
+-- A hand-out that is never answered means the service crashed on it:
 --   pending       handed out again, up to five times (the free check costs nothing), then staff
 --   needs_claude  straight to staff, because Claude may already have been asked
 -- Hands out nothing while checks are off.
@@ -455,7 +456,7 @@ begin
     select k.id from public.content_checks k
     where (k.status = 'pending' and k.attempts < 5 and (k.lease_until is null or k.lease_until <= now()))
        or (k.status = 'needs_claude' and k.lease_until is null)
-    order by k.priority, k.created_at, k.id
+    order by k.attempts > 0, k.priority, k.created_at, k.id
     limit greatest(coalesce(p_limit, 0), 0)
     for update skip locked
   ), taken as (
@@ -498,6 +499,8 @@ $$;
 --   staff    wait for a person
 --   retry    the free check was down: try again in a minute. Never uses up an attempt. For a check that
 --            waits for Claude it means staff, because Claude may already have been asked.
+--   failed   the free check works, but not on this text: like retry, except that it uses up the attempt,
+--            so after five of them checks_claim passes the text to staff.
 create function public.checks_finish(p_id bigint, p_version int, p_outcome text, p_reason text) returns boolean
 language plpgsql
 security definer
@@ -507,7 +510,7 @@ declare
   v_check public.content_checks;
   v_outcome text := p_outcome;
 begin
-  if p_outcome is null or p_outcome not in ('approve', 'reject', 'claude', 'staff', 'retry') then
+  if p_outcome is null or p_outcome not in ('approve', 'reject', 'claude', 'staff', 'retry', 'failed') then
     raise exception 'invalid_outcome';
   end if;
   -- Someone at risk is never treated as breaking a rule: no removal, no notice, only a person.
@@ -534,12 +537,13 @@ begin
       update public.content_checks k
         set status = 'needs_claude', reason = p_reason, lease_until = null, attempts = 0
         where k.id = v_check.id;
-    when 'retry' then
+    when 'retry', 'failed' then
       if v_check.status = 'needs_claude' then
         perform public.check_to_staff(v_check, coalesce(p_reason, v_check.reason, 'failed'));
       else
         update public.content_checks k
-          set lease_until = now() + interval '1 minute', attempts = greatest(k.attempts - 1, 0)
+          set lease_until = now() + interval '1 minute',
+              attempts = case when v_outcome = 'retry' then greatest(k.attempts - 1, 0) else k.attempts end
           where k.id = v_check.id;
       end if;
   end case;

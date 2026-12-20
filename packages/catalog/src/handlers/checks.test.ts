@@ -100,6 +100,14 @@ describe("decide", () => {
     expect(decide(s, f, says("unsure"))).toEqual({ outcome: "staff", reason });
   });
 
+  it("self-harm scores count as risk only over the cut-off", () => {
+    const f = flags({ flagged: true });
+    const at = (score: number) => decide({ violence: 0.9, "self-harm": score }, f, OFF);
+    expect(at(0.31)).toEqual({ outcome: "staff", reason: "other" });
+    expect(at(THRESHOLDS.selfHarm)).toEqual({ outcome: "staff", reason: "other" });
+    expect(at(THRESHOLDS.selfHarm + 0.001)).toEqual({ outcome: "staff", reason: "risk" });
+  });
+
   it("risk from Claude is always staff", () => {
     for (const verdict of ["fine", "breaks", "unsure"] as const) {
       expect(decide({}, flags({ hasLink: true }), says(verdict, "risk"))).toEqual({
@@ -279,6 +287,25 @@ describe("handleChecks", () => {
     },
   );
 
+  it.each([400, 429, 529])("asks Claude nothing more in a run after a %i", async (status) => {
+    // The second one only comes up in the next batch.
+    const checks = many(BATCH_SIZE + 1).map((c) => ({
+      ...c,
+      hasLink: c.id === 1 || c.id > BATCH_SIZE,
+    }));
+    for (const c of checks) if (c.hasLink) c.status = "needs_claude";
+    const { db } = fakeDb(checks);
+    const judge = {
+      judge: vi.fn(async (): Promise<Judgement> => {
+        throw Object.assign(new Error("x"), { status });
+      }),
+    };
+    await handleChecks({ db, moderator: moderator(), judge, now }, BUDGET);
+    expect(db.reserveClaude).toHaveBeenCalledTimes(1);
+    expect(judge.judge).toHaveBeenCalledTimes(1);
+    expect(db.finish).toHaveBeenCalledWith(BATCH_SIZE + 1, 1, "staff", "spam");
+  });
+
   it("decides straight away when there is no judge", async () => {
     const { db } = fakeDb([
       claimed({ hasLink: true }),
@@ -369,9 +396,104 @@ describe("handleChecks", () => {
       }),
     };
     await handleChecks({ db, moderator: free, judge: null, now }, BUDGET);
-    expect(db.finish.mock.calls).toEqual([[1, 1, "retry", null]]);
+    expect(db.finish.mock.calls).toEqual([[1, 1, "failed", null]]);
     expect(db.freeOk).toHaveBeenCalledTimes(1);
     expect(db.releaseOverdue).not.toHaveBeenCalled();
+  });
+
+  it("a timeout next to texts that got through counts against that text only, and needs no test", async () => {
+    const checks = many(BATCH_SIZE + 1);
+    checks[1]!.body = "slow";
+    const { db } = fakeDb(checks);
+    const free = {
+      check: vi.fn(async (text: string) => {
+        if (text === "slow") throw new ModerationError(504, "x");
+        return { flagged: false, scores: { violence: 0 } };
+      }),
+    };
+    const done = await handleChecks({ db, moderator: free, judge: null, now }, BUDGET);
+    expect(db.finish).toHaveBeenCalledWith(2, 1, "failed", null);
+    expect(done).toMatchObject({ approve: BATCH_SIZE, failed: 1, retry: 0 });
+    expect(free.check).not.toHaveBeenCalledWith(PROBE_TEXT);
+  });
+
+  it("stops at an outage that starts during the run", async () => {
+    const { db } = fakeDb(many(BATCH_SIZE * 3));
+    const free = moderator();
+    for (let i = 0; i < BATCH_SIZE; i++)
+      free.check.mockResolvedValueOnce({ flagged: false, scores: { violence: 0 } });
+    free.check.mockRejectedValue(new ModerationError(503, "x"));
+    const done = await handleChecks({ db, moderator: free, judge: null, now }, BUDGET);
+    expect(done).toMatchObject({ approve: BATCH_SIZE, retry: BATCH_SIZE, failed: 0 });
+    expect(db.claim).toHaveBeenCalledTimes(2);
+  });
+
+  /** A queue that keeps time, attempts and order the way checks_claim and checks_finish do. */
+  function queueDb(bodies: string[]) {
+    let t = 0;
+    const rows = bodies.map((body, i) => ({
+      id: i + 1,
+      body,
+      attempts: 0,
+      lease: 0,
+      state: "pending",
+    }));
+    const free = () => rows.filter((r) => r.state === "pending" && r.lease <= t);
+    const { db } = fakeDb([], {
+      anyWaiting: async () => free().length > 0,
+      claim: async (max, leaseSeconds) => {
+        for (const r of free()) if (r.attempts >= 5) r.state = "staff";
+        const picked = free()
+          .sort((a, b) => Number(a.attempts > 0) - Number(b.attempts > 0) || a.id - b.id)
+          .slice(0, max);
+        for (const r of picked) [r.attempts, r.lease] = [r.attempts + 1, t + leaseSeconds * 1000];
+        return picked.map((r) => claimed({ id: r.id, body: r.body }));
+      },
+      finish: async (id, _version, outcome) => {
+        const r = rows[id - 1]!;
+        if (outcome === "retry" || outcome === "failed") {
+          if (outcome === "retry") r.attempts--;
+          r.lease = t + 60_000;
+        } else r.state = outcome;
+        return true;
+      },
+    });
+    const sweep = async (check: Moderator["check"]) => {
+      const run = { db, moderator: { check }, judge: null, now: () => t };
+      const done = await handleChecks(run, 60_000);
+      t += 600_000;
+      return done;
+    };
+    return { rows, sweep };
+  }
+
+  it("5 texts that always fail don't block 35 good ones, and end up with staff", async () => {
+    const { rows, sweep } = queueDb([...Array(5).fill("bad"), ...Array(35).fill("good")]);
+    const tried: string[] = [];
+    const check = async (text: string) => {
+      tried.push(text);
+      if (text === "bad") throw new ModerationError(504, "x");
+      return { flagged: false, scores: { violence: 0 } };
+    };
+    await sweep(check);
+    expect(rows.filter((r) => r.state === "approve")).toHaveLength(35);
+    expect(tried.filter((text) => text === "bad")).toHaveLength(5); // each once in this run
+    for (let i = 0; i < 5; i++) await sweep(check);
+    expect(rows.filter((r) => r.state === "staff").map((r) => r.body)).toEqual(
+      Array(5).fill("bad"),
+    );
+    expect(tried.filter((text) => text === "bad")).toHaveLength(25);
+  });
+
+  it("a real outage never counts attempts, however long", async () => {
+    const { rows, sweep } = queueDb(Array(8).fill("good"));
+    for (let i = 0; i < 20; i++) {
+      const done = await sweep(async () => {
+        throw new ModerationError(503, "x");
+      });
+      expect(done).toMatchObject({ failed: 0, retry: BATCH_SIZE });
+    }
+    expect(rows.every((r) => r.state === "pending" && r.attempts === 0)).toBe(true);
   });
 
   it("a text the free check can't take goes to staff, and the run goes on", async () => {
