@@ -1,6 +1,7 @@
 # Automatic safety checks (piece 5, part 2): design
 
-Status: waiting for Tyler's approval. Extends §7 of the main design
+Status: approved by Tyler, 2026-12-19, with one condition: keep costs as close to nothing as possible
+(see Cost). Extends §7 of the main design
 (`2026-11-10-marquee-design.md`) and the safety tools built in part 1
 (`../plans/2026-12-10-safety-tools.md`).
 
@@ -106,6 +107,19 @@ checkbox.
 - **Order matters:** once Supabase's CAPTCHA switch is on, sign-in without Turnstile fails. So both
   apps ship first, sign-in is tested on both, and the switch goes on last. Older app builds stop
   being able to sign in at that point, so it must happen before the store launch.
+
+## Cost
+
+**The app has no income yet, so this must be safe at zero spend. [Tyler, 2026-12-19]**
+
+- **Everything works with no Claude credit.** The free check still runs, unclear posts go to Tyler's
+  queue, and spoiler checks and report sorting are simply off. Claude is an add-on, with its own switch.
+- **Our own daily limit on Claude calls**, kept in the database and set low, on top of the monthly limit
+  in the Anthropic account. When it is reached, the app behaves as if Claude were down until the next day.
+- **Unclear posts come first** when the daily limit is nearly used up, ahead of spoilers and report sorting.
+- Automated tests never call the paid service. The one measuring run before launch is small, and Tyler
+  is told its expected cost first.
+- No new paid service or plan is needed. Background work stays within what we already have.
 
 ## Privacy
 
