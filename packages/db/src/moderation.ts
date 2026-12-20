@@ -1,5 +1,6 @@
 // Staff only. Every function here is refused by the database for anyone who isn't staff.
 import type { ScreenbuffClient } from "./client";
+import { isMissingFunction } from "./current-user";
 import { failSafety, REPORT_REASONS, type ReportReason } from "./safety";
 
 // How serious each reason is (decision 7); the database ranks the queue with the same numbers.
@@ -22,11 +23,24 @@ export function mostSeriousReason(reasons: ReportReason[]): ReportReason {
 }
 
 export type Strike = "warn" | "limit" | "suspend" | "ban";
-export type CaseKind = "review" | "comment" | "list" | "profile" | "idea";
+export type CaseKind =
+  | "review"
+  | "comment"
+  | "list"
+  | "profile"
+  | "idea"
+  // Only automatic checks have these: a report is about the list, log or profile they're on.
+  | "list_note"
+  | "top5_note"
+  | "display_name"
+  | "bio"
+  | "username";
 
 export type QueueCase = {
-  /** `review:123`, `comment:45`, `list:9`, `idea:4` or `profile:<user id>`. */
+  /** `review:123`, `comment:45`, `list:9`, `idea:4`, `profile:<user id>` or `check:7`. */
   key: string;
+  /** Nobody reported it: the automatic check wasn't sure (key `check:7`). */
+  automatic: boolean;
   kind: CaseKind;
   authorId: string;
   authorUsername: string | null;
@@ -36,6 +50,9 @@ export type QueueCase = {
   preview: string | null;
   oldestAt: string;
 };
+
+/** An automatic check, and exactly which version of the words it is about. */
+export type CaseCheck = { id: number; version: number; status: string; reason: string | null };
 
 export type ModCase = {
   target: { caseKey: string; kind: CaseKind; id: string };
@@ -58,10 +75,20 @@ export type ModCase = {
   };
   /** The next step on the strike ladder. */
   suggestedAction: Strike;
+  /** For `check:` cases, the check itself. For a reported post, its check if it has one. */
+  check: CaseCheck | null;
+  /** Reported profiles: the parts that a check is hiding from everyone else. */
+  hiddenParts: ("display name" | "bio")[];
 };
 
 export type RecentAction = {
   id: number;
+  /** The automatic check did it, not a person. */
+  automatic: boolean;
+  /** The words it was about, for staff to judge the check by. */
+  preview: string | null;
+  /** The `check:` case to open, where a strike can be added. */
+  checkId: number | null;
   action: string;
   username: string | null;
   targetKind: string | null;
@@ -82,6 +109,7 @@ export async function getQueue(client: ScreenbuffClient): Promise<QueueCase[]> {
   if (error) failSafety(error);
   return data.map((r) => ({
     key: r.case_key,
+    automatic: r.case_key.startsWith("check:"),
     kind: r.target_kind as CaseKind,
     authorId: r.target_user_id,
     authorUsername: r.username,
@@ -111,7 +139,22 @@ type CaseJson = {
     open_cases: number;
   };
   suggested_action: Strike;
+  check?: CaseCheck | null;
 };
+
+/** Which parts of a reported profile staff can read but nobody else can. */
+async function hiddenProfileParts(client: ScreenbuffClient, c: CaseJson) {
+  const { data, error } = await client
+    .from("profiles")
+    .select("display_name, bio")
+    .eq("id", c.target.id)
+    .maybeSingle();
+  if (error) throw error;
+  const parts: ModCase["hiddenParts"] = [];
+  if (data?.display_name == null && c.current_content?.display_name) parts.push("display name");
+  if (data?.bio == null && c.current_content?.bio) parts.push("bio");
+  return parts;
+}
 
 export async function getCase(client: ScreenbuffClient, key: string): Promise<ModCase> {
   const { data, error } = await client.rpc("mod_case", { p_case_key: key });
@@ -135,6 +178,78 @@ export async function getCase(client: ScreenbuffClient, key: string): Promise<Mo
       otherOpenCases: c.author.open_cases,
     },
     suggestedAction: c.suggested_action,
+    check: c.check ?? null,
+    hiddenParts: c.target.kind === "profile" ? await hiddenProfileParts(client, c) : [],
+  };
+}
+
+/** The words changed, or someone else decided, since staff opened the check. Nothing was done. */
+export class CheckChangedError extends Error {
+  constructor() {
+    super("check_changed");
+    this.name = "CheckChangedError";
+  }
+}
+
+/**
+ * Staff's answer to an automatic check: let the words through, or remove them (with a strike or
+ * not). It only counts for the exact words staff read; a CheckChangedError says they changed. For
+ * words the check already removed, only adding a strike works, once.
+ */
+export async function decideCheck(
+  client: ScreenbuffClient,
+  check: CaseCheck,
+  decision: { approve: true } | { approve: false; strike: Strike | null },
+): Promise<void> {
+  const { error } = await client.rpc("mod_check_decide", {
+    p_id: check.id,
+    p_approve: decision.approve,
+    p_reason: check.reason ?? "other",
+    p_version: check.version,
+    ...(!decision.approve && decision.strike ? { p_strike: decision.strike } : {}),
+  });
+  if (!error) return;
+  if (error.message.includes("case_not_found")) throw new CheckChangedError();
+  failSafety(error);
+}
+
+export type ChecksStatus = {
+  /** Everything not answered yet. */
+  waiting: number;
+  /** New posts are waiting too long. */
+  delayed: boolean;
+  claudeOn: boolean;
+  claudeToday: number;
+  claudeDailyLimit: number;
+  claudeMonth: number;
+  claudeMonthlyLimit: number;
+};
+
+/** How the automatic checks are doing. Null while the database doesn't have them yet. */
+export async function getChecksStatus(client: ScreenbuffClient): Promise<ChecksStatus | null> {
+  const { data, error } = await client.rpc("mod_checks_status");
+  if (error) {
+    // Remove after piece 5 part 2 is live (the website goes live before the database update).
+    if (isMissingFunction(error)) return null;
+    failSafety(error);
+  }
+  const s = data as {
+    waiting: number;
+    delayed: boolean;
+    claude_enabled: boolean;
+    claude_today: number;
+    claude_month: number;
+    claude_daily_limit: number;
+    claude_monthly_limit: number;
+  };
+  return {
+    waiting: s.waiting,
+    delayed: s.delayed,
+    claudeOn: s.claude_enabled,
+    claudeToday: s.claude_today,
+    claudeDailyLimit: s.claude_daily_limit,
+    claudeMonth: s.claude_month,
+    claudeMonthlyLimit: s.claude_monthly_limit,
   };
 }
 
@@ -166,6 +281,10 @@ export async function getRecent(client: ScreenbuffClient, limit = 50): Promise<R
     action: r.action,
     username: r.username,
     targetKind: r.target_kind,
+    // Missing until the database update that adds the checks.
+    automatic: r.automatic ?? false,
+    preview: r.preview ?? null,
+    checkId: r.check_id ?? null,
     reason: r.reason,
     createdAt: r.created_at,
     undoneAt: r.undone_at,
@@ -205,11 +324,75 @@ export const MOD_ACTION_LABELS: Record<string, string> = {
   undo: "Undid an action",
 };
 
+export const AUTOMATIC_CHECK_LABEL = "Automatic check";
+export const CHECKS_DELAYED_COPY = "Checks are running late. New posts may take longer to appear.";
+export const CHECK_CHANGED_COPY =
+  "This changed while you were reading it, so nothing was done. Here is how it is now.";
+export const CHECK_GONE_COPY = "This was already handled, or its author changed it.";
+
+/** "Claude is on: 12 of 100 calls today, 340 of 2,000 this month." */
+export function checksUsageLine(s: ChecksStatus): string {
+  const n = (value: number) => value.toLocaleString("en-US");
+  return `Claude is ${s.claudeOn ? "on" : "off"}: ${n(s.claudeToday)} of ${n(s.claudeDailyLimit)} calls today, ${n(s.claudeMonth)} of ${n(s.claudeMonthlyLimit)} this month.`;
+}
+
+/** Why a check needs a person. Its reasons include two that no report has. */
+export function checkReasonLabel(reason: string | null): string {
+  if (reason === "risk") return REASON_LABELS.self_harm!;
+  if (reason === "failed") return "The check couldn't read it";
+  return REASON_LABELS[reason ?? "other"] ?? REASON_LABELS.other!;
+}
+
+const KIND_LABELS: Record<string, string> = {
+  list_note: "list note",
+  top5_note: "Top 5 note",
+  display_name: "display name",
+};
+/** A case's kind in words: "review", "Top 5 note". */
+export function caseKindLabel(kind: string): string {
+  return KIND_LABELS[kind] ?? kind;
+}
+
+/** "Automatic check: bio by @ann", or "Reported review by @ann". */
+export function caseHeading(c: ModCase): string {
+  const what = `${caseKindLabel(c.target.kind)} by @${c.author.username ?? "unknown"}`;
+  return isCheckCase(c) ? `${AUTOMATIC_CHECK_LABEL}: ${what}` : `Reported ${what}`;
+}
+
+/** Whether the case is an automatic check (decide with decideCheck), not a report (act, dismiss). */
+export function isCheckCase(c: ModCase): boolean {
+  return c.target.caseKey.startsWith("check:");
+}
+
+/** On a reported thing, what an automatic check has already done to it. */
+export function hiddenByCheckLines(c: ModCase): string[] {
+  if (isCheckCase(c)) return [];
+  const lines = c.hiddenParts.map((part) => `An automatic check is hiding their ${part}.`);
+  if (c.check?.status === "rejected") lines.push("An automatic check already removed this.");
+  if (c.check?.status === "needs_staff")
+    lines.push("This is also in the queue as an automatic check.");
+  return lines;
+}
+
 const asText = (v: unknown) => (typeof v === "string" && v ? v : null);
 
-/** The words of a case's content (as reported, or as it is now), whatever its kind. */
+/**
+ * The words of a case's content (as reported, or as it is now), whatever its kind. An automatic
+ * check comes with what the words are about.
+ */
 export function caseContentLines(kind: string, c: Record<string, unknown> | null): string[] {
   if (!c) return [];
+  if ("text" in c) {
+    const title = asText(c.title_name);
+    const replyingTo = asText(c.replying_to);
+    return [
+      title && `About ${title}${c.year ? ` (${String(c.year)})` : ""}`,
+      replyingTo && `Replying to: ${replyingTo}`,
+      c.text,
+    ]
+      .map(asText)
+      .filter((v): v is string => v !== null);
+  }
   const pick =
     kind === "review"
       ? [c.title_name ? `Review of ${String(c.title_name)}` : null, c.review]

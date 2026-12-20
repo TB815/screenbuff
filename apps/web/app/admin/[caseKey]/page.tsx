@@ -19,5 +19,5 @@ export default async function CasePage({ params }: Props) {
   // A case someone else already closed is gone from the queue.
   const moderationCase = await getCase(client, key).catch(() => null);
   if (!moderationCase) notFound();
-  return <CaseView caseKey={key} data={moderationCase} />;
+  return <CaseView key={key} caseKey={key} initial={moderationCase} />;
 }

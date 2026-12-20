@@ -142,6 +142,8 @@ export async function deleteLog(db: SupabaseClient, logId: number) {
 /** The seeded accounts (supabase/seed.sql). Their passwords exist only in the local database. */
 export const SEED_STAFF = "e2e_staff@example.test";
 export const SEED_SUPPORTER = { email: "supporter@example.test", username: "seedsupporter" };
+/** Has a username and nothing to do with anyone else. */
+export const SEED_VETERAN = "e2e_veteran@example.test";
 /** Has a billing account, but is not a supporter. */
 export const SEED_LAPSED = "lapsed@example.test";
 const SEED_PASSWORD = "password123";

@@ -3,6 +3,7 @@
 import { track } from "@screenbuff/analytics";
 import { imageUrl, titlePath } from "@screenbuff/catalog";
 import {
+  heldNotes,
   likeReview,
   mutedMatch,
   seasonName,
@@ -120,6 +121,7 @@ export function ReviewView({
           canLike={author.id !== viewerId}
           onLike={() => void toggleLike()}
           mutedPhrase={mutedMatch(text, mutedWords)}
+          notes={heldNotes(review.held)}
           onReport={viewerId && author.id !== viewerId ? () => setReporting(true) : undefined}
         />
         <XStack>
@@ -152,6 +154,7 @@ export function ReviewView({
           target={{ logId: review.logId }}
           comments={comments}
           signedIn={!!viewerId}
+          canPost={!review.held}
           viewerId={viewerId}
           ownerName={authorName}
         />

@@ -1,4 +1,4 @@
-import { getIdea, parseIdeaParam } from "@screenbuff/db";
+import { getIdea, parseIdeaParam, withMyHeldIdeas } from "@screenbuff/db";
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { cache } from "react";
@@ -30,12 +30,18 @@ export default async function IdeaPage({ params }: Props) {
     loadViewer().catch(() => null),
     loadStaffOpenCount(),
   ]);
+  const username = viewer?.username ?? null;
+  const [idea = found.idea] = await withMyHeldIdeas(
+    await createClient(),
+    [found.idea],
+    username,
+  ).catch(() => []);
   return (
     <IdeaView
       // A fresh view for each idea, so nothing carries over when one leads to another.
       key={found.idea.id}
-      idea={found.idea}
-      viewer={viewer?.username ?? null}
+      idea={idea}
+      viewer={username}
       signedIn={!!viewer}
       // Null for everyone but staff. The database checks every staff action again.
       isStaff={staffCount !== null}

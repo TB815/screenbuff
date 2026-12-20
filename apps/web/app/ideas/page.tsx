@@ -1,4 +1,4 @@
-import { ideaTabFrom, listIdeas } from "@screenbuff/db";
+import { ideaTabFrom, listIdeas, withMyHeldIdeas } from "@screenbuff/db";
 import type { Metadata } from "next";
 import { loadViewer } from "../../lib/loaders";
 import { previewMetadata } from "../../lib/seo";
@@ -26,5 +26,8 @@ export default async function IdeasPage({ searchParams }: Props) {
       return null;
     }),
   ]);
-  return <IdeasView initial={{ tab, ideas }} signedIn={!!viewer} />;
+  const username = viewer?.username ?? null;
+  // Only marks your own ideas that others can't see yet: without it the board still works.
+  const marked = ideas && (await withMyHeldIdeas(client, ideas, username).catch(() => ideas));
+  return <IdeasView initial={{ tab, ideas: marked }} signedIn={!!viewer} viewer={username} />;
 }

@@ -10,6 +10,8 @@ export interface ModCaseCardProps {
   /** The label of the most serious reason, e.g. "Harassment or hate". */
   topReason: string;
   reportCount: number;
+  /** Where the case came from when nobody reported it ("Automatic check"): shown in place of the count. */
+  source?: string;
   /** The author's username, without the @. */
   username: string;
   /** Left out when the queue does not know it. */
@@ -24,11 +26,12 @@ export function ModCaseCard({
   preview,
   topReason,
   reportCount,
+  source,
   username,
   strikes,
   onPress,
 }: ModCaseCardProps) {
-  const reports = plural(reportCount, "report");
+  const reports = source ?? plural(reportCount, "report");
   const strikeText = strikes === undefined ? null : plural(strikes, "strike");
   const small = {
     color: "$textMuted",

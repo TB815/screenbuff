@@ -3,20 +3,25 @@
 import { track } from "@screenbuff/analytics";
 import {
   episodeName,
+  HELD_REMOVED_COPY,
   SAVE_FAILED_COPY,
+  safetyErrorCopy,
   saveTop5,
   seasonName,
   Top5Error,
   TOP5_PROBLEM_COPY,
+  top5EditorDraft,
   top5Payload,
   validateTop5,
   type SeasonWithEpisodes,
+  type Top5EditorPick,
 } from "@screenbuff/db";
 import {
   Body,
   Button,
   episodeCode,
   fontFamilies,
+  HeldNote,
   Sheet,
   Tabs,
   Top5Editor,
@@ -30,14 +35,19 @@ export interface Top5DialogProps {
   show: { id: number; name: string };
   seasons: SeasonWithEpisodes[];
   /** Your saved picks, in rank order. */
-  initial: Top5EditorEpisode[];
+  initial: Top5EditorPick[];
   onClose(): void;
   onSaved(): void;
 }
 
 /** "Your Top 5": rank up to five episodes. Empty slots open the episode picker. */
 export function Top5Dialog({ show, seasons, initial, onClose, onSaved }: Top5DialogProps) {
-  const [picks, setPicks] = useState(initial);
+  const [draft] = useState(() => top5EditorDraft(initial));
+  const [picks, setPicks] = useState<Top5EditorEpisode[]>(draft);
+  // A note that was removed is still in its field, as it was.
+  const removedNotes = draft.filter(
+    (d) => d.held?.state === "removed" && picks.some((p) => p.id === d.id && p.note === d.note),
+  );
   const [picking, setPicking] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | undefined>();
@@ -55,7 +65,11 @@ export function Top5Dialog({ show, seasons, initial, onClose, onSaved }: Top5Dia
       await saveTop5(createClient(), show.id, payload);
     } catch (e) {
       setBusy(false);
-      setError(e instanceof Top5Error ? TOP5_PROBLEM_COPY[e.reason] : SAVE_FAILED_COPY);
+      setError(
+        e instanceof Top5Error
+          ? TOP5_PROBLEM_COPY[e.reason]
+          : safetyErrorCopy(e, { fallback: SAVE_FAILED_COPY }),
+      );
       return;
     }
     track("top5_saved", { count: payload.length });
@@ -90,6 +104,9 @@ export function Top5Dialog({ show, seasons, initial, onClose, onSaved }: Top5Dia
               setPicks(next);
             }}
             onAdd={() => setPicking(true)}
+          />
+          <HeldNote
+            lines={removedNotes.map((d) => `Your note on ${d.title}: ${HELD_REMOVED_COPY}`)}
           />
           {error ? (
             <Body role="alert" color="$danger">

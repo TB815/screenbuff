@@ -15,7 +15,7 @@ import {
   type TitleCard,
   type WatchlistCard,
 } from "@screenbuff/db";
-import { Body, Button, EmptyState, ProfileHeader, Tabs } from "@screenbuff/ui";
+import { Body, Button, EmptyState, HeldNote, ProfileHeader, Tabs } from "@screenbuff/ui";
 import { useRouter } from "next/navigation";
 import { XStack, YStack } from "tamagui";
 import { Content } from "../../components/Content";
@@ -33,6 +33,8 @@ export type ProfilePerson = {
   username: string;
   displayName: string | null;
   bio: string | null;
+  /** Your own, while your name or bio waits for a person to check it. */
+  heldNotes: string[];
   avatarUrl: string | null;
   isPrivate: boolean;
   supporter: boolean;
@@ -104,6 +106,7 @@ export function ProfileView(props: Props) {
             onOpenFollowers={() => router.push(`${base}/followers`)}
             onOpenFollowing={() => router.push(`${base}/following`)}
           />
+          <HeldNote lines={person.heldNotes} />
           {props.signedIn && !isSelf ? (
             <ProfileMenu username={person.username} name={name} />
           ) : null}

@@ -4,6 +4,7 @@ import { textLineHeight } from "../textLineHeight";
 import { fontSize, fontWeight, radius } from "../tokens";
 import { Avatar } from "./Avatar";
 import { Badge } from "./Badge";
+import { HeldNote } from "./HeldNote";
 import { Icon } from "./Icon";
 import { IconButton } from "./IconButton";
 import { MutedCollapse } from "./MutedCollapse";
@@ -40,6 +41,8 @@ export interface ReviewCardProps {
   onOpen?: () => void;
   /** The muted word that matched this review, if any: the text is hidden behind "Show". */
   mutedPhrase?: string | null;
+  /** For your own review while others can't see it (heldNotes in @screenbuff/db). */
+  notes?: string[];
   /** Short lowercase tilted label on the top-right corner, e.g. "fan favorite". */
   sticker?: string;
 }
@@ -64,6 +67,7 @@ export function ReviewCard({
   onOpen,
   sticker,
   mutedPhrase = null,
+  notes = [],
 }: ReviewCardProps) {
   return (
     <YStack
@@ -103,6 +107,7 @@ export function ReviewCard({
       <MutedCollapse phrase={mutedPhrase}>
         <ReviewText text={text} spoiler={spoiler} onReveal={onReveal} />
       </MutedCollapse>
+      <HeldNote lines={notes} />
       <XStack alignItems="center" gap={4} marginLeft={-10}>
         {canLike ? (
           <IconButton icon="heart" label="Like" count={likes} active={liked} onPress={onLike} />

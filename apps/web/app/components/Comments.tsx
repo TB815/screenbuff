@@ -7,6 +7,7 @@ import {
   deleteComment,
   firstPage,
   getComments,
+  heldNotes,
   hideComment,
   mutedMatch,
   nextPage,
@@ -31,6 +32,7 @@ export function Comments({
   target,
   comments,
   signedIn,
+  canPost = true,
   viewerId = null,
   ownerName,
 }: {
@@ -38,6 +40,8 @@ export function Comments({
   /** The newest page, newest first. */
   comments: CommentRow[];
   signedIn: boolean;
+  /** False while a review is being checked: the database takes no comments on it yet. */
+  canPost?: boolean;
   /** The signed-in person (their own comments have no Report). */
   viewerId?: string | null;
   /** Whose review or list this is, for the "who can comment" message. */
@@ -145,6 +149,7 @@ export function Comments({
             mutedPhrase: mutedMatch(c.body, mutedWords),
             hidden: c.hidden,
             removed: c.removed,
+            notes: heldNotes(c.held),
             menu: [
               ...(signedIn && !c.removed && c.author.id !== viewerId
                 ? [
@@ -182,7 +187,7 @@ export function Comments({
           </Body>
         ) : null}
         {reporting ? <ReportFlow subject={reporting} onClose={() => setReporting(null)} /> : null}
-        {signedIn ? (
+        {!canPost ? null : signedIn ? (
           <CommentComposer onSubmit={post} />
         ) : (
           <TextLink href="/sign-in">Sign in to comment</TextLink>

@@ -1,4 +1,5 @@
 import { isAuthApiError, isAuthSessionMissingError } from "@supabase/supabase-js";
+import { kickChecks } from "./checks";
 import type { ScreenbuffClient } from "./client";
 import type { Database } from "./database.types";
 import type { ProfileDetails } from "./profile-edit";
@@ -54,20 +55,26 @@ export async function claimUsername(client: ScreenbuffClient, desired: string): 
     if (reason) throw new UsernameError(reason);
     throw error; // unknown errors (including not_authenticated) are not swallowed
   }
+  kickChecks(client);
   return data;
 }
 
-/** Saves the signed-in person's display name and bio. Limits and link rules throw a SafetyError. */
+/**
+ * Saves the signed-in person's display name and bio. Leave out the ones that didn't change: words
+ * that are waiting to be checked then stay as they are. Limits and link rules throw a SafetyError.
+ */
 export async function updateProfileDetails(
   client: ScreenbuffClient,
-  details: ProfileDetails,
+  details: Partial<ProfileDetails>,
 ): Promise<void> {
+  if (details.display_name === undefined && details.bio === undefined) return;
   const id = await currentUserId(client);
   const { error } = await client
     .from("profiles")
     .update({ display_name: details.display_name, bio: details.bio })
     .eq("id", id);
   if (error) failSafety(error);
+  if (details.display_name || details.bio) kickChecks(client);
 }
 
 /**
@@ -83,6 +90,7 @@ export async function changeUsername(client: ScreenbuffClient, desired: string):
     if (safety) throw safety;
     throw error;
   }
+  kickChecks(client);
   return data;
 }
 

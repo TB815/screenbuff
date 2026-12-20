@@ -1,4 +1,14 @@
 import { ensureTitle, type SearchResult } from "./catalog";
+import {
+  HELD_COLUMNS,
+  HELD_NOTE_COPY,
+  heldMark,
+  type HeldRow,
+  type HeldText,
+  kickChecks,
+  readWithHeld,
+  withMyHeldText,
+} from "./checks";
 import type { ScreenbuffClient } from "./client";
 import {
   currentUserId,
@@ -118,6 +128,7 @@ export async function createList(client: ScreenbuffClient, input: ListInput): Pr
     p_collaborative: input.collaborative,
   });
   if (error) fail(error);
+  kickChecks(client);
   return data;
 }
 
@@ -152,6 +163,7 @@ export async function updateList(
     p_collaborative: input.collaborative,
   });
   if (error) fail(error);
+  kickChecks(client);
 }
 
 /** Owner only. */
@@ -173,6 +185,7 @@ export async function addToList(
     p_note: note ?? undefined,
   });
   if (error) fail(error);
+  if (note) kickChecks(client);
 }
 
 /** A title's "movie:123" key (media type and TMDB id), which search results have too. */
@@ -215,6 +228,7 @@ export async function setListNote(
     p_note: note ?? "",
   });
   if (error) fail(error);
+  if (note) kickChecks(client);
 }
 
 /** `titleIds` is the whole list in its new order: every current title, once. */
@@ -232,7 +246,9 @@ export async function reorderList(
 
 export type ListEntry = {
   position: number;
+  /** One you wrote shows while it waits to be checked, and `held` says so. */
   note: string | null;
+  held: HeldText | null;
   addedAt: string;
   /** Username of whoever added it; null if that account was deleted or is hidden from the viewer. */
   addedBy: string | null;
@@ -254,9 +270,16 @@ export type ListDetail = {
   canEdit: boolean;
   likeCount: number;
   likedByMe: boolean;
+  /** Set on your own list while its name or description keeps it hidden from others. */
+  held: HeldText | null;
 };
 
-type ListRowJoined = {
+/** A list as read with its check, which only its owner gets. */
+type HeldListRow = { held_at?: string | null; held?: HeldRow[] };
+const heldList = (l: HeldListRow) => heldMark("list", l.held, !!l.held_at);
+const HELD_LIST = `, held_at, held:content_checks(${HELD_COLUMNS})`;
+
+type ListRowJoined = HeldListRow & {
   id: number;
   name: string;
   description: string | null;
@@ -273,24 +296,32 @@ export async function getList(
   listId: number,
 ): Promise<ListDetail | null> {
   const me = await currentUserIdOrNull(client);
-  const { data: list, error } = await client
-    .from("lists")
-    .select(
-      `id, name, description, is_ranked, is_collaborative, created_at, updated_at,
-       owner:profiles!owner_id(${USER_ROW_COLUMNS})`,
-    )
-    .eq("id", listId)
-    .maybeSingle();
+  const { data: list, error } = await readWithHeld(me !== null, (held) =>
+    client
+      .from("lists")
+      .select(
+        `id, name, description, is_ranked, is_collaborative, created_at, updated_at,
+       owner:profiles!owner_id(${USER_ROW_COLUMNS})${held ? HELD_LIST : ""}`,
+      )
+      .eq("id", listId)
+      .maybeSingle(),
+  );
   if (error) throw error;
   if (!list) return null;
   const row = list as unknown as ListRowJoined;
 
   const [entries, adders, collaborators, canEdit, likeCount, likedByMe] = await Promise.all([
-    client
-      .from("list_entries")
-      .select(`position, note, added_at, title:titles!inner(${TITLE_CARD_COLUMNS})`)
-      .eq("list_id", listId)
-      .order("position"),
+    readWithHeld(me !== null, (held) =>
+      client
+        .from("list_entries")
+        .select(
+          `position, note, added_at, title:titles!inner(${TITLE_CARD_COLUMNS})${
+            held ? `, held:content_checks!content_checks_list_note_fkey(${HELD_COLUMNS})` : ""
+          }`,
+        )
+        .eq("list_id", listId)
+        .order("position"),
+    ),
     // added_by itself isn't readable: the database only names people the viewer may see.
     client.rpc("list_entry_adders", { p_list_id: listId }),
     row.is_collaborative
@@ -334,18 +365,24 @@ export async function getList(
         note: string | null;
         added_at: string;
         title: TitleCard;
+        held?: HeldRow[];
       }[]
-    ).map((e) => ({
-      position: e.position,
-      note: e.note,
-      addedAt: e.added_at,
-      addedBy: addedBy.get(e.title.id) ?? null,
-      title: e.title,
-    })),
+    ).map((e) => {
+      const { note, held } = withMyHeldText({ note: e.note }, "note", e.held, "list_note");
+      return {
+        position: e.position,
+        note,
+        held,
+        addedAt: e.added_at,
+        addedBy: addedBy.get(e.title.id) ?? null,
+        title: e.title,
+      };
+    }),
     collaborators: (collaborators.data as unknown as { user: UserRow }[]).map((c) => c.user),
     canEdit: canEdit.data === true,
     likeCount: likeCount.data ?? 0,
     likedByMe: likedByMe.data !== null,
+    held: heldList(row),
   };
 }
 
@@ -358,14 +395,26 @@ export type ListSummary = {
   /** Poster paths of the first 4 titles (null where a title has no poster). */
   posters: (string | null)[];
   updatedAt: string;
+  /** Set on your own list while others can't see it. */
+  held?: HeldText | null;
 };
 
-/** "Ranked · With friends", or undefined for a plain list. */
+const HELD_LIST_LABELS: Record<HeldText["state"], string | null> = {
+  checking: null,
+  staff: HELD_NOTE_COPY,
+  removed: "Removed by Screenbuff",
+};
+
+/** "Ranked · With friends" (and whether others can't see it), or undefined for a plain list. */
 export function listSummaryLabel(
-  list: Pick<ListSummary, "isRanked" | "isCollaborative">,
+  list: Pick<ListSummary, "isRanked" | "isCollaborative" | "held">,
 ): string | undefined {
   return (
-    [list.isRanked ? "Ranked" : null, list.isCollaborative ? "With friends" : null]
+    [
+      list.isRanked ? "Ranked" : null,
+      list.isCollaborative ? "With friends" : null,
+      list.held ? HELD_LIST_LABELS[list.held.state] : null,
+    ]
       .filter(Boolean)
       .join(" · ") || undefined
   );
@@ -374,7 +423,7 @@ export function listSummaryLabel(
 const SUMMARY_COLUMNS = `id, name, is_ranked, is_collaborative, updated_at, entry_count,
   preview:list_entries(position, title:titles(poster_path))`;
 
-type SummaryRow = {
+type SummaryRow = HeldListRow & {
   id: number;
   name: string;
   is_ranked: boolean;
@@ -392,6 +441,7 @@ const toSummary = (l: SummaryRow): ListSummary => ({
   count: l.entry_count,
   posters: l.preview.map((p) => p.title?.poster_path ?? null),
   updatedAt: l.updated_at,
+  held: heldList(l),
 });
 
 /** A person's lists, most recently changed first, each with its size and a poster strip. */
@@ -399,14 +449,16 @@ export async function getUserLists(
   client: ScreenbuffClient,
   userId: string,
 ): Promise<ListSummary[]> {
-  const { data, error } = await client
-    .from("lists")
-    .select(SUMMARY_COLUMNS)
-    .eq("owner_id", userId)
-    .order("updated_at", { ascending: false })
-    .order("id", { ascending: false })
-    .order("position", { referencedTable: "preview" })
-    .limit(4, { referencedTable: "preview" });
+  const { data, error } = await readWithHeld(client, (held) =>
+    client
+      .from("lists")
+      .select(`${SUMMARY_COLUMNS}${held ? HELD_LIST : ""}`)
+      .eq("owner_id", userId)
+      .order("updated_at", { ascending: false })
+      .order("id", { ascending: false })
+      .order("position", { referencedTable: "preview" })
+      .limit(4, { referencedTable: "preview" }),
+  );
   if (error) throw error;
   return (data as unknown as SummaryRow[]).map(toSummary);
 }

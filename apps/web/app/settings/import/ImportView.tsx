@@ -9,6 +9,7 @@ import {
   IMPORT_POLL_MS,
   ImportError,
   importSummary,
+  kickChecks,
   kickPicks,
   skipItem,
   startImport,
@@ -123,6 +124,8 @@ export function ImportView({
             track("import_completed", { source: source ?? "unknown", items: next.applied });
             // Rebuild picks now from the imported history, not at the next nightly run.
             void kickPicks(client);
+            // The reviews and lists that came in are waiting to be checked.
+            kickChecks(client);
           }
         }
       } catch {

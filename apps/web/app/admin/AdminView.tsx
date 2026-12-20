@@ -2,6 +2,11 @@
 
 import { track } from "@screenbuff/analytics";
 import {
+  AUTOMATIC_CHECK_LABEL,
+  caseKindLabel,
+  CHECKS_DELAYED_COPY,
+  checksUsageLine,
+  type ChecksStatus,
   MOD_ACTION_LABELS,
   REASON_LABELS,
   STAFF_FAILED,
@@ -16,6 +21,7 @@ import { XStack, YStack } from "tamagui";
 import { createClient } from "../../lib/supabase/browser";
 import { Content } from "../components/Content";
 import { RelativeTime } from "../components/RelativeTime";
+import { TextLink } from "../components/TextLink";
 import { RecsPanel } from "./RecsPanel";
 
 const TABS = ["Queue", "Recent actions", "Recommendations"];
@@ -24,11 +30,14 @@ export function AdminView({
   queue,
   recent,
   counts,
+  checks,
 }: {
   queue: QueueCase[];
   recent: RecentAction[];
   /** Null when they couldn't be loaded: the lines are left out. */
   counts: { supporters: number; ideasUnderReview: number } | null;
+  /** How the automatic checks are doing. Null when there are none yet, or it couldn't be loaded. */
+  checks: ChecksStatus | null;
 }) {
   const router = useRouter();
   const [tab, setTab] = useState(TABS[0]!);
@@ -61,6 +70,16 @@ export function AdminView({
             <Body color="$textSoft">{`Ideas under review: ${counts.ideasUnderReview}`}</Body>
           </YStack>
         ) : null}
+        {checks ? (
+          <YStack gap={4}>
+            <Body color="$textSoft">{checksUsageLine(checks)}</Body>
+            {checks.delayed ? (
+              <Body role="status" color="$warning">
+                {CHECKS_DELAYED_COPY}
+              </Body>
+            ) : null}
+          </YStack>
+        ) : null}
         <Tabs items={TABS} value={tab} onChange={setTab} />
         {error ? (
           <Body role="alert" color="$danger">
@@ -71,14 +90,17 @@ export function AdminView({
           <section aria-label="Open cases">
             <YStack gap={12}>
               {queue.length === 0 ? (
-                <EmptyState title="Nothing to review">No open reports right now.</EmptyState>
+                <EmptyState title="Nothing to review">
+                  Nothing is waiting for you right now.
+                </EmptyState>
               ) : null}
               {queue.map((c) => (
                 <ModCaseCard
                   key={c.key}
-                  preview={c.preview || `(a ${c.kind} with no text)`}
+                  preview={c.preview || `(a ${caseKindLabel(c.kind)} with no text)`}
                   topReason={REASON_LABELS[c.topReason] ?? c.topReason}
                   reportCount={c.reportCount}
+                  source={c.automatic ? AUTOMATIC_CHECK_LABEL : undefined}
                   username={c.authorUsername ?? "unknown"}
                   onPress={() => router.push(`/admin/${encodeURIComponent(c.key)}`)}
                 />
@@ -105,12 +127,23 @@ export function AdminView({
                 >
                   <YStack flex={1} minWidth={0}>
                     <Body fontWeight="600">
-                      {`${label} @${a.username ?? "unknown"}${a.targetKind ? ` (${a.targetKind})` : ""}`}
+                      {`${label} @${a.username ?? "unknown"}${a.targetKind ? ` (${caseKindLabel(a.targetKind)})` : ""}`}
                     </Body>
+                    {a.preview ? (
+                      <Body color="$textSoft" numberOfLines={3}>
+                        {a.preview}
+                      </Body>
+                    ) : null}
                     <Body color="$textMuted" fontSize={13}>
+                      {a.automatic ? `${AUTOMATIC_CHECK_LABEL} · ` : ""}
                       {a.reason ? `${a.reason} · ` : ""}
                       <RelativeTime iso={a.createdAt} />
                     </Body>
+                    {a.checkId !== null ? (
+                      <TextLink href={`/admin/${encodeURIComponent(`check:${a.checkId}`)}`}>
+                        Open to add a strike
+                      </TextLink>
+                    ) : null}
                   </YStack>
                   {a.undoneAt ? (
                     <Body color="$textMuted">Undone</Body>

@@ -10,6 +10,7 @@ import {
   top5EditorPicks,
   type BestEpisode,
   type Log,
+  type myWaitingReviews,
   type RatingSummary,
   type SeasonWithEpisodes,
   type TitleCard,
@@ -31,7 +32,6 @@ import {
   PosterRow,
   Tabs,
   textLineHeight,
-  type Top5EditorEpisode,
   WhereToWatch,
 } from "@screenbuff/ui";
 import { useRouter } from "next/navigation";
@@ -53,6 +53,8 @@ export interface TitlePageProps {
   title: TitleDetail;
   rating: RatingSummary | null;
   reviews: TitleReview[];
+  /** Your own reviews of it that others can't see yet (myWaitingReviews). */
+  waitingReviews: ReturnType<typeof myWaitingReviews>;
   bestEpisodes: BestEpisode[];
   /** The signed-in person, or null. */
   viewerId: string | null;
@@ -94,6 +96,7 @@ export function TitlePage({
   title,
   rating,
   reviews,
+  waitingReviews,
   bestEpisodes,
   viewerId,
   myLogs,
@@ -114,7 +117,7 @@ export function TitlePage({
 
   // "You rated it 4.5" shows your latest rating of the whole title (not a single season).
   const { latest, myRating, showLog } = myTitleLogs(myLogs, tv);
-  const top5: Top5EditorEpisode[] = top5EditorPicks(title.seasons, myTop5, episodeCode);
+  const top5 = top5EditorPicks(title.seasons, myTop5, episodeCode);
 
   function openLog() {
     // Signed-out visitors sign in first.
@@ -243,7 +246,12 @@ export function TitlePage({
           <YStack gap={24}>
             <Tabs items={tabs} value={tab} onChange={setTab} />
             {tab === "Reviews" ? (
-              <ReviewsTab titleId={title.id} initial={reviews} viewerId={viewerId} />
+              <ReviewsTab
+                titleId={title.id}
+                initial={reviews}
+                waiting={waitingReviews}
+                viewerId={viewerId}
+              />
             ) : null}
             {tab === "Cast" ? <CastTab credits={title.credits} /> : null}
             {tab === "Episodes" ? (

@@ -1,3 +1,4 @@
+import { heldNotes, type HeldText, kickChecks } from "./checks";
 import type { ScreenbuffClient } from "./client";
 import { SAFETY_ERROR_COPY } from "./safety";
 
@@ -46,6 +47,8 @@ export type Idea = {
   createdAt: string;
   /** Posted by Screenbuff itself. */
   isTeam: boolean;
+  /** Set on your own idea while others can't see it (by withMyHeldIdeas). */
+  held?: HeldText | null;
 };
 
 /** Who an idea is from: "Screenbuff", "A former member" or "@username". */
@@ -59,6 +62,13 @@ export function ideaHasSupporterBadge(
   idea: Pick<Idea, "isTeam" | "authorUsername" | "authorSupporter">,
 ): boolean {
   return !idea.isTeam && idea.authorUsername !== null && idea.authorSupporter;
+}
+
+/** The lines on your own idea while others can't see it. An idea can't be edited after it's sent. */
+export function ideaHeldNotes(idea: Pick<Idea, "held">): string[] {
+  return idea.held?.state === "removed"
+    ? ["This idea was removed, so only you can see it."]
+    : heldNotes(idea.held);
 }
 
 /**
@@ -217,6 +227,7 @@ export async function suggestIdea(
     p_body: (details?.trim() || null) as string,
   });
   if (error) failIdea(error);
+  kickChecks(client);
   return data;
 }
 

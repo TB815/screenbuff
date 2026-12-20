@@ -1,4 +1,5 @@
 // One review on its own page (/review/{log id}).
+import { HELD_COLUMNS, type HeldRow, type HeldText, readWithHeld, withMyHeldText } from "./checks";
 import type { ScreenbuffClient } from "./client";
 import {
   AUTHOR_COLUMNS,
@@ -17,6 +18,8 @@ export type ReviewDetail = {
   season: { season_number: number; name: string | null } | null;
   rating: number | null;
   review: string;
+  /** Set on your own review while others can't see it. Nobody can like or comment on it yet. */
+  held: HeldText | null;
   containsSpoilers: boolean;
   watchedOn: string;
   source: string;
@@ -45,23 +48,27 @@ export async function getReviewText(client: ScreenbuffClient, logId: number): Pr
   return review?.review ?? "This review isn't here anymore.";
 }
 
-/** One review, or null when the log doesn't exist, has no review, or isn't yours to see. */
+/**
+ * One review, or null when the log doesn't exist, has no review, or isn't yours to see. Your own
+ * shows while it waits to be checked; one that was removed isn't there.
+ */
 export async function getReview(
   client: ScreenbuffClient,
   logId: number,
 ): Promise<ReviewDetail | null> {
   const read = (authorColumns: string) =>
-    client
-      .from("logs")
-      .select(
-        `id, rating, review, contains_spoilers, watched_on, source,
+    readWithHeld(client, (held) =>
+      client
+        .from("logs")
+        .select(
+          `id, rating, review, contains_spoilers, watched_on, source,
        author:profiles!logs_user_id_fkey!inner(${authorColumns}),
        title:titles!inner(${TITLE_CARD_COLUMNS}),
-       season:seasons(season_number, name)`,
-      )
-      .eq("id", logId)
-      .not("review", "is", null)
-      .maybeSingle();
+       season:seasons(season_number, name)${held ? `, held:content_checks(${HELD_COLUMNS})` : ""}`,
+        )
+        .eq("id", logId)
+        .maybeSingle(),
+    );
   let result = await read(AUTHOR_COLUMNS);
   // Remove after piece 9 is live: the website goes live a few minutes before the database update
   // that adds the supporter column.
@@ -69,10 +76,11 @@ export async function getReview(
   const { data, error } = result;
   if (error) throw error;
   if (!data) return null;
-  const row = data as unknown as {
+  const { held, ...log } = data as unknown as {
     id: number;
     rating: number | null;
-    review: string;
+    review: string | null;
+    held?: HeldRow[];
     contains_spoilers: boolean;
     watched_on: string;
     source: string;
@@ -80,6 +88,8 @@ export async function getReview(
     title: TitleCard;
     season: ReviewDetail["season"];
   };
+  const row = withMyHeldText(log, "review", held);
+  if (row.review === null) return null;
 
   const me = await currentUserIdOrNull(client);
   const [likes, mine] = await Promise.all([
@@ -103,6 +113,7 @@ export async function getReview(
     season: row.season,
     rating: row.rating,
     review: row.review,
+    held: row.held,
     containsSpoilers: row.contains_spoilers,
     watchedOn: row.watched_on,
     source: row.source,

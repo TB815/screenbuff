@@ -6,12 +6,21 @@ import {
   ideaAuthorLabel,
   ideaErrorCopy,
   ideaHasSupporterBadge,
+  ideaHeldNotes,
   ideaStatusLabel,
   toggledIdeaVote,
   voteIdea,
   type Idea,
 } from "@screenbuff/db";
-import { Badge, Body, Heading, IconButton, IdeaStatusTag, IdeaVoteButton } from "@screenbuff/ui";
+import {
+  Badge,
+  Body,
+  Heading,
+  HeldNote,
+  IconButton,
+  IdeaStatusTag,
+  IdeaVoteButton,
+} from "@screenbuff/ui";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { XStack, YStack } from "tamagui";
@@ -121,6 +130,7 @@ export function IdeaView({
             {idea.body}
           </Body>
         ) : null}
+        <HeldNote lines={ideaHeldNotes(idea)} />
         {isStaff ? (
           <StaffTools
             idea={{ id: idea.id, status }}

@@ -5,6 +5,7 @@ import {
   logFromForm,
   logSheetStartsWithChoice,
   myTitleLogs,
+  myWaitingReviews,
   previousLogSummary,
   rewatchDefault,
   seasonLogFor,
@@ -12,6 +13,7 @@ import {
   seasonWatchToggle,
   showsTop5Coach,
   TOP5_PROBLEM_COPY,
+  top5EditorDraft,
   top5EditorPicks,
   top5Payload,
   watchedOnProblem,
@@ -267,5 +269,69 @@ describe("withLike", () => {
   });
   it("leaves the count alone when nothing changes", () => {
     expect(withLike(reviews, 2, true)).toEqual(reviews);
+  });
+});
+
+describe("held words in forms", () => {
+  const form = {
+    titleId: 1,
+    mediaType: "movie",
+    kind: "movie" as const,
+    watchedOn: "2026-12-01",
+    rating: 4,
+    review: "My words",
+    spoilers: false,
+    rewatch: false,
+    liked: false,
+    through: null,
+  };
+  const removed = { state: "removed" as const, text: "My words", needsSupport: false };
+
+  it("leaves the review out of an edit that didn't change it, so a waiting one keeps its place", () => {
+    expect(logFromForm(form, false, "My words").input.review).toBeUndefined();
+    expect(logFromForm({ ...form, review: "New" }, false, "My words").input.review).toBe("New");
+  });
+  it("still clears a review on purpose, and always sends a new log's", () => {
+    expect(logFromForm({ ...form, review: " " }, false, "My words").input.review).toBeNull();
+    expect(logFromForm(form, true, "My words").input.review).toBe("My words");
+    expect(logFromForm(form, false).input.review).toBe("My words");
+  });
+  it("opens the Top 5 editor with a removed note, which the page itself doesn't show", () => {
+    const pick = { id: 1, title: "Pilot", code: "S1 E1", note: null, held: removed };
+    expect(top5EditorDraft([pick])[0]?.note).toBe("My words");
+    expect(top5EditorDraft([{ ...pick, held: null }])[0]?.note).toBeNull();
+  });
+});
+
+describe("myWaitingReviews", () => {
+  const me = { id: "me", username: "ann", display_name: null, avatar_url: null, supporter: false };
+  const log = (over: object) =>
+    ({
+      id: 5,
+      user_id: "me",
+      kind: "movie",
+      rating: 4,
+      review: "My words",
+      contains_spoilers: false,
+      is_rewatch: false,
+      watched_on: "2026-12-01",
+      source: "app",
+      held: { state: "checking", text: "My words", needsSupport: false },
+      ...over,
+    }) as unknown as Log;
+
+  it("gives the title page your waiting reviews, with no likes yet", () => {
+    expect(myWaitingReviews([log({})], me)).toEqual([
+      expect.objectContaining({ log_id: 5, username: "ann", review: "My words", like_count: 0 }),
+    ]);
+  });
+  it("leaves out public, removed, season and empty ones", () => {
+    const logs = [
+      log({ held: null }),
+      log({ review: null, held: { state: "removed", text: "x", needsSupport: false } }),
+      log({ kind: "season" }),
+      log({ review: null, held: null }),
+    ];
+    expect(myWaitingReviews(logs, me)).toEqual([]);
   });
 });

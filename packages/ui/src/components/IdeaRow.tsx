@@ -6,6 +6,7 @@ import { fontSize, fontWeight, layout, radius } from "../tokens";
 import { Badge } from "./Badge";
 import { Body } from "./Body";
 import { focusRing } from "./focus";
+import { HeldNote } from "./HeldNote";
 import { Icon } from "./Icon";
 import { TextLink } from "./TextLink";
 
@@ -116,6 +117,8 @@ export interface IdeaRowProps extends IdeaVoteButtonProps {
   author: string;
   /** Shows the Supporter badge beside the author (ideaHasSupporterBadge in @screenbuff/db). */
   supporter?: boolean;
+  /** For your own idea while others can't see it (ideaHeldNotes in @screenbuff/db). */
+  notes?: string[];
 }
 
 /** One idea on the board: vote button, title, status and who suggested it. */
@@ -125,6 +128,7 @@ export function IdeaRow({
   status,
   author,
   supporter = false,
+  notes = [],
   ...vote
 }: IdeaRowProps) {
   return (
@@ -154,6 +158,7 @@ export function IdeaRow({
           </Body>
           {supporter ? <Badge kind="supporter" /> : null}
         </XStack>
+        <HeldNote lines={notes} />
       </YStack>
     </XStack>
   );

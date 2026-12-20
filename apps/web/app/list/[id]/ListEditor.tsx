@@ -3,6 +3,9 @@
 import { imageUrl, titlePath } from "@screenbuff/catalog";
 import {
   addSearchResultToList,
+  heldFormNotes,
+  heldFormText,
+  heldNotes,
   listErrorCopy,
   moveEntry,
   removeFromList,
@@ -126,6 +129,7 @@ export function ListEditor({
                   name: e.title.name,
                 })}
                 note={e.note}
+                notes={heldNotes(e.held)}
                 addedBy={collaborative ? e.addedBy : null}
                 editable={canEdit}
                 onMoveUp={i > 0 ? () => move(i, i - 1) : undefined}
@@ -141,7 +145,8 @@ export function ListEditor({
       {noteFor ? (
         <NoteDialog
           title={noteFor.title.name}
-          initial={noteFor.note}
+          initial={heldFormText(noteFor.note, noteFor.held)}
+          notes={heldFormNotes(noteFor.held)}
           onClose={() => setNoteFor(null)}
           onSave={async (note) => {
             await setListNote(createClient(), listId, noteFor.title.id, note);

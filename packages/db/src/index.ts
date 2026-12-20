@@ -4,6 +4,7 @@ export type { Database } from "./database.types";
 export { routeFor } from "./gate";
 export type { GateState } from "./gate";
 export * from "./catalog";
+export * from "./checks";
 export * from "./logs";
 export * from "./top5";
 export * from "./favorites";

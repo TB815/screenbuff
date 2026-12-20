@@ -1,7 +1,13 @@
 "use client";
 
 import { imageUrl, titlePath } from "@screenbuff/catalog";
-import { type DiaryEntry, mutedMatch, type TitleCard, watchedLabel } from "@screenbuff/db";
+import {
+  type DiaryEntry,
+  heldNotes,
+  mutedMatch,
+  type TitleCard,
+  watchedLabel,
+} from "@screenbuff/db";
 import { Body, EmptyState, Heading, Poster, ReviewCard } from "@screenbuff/ui";
 import { useState } from "react";
 import { XStack, YStack } from "tamagui";
@@ -129,10 +135,11 @@ export function ProfileTab({
                     text={r.review ?? ""}
                     spoiler={r.contains_spoilers}
                     imported={r.source === "import"}
-                    href={`/review/${r.id}`}
+                    href={r.held ? undefined : `/review/${r.id}`}
                     likes={0}
                     canLike={false}
                     mutedPhrase={mutedMatch(r.review ?? "", mutedWords)}
+                    notes={heldNotes(r.held)}
                     onReport={
                       signedIn && !isSelf
                         ? () =>

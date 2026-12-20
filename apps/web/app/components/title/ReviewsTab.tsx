@@ -3,8 +3,10 @@
 import { track } from "@screenbuff/analytics";
 import {
   getTitleReviews,
+  heldNotes,
   likeReview,
   mutedMatch,
+  type myWaitingReviews,
   REVIEWS_PAGE_SIZE,
   unlikeReview,
   type TitleReview,
@@ -21,15 +23,18 @@ import { ReportFlow, useMutedWords, type ReportSubject } from "../safety";
 
 /**
  * Reviews for a title, most liked first, 20 at a time. You can like other people's reviews
- * (signed out, the heart goes to sign-in); your own have no like button.
+ * (signed out, the heart goes to sign-in); your own have no like button. A review of yours that is
+ * still being checked comes first: only you can see it.
  */
 export function ReviewsTab({
   titleId,
   initial,
+  waiting,
   viewerId,
 }: {
   titleId: number;
   initial: TitleReview[];
+  waiting: ReturnType<typeof myWaitingReviews>;
   /** The signed-in person, or null. */
   viewerId: string | null;
 }) {
@@ -90,13 +95,19 @@ export function ReviewsTab({
     }
   }
 
-  if (reviews.length === 0) {
+  // One that was let through meanwhile is in both: then it's public, with its likes.
+  const listed = new Set(reviews.map((r) => r.log_id));
+  const shown = [
+    ...waiting.filter((r) => !listed.has(r.log_id)),
+    ...reviews.map((r) => ({ ...r, held: null })),
+  ];
+  if (shown.length === 0) {
     return <EmptyState title="No reviews yet">Be the first to say what you thought.</EmptyState>;
   }
   return (
     <YStack gap={24}>
       <Grid>
-        {reviews.map((r) => (
+        {shown.map((r) => (
           <ReviewCard
             key={r.log_id}
             author={r.display_name || `@${r.username}`}
@@ -107,12 +118,14 @@ export function ReviewsTab({
             text={r.review}
             spoiler={r.contains_spoilers}
             imported={r.source === "import"}
-            href={`/review/${r.log_id}`}
+            // Nobody can comment on it until it's checked.
+            href={r.held ? undefined : `/review/${r.log_id}`}
             likes={r.like_count}
             liked={r.liked_by_me}
             canLike={r.user_id !== viewerId}
             onLike={() => void toggleLike(r)}
             mutedPhrase={mutedMatch(r.review, mutedWords)}
+            notes={heldNotes(r.held)}
             onReport={
               viewerId && r.user_id !== viewerId
                 ? () =>

@@ -35,6 +35,25 @@ describe("validateListName", () => {
   });
 });
 
+describe("a list others can't see yet", () => {
+  const held = (state: "checking" | "staff" | "removed") => ({
+    state,
+    text: null,
+    needsSupport: false,
+  });
+  const list = { isRanked: true, isCollaborative: false };
+  it("says so on its card only once staff have to look, or it was removed", () => {
+    expect(listSummaryLabel({ ...list, held: null })).toBe("Ranked");
+    expect(listSummaryLabel({ ...list, held: held("checking") })).toBe("Ranked");
+    expect(listSummaryLabel({ ...list, held: held("staff") })).toBe(
+      "Ranked · Only you can see this while we check it.",
+    );
+    expect(listSummaryLabel({ ...list, held: held("removed") })).toBe(
+      "Ranked · Removed by Screenbuff",
+    );
+  });
+});
+
 describe("moveEntry", () => {
   it("moves an entry forward and backward", () => {
     expect(moveEntry([1, 2, 3], 0, 2)).toEqual([2, 3, 1]);

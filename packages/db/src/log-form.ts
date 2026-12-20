@@ -1,7 +1,9 @@
 // The logic behind the log sheet, the Top 5 editor and the episode list, shared by the web
 // (LogDialog, Top5Dialog, EpisodesTab, TitlePage) and the app (LogSheet, Top5Screen,
 // EpisodesTab, TitleScreen). Only the layout differs per platform.
-import type { SeasonWithEpisodes } from "./catalog";
+import type { SeasonWithEpisodes, TitleReview } from "./catalog";
+import { heldFormText, type HeldText } from "./checks";
+import type { UserRow } from "./current-user";
 import { formatRating } from "./rating";
 import { watchedLabel } from "./format";
 import type { Log, LogInput } from "./logs";
@@ -30,6 +32,38 @@ export function myTitleLogs(myLogs: readonly Log[], tv: boolean): MyTitleLogs {
     myRating: latest?.rating ?? null,
     showLog: tv ? (myLogs.find((log) => log.kind === "show") ?? null) : null,
   };
+}
+
+/**
+ * Your reviews of the whole title that others can't see yet, in the shape of the Reviews tab (which
+ * only lists public ones). Likes an earlier version may have aren't counted here.
+ */
+export function myWaitingReviews(
+  myLogs: readonly Log[],
+  me: Pick<UserRow, "id" | "username" | "display_name" | "avatar_url" | "supporter">,
+): (TitleReview & { held: HeldText })[] {
+  return myLogs.flatMap((log) => {
+    if (log.kind === "season" || log.review === null || !log.held) return [];
+    return [
+      {
+        log_id: log.id,
+        user_id: me.id,
+        username: me.username ?? "",
+        display_name: me.display_name ?? "",
+        avatar_url: me.avatar_url ?? "",
+        supporter: me.supporter ?? false,
+        rating: log.rating ?? 0,
+        review: log.review,
+        contains_spoilers: log.contains_spoilers,
+        is_rewatch: log.is_rewatch,
+        watched_on: log.watched_on,
+        source: log.source,
+        like_count: 0,
+        liked_by_me: false,
+        held: log.held,
+      },
+    ];
+  });
 }
 
 /** Your review of one season, which "Review this season" opens prefilled. */
@@ -120,11 +154,14 @@ export interface TitleLoggedEvent {
 /**
  * The form turned into what saveLog takes, and the analytics event to send once it's saved.
  * A blank review is no review, and "Contains spoilers" only counts when there's text.
- * `isNew` is false when editing a saved log: then `event` is null, so each log counts once.
+ * `isNew` is false when editing a saved log: then `event` is null, so each log counts once. Pass the
+ * review the form `opened` with: if it is still the same, it is left out of the save, so a review
+ * that is waiting to be checked keeps its place.
  */
 export function logFromForm(
   form: LogFormState,
   isNew: boolean,
+  opened?: string,
 ): { input: LogInput; event: TitleLoggedEvent | null } {
   const reviewed = form.review.trim().length > 0;
   const spoiler = reviewed && form.spoilers;
@@ -135,7 +172,7 @@ export function logFromForm(
       seasonId: form.seasonId,
       watchedOn: form.watchedOn,
       rating: form.rating,
-      review: reviewed ? form.review : null,
+      review: !isNew && form.review === opened ? undefined : reviewed ? form.review : null,
       containsSpoilers: spoiler,
       isRewatch: form.rewatch,
       liked: form.liked,
@@ -169,6 +206,8 @@ export interface Top5EditorPick {
   title: string;
   code: string;
   note: string | null;
+  /** Your own note that others can't see yet (or that was removed). */
+  held?: HeldText | null;
 }
 
 /** An episode's name, or "Episode 3" when TMDB has none. */
@@ -200,9 +239,20 @@ export function top5EditorPicks(
         title: episodeName(ep),
         code: code(ep.season_number, ep.episode_number),
         note: pick.note,
+        held: pick.held,
       },
     ];
   });
+}
+
+/**
+ * The picks as the editor opens with them: a note that was removed is in its field too, because
+ * saving replaces every note, and a blank one would erase it.
+ */
+export function top5EditorDraft<T extends Pick<Top5EditorPick, "note" | "held">>(
+  picks: readonly T[],
+): T[] {
+  return picks.map((p) => ({ ...p, note: heldFormText(p.note, p.held) || null }));
 }
 
 /** What saveTop5 takes: a blank note is no note. */

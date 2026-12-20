@@ -40,6 +40,14 @@ export function isMissingColumn(error: { code?: string }): boolean {
   return error.code === "42703" || error.code === "PGRST204";
 }
 
+/**
+ * True when the database doesn't have a function yet, for the same few minutes. Postgres says 42883
+ * (undefined function), PostgREST PGRST202 (not in the schema cache).
+ */
+export function isMissingFunction(error: { code?: string }): boolean {
+  return error.code === "PGRST202" || error.code === "42883";
+}
+
 /** True when a Supabase error is the database's "not allowed" (42501). */
 export function isForbidden(error: { code?: string; message: string }): boolean {
   return error.code === "42501" || error.message.includes("insufficient_privilege");

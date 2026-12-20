@@ -18,7 +18,26 @@ export default defineConfig({
     baseURL: `http://127.0.0.1:${PORT}`,
     trace: "retain-on-failure",
   },
-  projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
+  projects: [
+    {
+      name: "chromium",
+      use: { ...devices["Desktop Chrome"] },
+      testIgnore: /checks\.(spec|teardown)\.ts$/,
+    },
+    // The automatic checks are one switch for the whole local database, so these run by themselves once
+    // everything else is done, one at a time, and the switch is turned off again whatever happens.
+    // Only these: playwright test --project=checks --no-deps
+    {
+      name: "checks",
+      use: { ...devices["Desktop Chrome"] },
+      testMatch: /checks\.spec\.ts$/,
+      dependencies: ["chromium"],
+      teardown: "checks off",
+      fullyParallel: false,
+      workers: 1,
+    },
+    { name: "checks off", testMatch: /checks\.teardown\.ts$/ },
+  ],
   webServer: {
     command: `pnpm build && pnpm exec next start --port ${PORT}`,
     url: `http://127.0.0.1:${PORT}/api/health`,

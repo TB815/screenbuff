@@ -1,8 +1,20 @@
+import {
+  HELD_COLUMNS,
+  type HeldRow,
+  type HeldText,
+  kickChecks,
+  readWithHeld,
+  withMyHeldText,
+} from "./checks";
 import type { ScreenbuffClient } from "./client";
+import { safetyErrorFrom } from "./safety";
 import type { Database } from "./database.types";
 
 export type Top5Pick = { episodeId: number; note: string | null };
-export type Top5Row = Database["public"]["Tables"]["top5_picks"]["Row"];
+/** A pick. Your own `note` shows while it waits to be checked, and `held` says so. */
+export type Top5Row = Database["public"]["Tables"]["top5_picks"]["Row"] & {
+  held?: HeldText | null;
+};
 
 export type Top5Reason = "needs_review" | "wrong_show" | "duplicate" | "too_many";
 
@@ -48,19 +60,34 @@ export async function saveTop5(
   if (error) {
     const reason = reasonFromMessage(error.message);
     if (reason) throw new Top5Error(reason);
-    throw error;
+    throw safetyErrorFrom(error) ?? error;
   }
+  if (picks.some((p) => p.note)) kickChecks(client);
 }
 
 /** A show log's Top 5, in rank order. */
 export async function getTop5(client: ScreenbuffClient, logId: number): Promise<Top5Row[]> {
-  const { data, error } = await client
-    .from("top5_picks")
-    .select("*")
-    .eq("log_id", logId)
-    .order("rank");
+  // Read through the log, so the picks and your waiting notes come from the same moment.
+  const { data, error } = await readWithHeld(client, (held) =>
+    client
+      .from("logs")
+      .select(
+        `picks:top5_picks(*)${held ? `, held:content_checks(${HELD_COLUMNS}, episode_id)` : ""}`,
+      )
+      .eq("id", logId)
+      .order("rank", { referencedTable: "picks" })
+      .maybeSingle(),
+  );
   if (error) throw error;
-  return data;
+  const log = data as unknown as { picks: Top5Row[]; held?: HeldRow[] } | null;
+  return (log?.picks ?? []).map((pick) =>
+    withMyHeldText(
+      pick,
+      "note",
+      log?.held?.filter((h) => h.episode_id === pick.episode_id),
+      "top5_note",
+    ),
+  );
 }
 
 function reasonFromMessage(message: string): Top5Reason | null {

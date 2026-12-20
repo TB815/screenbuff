@@ -1,4 +1,4 @@
-import { getQueue, getRecent, getSupporterCounts, isStaff } from "@screenbuff/db";
+import { getChecksStatus, getQueue, getRecent, getSupporterCounts, isStaff } from "@screenbuff/db";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { createClient } from "../../lib/supabase/server";
@@ -12,11 +12,12 @@ export function generateMetadata(): Metadata {
 export default async function AdminPage() {
   const client = await createClient();
   if (!(await isStaff(client).catch(() => false))) notFound();
-  const [queue, recent, counts] = await Promise.all([
+  const [queue, recent, counts, checks] = await Promise.all([
     getQueue(client),
     getRecent(client),
     // Two lines of totals aren't worth losing the queue over.
     getSupporterCounts(client).catch(() => null),
+    getChecksStatus(client).catch(() => null),
   ]);
-  return <AdminView queue={queue} recent={recent} counts={counts} />;
+  return <AdminView queue={queue} recent={recent} counts={counts} checks={checks} />;
 }

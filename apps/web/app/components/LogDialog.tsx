@@ -3,6 +3,8 @@
 import { track } from "@screenbuff/analytics";
 import { imageUrl } from "@screenbuff/catalog";
 import {
+  heldFormNotes,
+  heldFormText,
   localToday,
   logBeingEdited,
   logFromForm,
@@ -21,6 +23,7 @@ import {
   Body,
   Button,
   fontFamilies,
+  HeldNote,
   IconButton,
   Poster,
   RatingInput,
@@ -135,7 +138,9 @@ function LogForm({
   const today = localToday();
   const [rating, setRating] = useState<number | null>(existing?.rating ?? null);
   const [watchedOn, setWatchedOn] = useState(existing?.watched_on ?? today);
-  const [review, setReview] = useState(existing?.review ?? "");
+  // Words that are still being checked, or were removed, are theirs too: a blank form would erase them.
+  const opened = heldFormText(existing?.review, existing?.held);
+  const [review, setReview] = useState(opened);
   const [spoilers, setSpoilers] = useState(existing?.contains_spoilers ?? false);
   const [rewatch, setRewatch] = useState(existing?.is_rewatch ?? rewatchDefault);
   const [liked, setLiked] = useState(existing?.liked ?? false);
@@ -168,6 +173,7 @@ function LogForm({
         through,
       },
       !existing,
+      opened,
     );
     try {
       const log = await saveLog(createClient(), input, existing?.id);
@@ -225,6 +231,7 @@ function LogForm({
         value={review}
         onChange={setReview}
       />
+      {review === opened ? <HeldNote lines={heldFormNotes(existing?.held)} /> : null}
       {hasText ? (
         <Switch label="Contains spoilers" checked={spoilers} onChange={setSpoilers} />
       ) : null}

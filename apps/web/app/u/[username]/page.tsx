@@ -10,6 +10,7 @@ import {
   getUserLists,
   getWatchlist,
   getWrappedYears,
+  heldNotes,
   tabFrom,
   usernameRedirect,
   WATCHLIST_PAGE_SIZE,
@@ -67,8 +68,9 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
   return previewMetadata(
     profilePreview(siteUrl(), {
       username: access.username,
-      displayName: open ? profile.display_name : null,
-      bio: open ? profile.bio : null,
+      // Your own words that are still being checked stay out of previews.
+      displayName: open && !profile.held?.displayName ? profile.display_name : null,
+      bio: open && !profile.held?.bio ? profile.bio : null,
       isPrivate: profile.is_private,
       visible,
       favoritesMedia,
@@ -109,6 +111,10 @@ export default async function ProfilePage({ params, searchParams }: Params) {
     displayName: profile.display_name,
     // Not just hidden: a private bio is never sent to someone who can't see the profile.
     bio: canSee ? profile.bio : null,
+    // On your own page: whether your name or bio is waiting for a person to check it.
+    heldNotes: [
+      ...new Set([...heldNotes(profile.held?.displayName), ...heldNotes(profile.held?.bio)]),
+    ],
     avatarUrl: profile.avatar_url,
     isPrivate: profile.is_private,
     supporter: profile.supporter ?? false,
@@ -168,7 +174,7 @@ export default async function ProfilePage({ params, searchParams }: Params) {
         <JsonLd
           data={profileLd(siteUrl(), {
             username: access.username,
-            displayName: profile.display_name,
+            displayName: profile.held?.displayName ? null : profile.display_name,
           })}
         />
       )}
