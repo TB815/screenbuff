@@ -1,8 +1,8 @@
 -- Automatic safety checks, part 1: new text is held until it is checked
 -- (docs/superpowers/specs/2026-12-19-automatic-checks-design.md).
 --  * Everything is switched off until check_settings.enabled is true. Off = exactly as before.
---  * Reviews, list notes, display names and bios: the words a person types go into content_checks
---    and the public column stays blank, so nothing that reads the column can show them.
+--  * Reviews, list notes, Top 5 notes, display names and bios: the words a person types go into
+--    content_checks and the public column stays blank, so nothing that reads the column can show them.
 --  * Comments, lists and ideas: the row is marked held_at, and only its author sees it.
 --  * Usernames are never held, because an account needs one. A new one is only queued for a check.
 --  * A person can read the words of their own that are waiting, and nothing else in the queue.
@@ -13,8 +13,11 @@
 -- Letting a comment, list or idea through: set held_at to null. Waiting notifications then go out by
 -- themselves, once.
 --
--- Backward-compatible: new tables and columns. Every function re-created here is its latest
--- definition with only the held rule added.
+-- Backward-compatible: new tables and columns. The functions re-created here are their latest
+-- definitions with the held rule added. Five change a little more, and say so where they are:
+-- idea_visible (always answers yes or no), comments_notify and list_collaborators_notify (the sending
+-- moved to functions of its own), save_top5 (compares each note with the one it replaces) and
+-- mod_undo (puts a name and bio back one at a time).
 
 -- ---------------------------------------------------------------- tables
 
@@ -38,7 +41,8 @@ create function public.check_target_key(
   p_comment_id bigint default null,
   p_list_id bigint default null,
   p_title_id bigint default null,
-  p_idea_id bigint default null
+  p_idea_id bigint default null,
+  p_episode_id bigint default null
 ) returns text
 language sql
 immutable
@@ -49,8 +53,25 @@ as $$
     when p_kind = 'comment' then 'comment:' || p_comment_id::text
     when p_kind = 'list' then 'list:' || p_list_id::text
     when p_kind = 'list_note' then 'list_note:' || p_list_id::text || ':' || p_title_id::text
+    when p_kind = 'top5_note' then 'top5_note:' || p_log_id::text || ':' || p_episode_id::text
     when p_kind = 'idea' then 'idea:' || p_idea_id::text
     when p_kind in ('display_name', 'bio', 'username') then p_kind || ':' || p_user::text
+  end
+$$;
+
+-- The longest text each kind may have: the same limits as the columns the text belongs to. Null for
+-- kinds that keep their text in their own row. Internal.
+create function public.held_text_limit(p_kind text) returns int
+language sql
+immutable
+set search_path = ''
+as $$
+  select case p_kind
+    when 'review' then 20000
+    when 'list_note' then 280
+    when 'top5_note' then 140
+    when 'display_name' then 50
+    when 'bio' then 300
   end
 $$;
 
@@ -59,7 +80,7 @@ $$;
 create table public.content_checks (
   id bigint generated always as identity primary key,
   kind text not null constraint content_checks_kind check (
-    kind in ('review', 'comment', 'list', 'list_note', 'display_name', 'bio', 'username', 'idea')
+    kind in ('review', 'comment', 'list', 'list_note', 'top5_note', 'display_name', 'bio', 'username', 'idea')
   ),
   -- Who wrote the text.
   user_id uuid not null references public.profiles (id) on delete cascade,
@@ -69,11 +90,16 @@ create table public.content_checks (
   -- Only for a list note: which title on the list it is about.
   title_id bigint null,
   idea_id bigint null references public.ideas (id) on delete cascade deferrable initially deferred,
+  -- Only for a Top 5 note: which of the log's picks it is about. Not linked to the pick itself, because
+  -- every save deletes and re-adds the picks: save_top5 drops the checks of picks that are gone.
+  episode_id bigint null,
   -- Goes up every time the text changes, so an answer about older text can't let newer text through.
   version int not null default 1,
-  -- The waiting words of a review, list note, display name or bio. Null for the other kinds, whose
-  -- text stays in its own row.
-  held_body text null,
+  -- The waiting words of a review, list note, Top 5 note, display name or bio. Null for the other
+  -- kinds, whose text stays in its own row.
+  held_body text null constraint content_checks_held_body_length check (
+    held_body is null or char_length(held_body) <= coalesce(public.held_text_limit(kind), -1)
+  ),
   status text not null default 'pending' constraint content_checks_status check (
     status in ('pending', 'needs_claude', 'needs_staff', 'approved', 'rejected')
   ),
@@ -87,7 +113,7 @@ create table public.content_checks (
   updated_at timestamptz not null default now(),
   -- Not null also means every kind must come with the thing it is about.
   target_key text not null generated always as (
-    public.check_target_key(kind, user_id, log_id, comment_id, list_id, title_id, idea_id)
+    public.check_target_key(kind, user_id, log_id, comment_id, list_id, title_id, idea_id, episode_id)
   ) stored constraint content_checks_one_per_target unique,
   -- A title taken off a list takes its waiting note with it.
   constraint content_checks_list_note_fkey foreign key (list_id, title_id)
@@ -124,7 +150,7 @@ create policy content_checks_select_own on public.content_checks
   for select to authenticated using (user_id = (select auth.uid()));
 
 revoke all on public.check_settings, public.content_checks from anon, authenticated;
-grant select (kind, log_id, comment_id, list_id, title_id, idea_id, held_body, status)
+grant select (kind, log_id, comment_id, list_id, title_id, idea_id, episode_id, held_body, status)
   on public.content_checks to authenticated;
 
 -- ---------------------------------------------------------------- helpers (all internal)
@@ -153,16 +179,17 @@ create function public.enqueue_check(
   p_comment_id bigint default null,
   p_list_id bigint default null,
   p_title_id bigint default null,
-  p_idea_id bigint default null
+  p_idea_id bigint default null,
+  p_episode_id bigint default null
 ) returns void
 language sql
 security definer
 set search_path = ''
 as $$
   insert into public.content_checks as c
-    (kind, user_id, held_body, log_id, comment_id, list_id, title_id, idea_id, priority)
+    (kind, user_id, held_body, log_id, comment_id, list_id, title_id, idea_id, episode_id, priority)
   values (
-    p_kind, p_user, p_held, p_log_id, p_comment_id, p_list_id, p_title_id, p_idea_id,
+    p_kind, p_user, p_held, p_log_id, p_comment_id, p_list_id, p_title_id, p_idea_id, p_episode_id,
     case when coalesce(pg_catalog.current_setting('screenbuff.importing', true), '') = 'on' then 1 else 0 end
   )
   on conflict (target_key) do update
@@ -186,14 +213,37 @@ create function public.drop_check(
   p_comment_id bigint default null,
   p_list_id bigint default null,
   p_title_id bigint default null,
-  p_idea_id bigint default null
+  p_idea_id bigint default null,
+  p_episode_id bigint default null
 ) returns void
 language sql
 security definer
 set search_path = ''
 as $$
   delete from public.content_checks c
-  where c.target_key = public.check_target_key(p_kind, p_user, p_log_id, p_comment_id, p_list_id, p_title_id, p_idea_id)
+  where c.target_key = public.check_target_key(
+    p_kind, p_user, p_log_id, p_comment_id, p_list_id, p_title_id, p_idea_id, p_episode_id)
+$$;
+
+-- The words of p_user that are waiting, or null.
+create function public.held_text(
+  p_kind text,
+  p_user uuid,
+  p_log_id bigint default null,
+  p_list_id bigint default null,
+  p_title_id bigint default null,
+  p_episode_id bigint default null
+) returns text
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select c.held_body
+  from public.content_checks c
+  where c.user_id = p_user
+    and c.target_key = public.check_target_key(
+      p_kind, p_user, p_log_id, null, p_list_id, p_title_id, null, p_episode_id)
 $$;
 
 -- Decides what the public column gets when someone writes p_new over p_old: the text itself, or null
@@ -205,36 +255,52 @@ create function public.hold_text(
   p_new text,
   p_log_id bigint default null,
   p_list_id bigint default null,
-  p_title_id bigint default null
+  p_title_id bigint default null,
+  p_episode_id bigint default null
 ) returns text
 language plpgsql
 security definer
 set search_path = ''
 as $$
+declare
+  v_table text;
+  v_constraint text;
 begin
   -- Checked text on its way back to its column.
   if coalesce(pg_catalog.current_setting('screenbuff.releasing', true), '') = 'on' then
     return p_new;
   end if;
-  -- The text was taken away: nothing is left to check.
-  if p_new is null or btrim(p_new, E' \t\r\n') = '' then
-    perform public.drop_check(p_kind, p_user, p_log_id, null, p_list_id, p_title_id);
-    return p_new;
-  end if;
-  -- The same words as before, whether public or still waiting.
+  -- The same words as before, already public.
   if p_new = p_old then
     return p_new;
   end if;
-  if not public.text_needs_check(p_user) then
-    perform public.drop_check(p_kind, p_user, p_log_id, null, p_list_id, p_title_id);
+  -- The text was taken away, or doesn't need a check: nothing is left to check.
+  if p_new is null or btrim(p_new, E' \t\r\n') = '' or not public.text_needs_check(p_user) then
+    perform public.drop_check(p_kind, p_user, p_log_id,
+      p_list_id => p_list_id, p_title_id => p_title_id, p_episode_id => p_episode_id);
     return p_new;
   end if;
-  if not exists (
-    select 1 from public.content_checks c
-    where c.target_key = public.check_target_key(p_kind, p_user, p_log_id, null, p_list_id, p_title_id)
-      and c.user_id = p_user and c.held_body = p_new
-  ) then
-    perform public.enqueue_check(p_kind, p_user, p_new, p_log_id, null, p_list_id, p_title_id);
+  -- The column's own length limit only sees the blank left behind, so it is applied here, with the
+  -- same error.
+  if char_length(p_new) > public.held_text_limit(p_kind) then
+    select t.tab, t.con into v_table, v_constraint
+    from (values
+      ('review', 'logs', 'logs_review_length'),
+      ('list_note', 'list_entries', 'list_entries_note_length'),
+      ('top5_note', 'top5_picks', 'top5_picks_note_check'),
+      ('display_name', 'profiles', 'profiles_display_name_length'),
+      ('bio', 'profiles', 'profiles_bio_length')
+    ) as t (kind, tab, con)
+    where t.kind = p_kind;
+    raise exception using
+      errcode = '23514',
+      message = format('new row for relation "%s" violates check constraint "%s"', v_table, v_constraint),
+      schema = 'public', table = v_table, constraint = v_constraint;
+  end if;
+  -- The same words that are already waiting keep their place.
+  if public.held_text(p_kind, p_user, p_log_id, p_list_id, p_title_id, p_episode_id) is distinct from p_new then
+    perform public.enqueue_check(p_kind, p_user, p_new, p_log_id,
+      p_list_id => p_list_id, p_title_id => p_title_id, p_episode_id => p_episode_id);
   end if;
   return null;
 end;
@@ -250,23 +316,9 @@ language plpgsql
 security definer
 set search_path = ''
 as $$
-declare
-  v_typed text := new.review;
-  v_held text;
 begin
-  if tg_op = 'INSERT' then
-    new.review := public.hold_text('review', new.user_id, null, v_typed, new.id);
-    return new;
-  end if;
-
-  select c.held_body into v_held from public.content_checks c where c.kind = 'review' and c.log_id = new.id;
-  new.review := public.hold_text('review', new.user_id, old.review, v_typed, new.id);
-  -- Waiting words that were replaced or taken away are an earlier version, like any other.
-  -- (logs_save_revision only sees the public column.)
-  if v_held is distinct from v_typed and v_held is not null then
-    insert into public.log_revisions (log_id, rating, review, contains_spoilers)
-    values (old.id, old.rating, v_held, old.contains_spoilers);
-  end if;
+  new.review := public.hold_text(
+    'review', new.user_id, case when tg_op = 'UPDATE' then old.review end, new.review, new.id);
   return new;
 end;
 $$;
@@ -425,23 +477,121 @@ create trigger list_entries_text_hold
   before insert or update of note on public.list_entries
   for each row execute function public.list_entries_text_hold();
 
--- ---------------------------------------------------------------- comments, lists, ideas
+-- ---------------------------------------------------------------- Top 5 notes
 
-create function public.comments_text_hold() returns trigger
+-- Same as 20261128000000_top5_favorites.sql, plus: a new or changed note waits for a check. Every save
+-- deletes and re-adds the picks, so each note is compared with the one its episode had before: moving
+-- an episode up or down changes nothing about its note. This is the only thing that writes picks.
+create or replace function public.save_top5(p_title_id bigint, p_picks jsonb) returns void
 language plpgsql
 security definer
 set search_path = ''
 as $$
+declare
+  uid uuid := auth.uid();
+  v_log_id bigint;
+  v_elem jsonb;
+  v_ids bigint[] := '{}';
+  v_notes text[] := '{}';
+  v_note text;
+  v_id bigint;
+  v_n int;
+  v_old jsonb;
 begin
-  if tg_op = 'UPDATE' and new.body = old.body then
-    return new;
+  if uid is null then
+    raise exception 'not_authenticated';
   end if;
-  if public.text_needs_check(new.author_id) then
+  if p_picks is null or jsonb_typeof(p_picks) is distinct from 'array' then
+    raise exception 'top5_invalid';
+  end if;
+
+  -- Lock the caller's show log so two saves can't interleave.
+  select l.id into v_log_id
+  from public.logs l
+  where l.user_id = uid and l.title_id = p_title_id and l.kind = 'show'
+  for update;
+  if v_log_id is null then
+    raise exception 'top5_needs_review';
+  end if;
+
+  v_n := jsonb_array_length(p_picks);
+  if v_n > 5 then
+    raise exception 'top5_too_many';
+  end if;
+
+  for v_elem in select * from jsonb_array_elements(p_picks) loop
+    if jsonb_typeof(v_elem) is distinct from 'object'
+       or (v_elem ->> 'episode_id') is null
+       or (v_elem ->> 'episode_id') !~ '^[0-9]{1,18}$'
+       or jsonb_typeof(v_elem -> 'episode_id') is distinct from 'number'
+       or jsonb_typeof(coalesce(v_elem -> 'note', 'null'::jsonb)) not in ('null', 'string') then
+      raise exception 'top5_invalid';
+    end if;
+    v_id := (v_elem ->> 'episode_id')::bigint;
+    v_note := nullif(btrim(v_elem ->> 'note', E' \t\r\n'), '');
+    if char_length(v_note) > 140 then
+      raise exception 'top5_note_too_long';
+    end if;
+    if v_id = any (v_ids) then
+      raise exception 'top5_duplicate';
+    end if;
+    v_ids := v_ids || v_id;
+    v_notes := v_notes || v_note;
+  end loop;
+
+  -- Every episode must belong to this show.
+  if (
+    select count(*) from public.episodes e where e.id = any (v_ids) and e.title_id = p_title_id
+  ) <> v_n then
+    raise exception 'top5_wrong_show';
+  end if;
+
+  -- The public notes before this save, by episode.
+  select coalesce(jsonb_object_agg(k.episode_id, k.note), '{}') into v_old
+  from public.top5_picks k where k.log_id = v_log_id;
+  -- Picks that are gone take their waiting notes with them.
+  delete from public.content_checks c
+    where c.kind = 'top5_note' and c.log_id = v_log_id and c.episode_id <> all (v_ids);
+
+  delete from public.top5_picks where log_id = v_log_id;
+  insert into public.top5_picks (log_id, rank, episode_id, note)
+  select v_log_id, i::smallint, v_ids[i],
+         public.hold_text('top5_note', uid, v_old ->> v_ids[i]::text, v_notes[i], v_log_id, p_episode_id => v_ids[i])
+  from generate_series(1, v_n) as i;
+end;
+$$;
+
+-- ---------------------------------------------------------------- comments, lists, ideas
+
+-- For all three tables. The arguments are the kind, then the columns that hold its text.
+create function public.row_text_hold() returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_kind text := tg_argv[0];
+  v_new jsonb := to_jsonb(new);
+  v_old jsonb;
+  v_user uuid := coalesce(v_new ->> 'author_id', v_new ->> 'owner_id')::uuid;
+  v_comment bigint := case when v_kind = 'comment' then new.id end;
+  v_list bigint := case when v_kind = 'list' then new.id end;
+  v_idea bigint := case when v_kind = 'idea' then new.id end;
+begin
+  if tg_op = 'UPDATE' then
+    v_old := to_jsonb(old);
+    if not exists (
+      select 1 from unnest(tg_argv[1:]) as col where v_new -> col is distinct from v_old -> col
+    ) then
+      return new;
+    end if;
+  end if;
+  if public.text_needs_check(v_user) then
     new.held_at := now();
-    perform public.enqueue_check('comment', new.author_id, p_comment_id => new.id);
+    perform public.enqueue_check(v_kind, v_user, null, null, v_comment, v_list, null, v_idea);
   else
     new.held_at := null;
-    perform public.drop_check('comment', new.author_id, p_comment_id => new.id);
+    perform public.drop_check(v_kind, v_user, null, v_comment, v_list, null, v_idea);
   end if;
   return new;
 end;
@@ -449,55 +599,13 @@ $$;
 
 create trigger comments_text_hold
   before insert or update of body on public.comments
-  for each row execute function public.comments_text_hold();
-
-create function public.lists_text_hold() returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
-begin
-  if tg_op = 'UPDATE' and new.name = old.name and new.description is not distinct from old.description then
-    return new;
-  end if;
-  if public.text_needs_check(new.owner_id) then
-    new.held_at := now();
-    perform public.enqueue_check('list', new.owner_id, p_list_id => new.id);
-  else
-    new.held_at := null;
-    perform public.drop_check('list', new.owner_id, p_list_id => new.id);
-  end if;
-  return new;
-end;
-$$;
-
+  for each row execute function public.row_text_hold('comment', 'body');
 create trigger lists_text_hold
   before insert or update of name, description on public.lists
-  for each row execute function public.lists_text_hold();
-
-create function public.ideas_text_hold() returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
-begin
-  if tg_op = 'UPDATE' and new.title = old.title and new.body is not distinct from old.body then
-    return new;
-  end if;
-  if public.text_needs_check(new.author_id) then
-    new.held_at := now();
-    perform public.enqueue_check('idea', new.author_id, p_idea_id => new.id);
-  else
-    new.held_at := null;
-    perform public.drop_check('idea', new.author_id, p_idea_id => new.id);
-  end if;
-  return new;
-end;
-$$;
-
+  for each row execute function public.row_text_hold('list', 'name', 'description');
 create trigger ideas_text_hold
   before insert or update of title, body on public.ideas
-  for each row execute function public.ideas_text_hold();
+  for each row execute function public.row_text_hold('idea', 'title', 'body');
 
 -- A moderator removed the row: its check goes, so no answer can let it through afterwards. Put back
 -- (undo) while it was still held: it waits for a check again. If checks are off by then, it shows.
@@ -539,6 +647,28 @@ create trigger ideas_text_hold_removed
   before update of removed_at on public.ideas
   for each row when (old.removed_at is distinct from new.removed_at)
   execute function public.removal_follow_check('idea');
+
+-- An idea outlives its author's account, without their name. One that is still held goes with the
+-- account instead: its check is deleted with the author, so nothing could ever let it through.
+-- Anything merged into it was already off the board with it, and stays off.
+create function public.profiles_delete_held_ideas() returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  update public.ideas i
+    set merged_into = null, removed_at = coalesce(i.removed_at, now())
+    from public.ideas h
+    where i.merged_into = h.id and h.author_id = old.id and h.held_at is not null;
+  delete from public.ideas i where i.author_id = old.id and i.held_at is not null;
+  return old;
+end;
+$$;
+
+create trigger profiles_delete_held_ideas
+  before delete on public.profiles
+  for each row execute function public.profiles_delete_held_ideas();
 
 -- ---------------------------------------------------------------- who sees a held comment
 
@@ -1024,6 +1154,11 @@ declare
   v_owner_notified boolean;
   v_mentioned uuid;
 begin
+  -- Waits for a check that is letting the list through right now, and makes one that starts later wait
+  -- for this, so one of the two always sends.
+  perform 1 from public.lists li
+    where li.id = (select c.list_id from public.comments c where c.id = p_comment_id)
+    for share;
   -- Marking it first means two calls at once can't both send.
   update public.comments c
     set notified_at = now()
@@ -1067,6 +1202,7 @@ begin
 end;
 $$;
 
+-- Was the whole of the sending; now it asks the function above, which waits for held comments.
 create or replace function public.comments_notify() returns trigger
 language plpgsql
 security definer
@@ -1087,6 +1223,10 @@ as $$
 declare
   v_owner uuid;
 begin
+  -- Waits for a check that is letting the list through right now, and makes one that starts later wait
+  -- for this, so one of the two always sends. (Stronger than "for share" on purpose:
+  -- invite_collaborator updates the list next, and two invites at once would block each other.)
+  perform 1 from public.lists li where li.id = p_list_id for no key update;
   update public.list_collaborators c
     set notified_at = now()
     from public.lists li
@@ -1100,6 +1240,7 @@ begin
 end;
 $$;
 
+-- The same for invites.
 create or replace function public.list_collaborators_notify() returns trigger
 language plpgsql
 security definer
@@ -1186,7 +1327,7 @@ begin
 
   v_current := case v_kind
     when 'review' then (
-      select jsonb_build_object('review', coalesce(l.review, (select ck.held_body from public.content_checks ck where ck.kind = 'review' and ck.log_id = l.id)), 'rating', l.rating, 'contains_spoilers', l.contains_spoilers,
+      select jsonb_build_object('review', coalesce(l.review, public.held_text('review', l.user_id, l.id)), 'rating', l.rating, 'contains_spoilers', l.contains_spoilers,
                                 'title_name', t.name,
                                 'removed', exists (select 1 from public.log_review_removals rr where rr.log_id = l.id))
       from public.logs l join public.titles t on t.id = l.title_id where l.id = v_num)
@@ -1200,8 +1341,8 @@ begin
       select jsonb_build_object('title', i.title, 'body', i.body, 'status', i.status, 'removed', i.removed_at is not null)
       from public.ideas i where i.id = v_num)
     when 'profile' then (
-      select jsonb_build_object('username', p.username::text, 'display_name', coalesce(p.display_name, (select ck.held_body from public.content_checks ck where ck.kind = 'display_name' and ck.user_id = p.id)),
-                                'bio', coalesce(p.bio, (select ck.held_body from public.content_checks ck where ck.kind = 'bio' and ck.user_id = p.id)))
+      select jsonb_build_object('username', p.username::text, 'display_name', coalesce(p.display_name, public.held_text('display_name', p.id)),
+                                'bio', coalesce(p.bio, public.held_text('bio', p.id)))
       from public.profiles p where p.id = v_user)
   end;
 
@@ -1302,13 +1443,12 @@ begin
   -- Remove. Nothing happens if the thing is already gone (deleted, or removed before).
   if coalesce(p_remove, false) then
     if v_kind = 'review' then
-      select jsonb_build_object('review', coalesce(l.review, ck.held_body), 'contains_spoilers', l.contains_spoilers)
+      select jsonb_build_object('review', coalesce(l.review, public.held_text('review', l.user_id, l.id)), 'contains_spoilers', l.contains_spoilers)
                || case when l.review is null then jsonb_build_object('held', true) else '{}'::jsonb end,
              'review of ' || t.name
         into v_snap, v_what
       from public.logs l join public.titles t on t.id = l.title_id
-      left join public.content_checks ck on ck.kind = 'review' and ck.log_id = l.id
-      where l.id = v_num and (l.review is not null or ck.held_body is not null)
+      where l.id = v_num and (l.review is not null or public.held_text('review', l.user_id, l.id) is not null)
       for update of l;
       if v_snap is not null then
         update public.logs set review = null where id = v_num;
@@ -1340,15 +1480,14 @@ begin
       end if;
     elsif v_kind = 'profile' then
       select jsonb_build_object('username', p.username::text, 'display_name', p.display_name, 'bio', p.bio)
-               || jsonb_strip_nulls(jsonb_build_object('held_display_name', cn.held_body, 'held_bio', cb.held_body)),
+               || jsonb_strip_nulls(jsonb_build_object(
+                 'held_display_name', public.held_text('display_name', p.id), 'held_bio', public.held_text('bio', p.id))),
              'profile name and bio'
         into v_snap, v_what
       from public.profiles p
-      left join public.content_checks cn on cn.kind = 'display_name' and cn.user_id = p.id
-      left join public.content_checks cb on cb.kind = 'bio' and cb.user_id = p.id
       where p.id = v_user and (p.username is not null or p.display_name is not null or p.bio is not null
-                               or cn.held_body is not null or cb.held_body is not null)
-      for update of p;
+                               or public.held_text('display_name', p.id) is not null or public.held_text('bio', p.id) is not null)
+      for update;
       if v_snap is not null then
         if v_snap ->> 'username' is not null then
           insert into public.reserved_usernames (name) values ((v_snap ->> 'username')::extensions.citext)
@@ -1428,7 +1567,8 @@ end;
 $$;
 
 -- Same as 20261218000002_idea_reports.sql, plus: text that was still held when it was removed goes
--- back to waiting for a check, rather than public. A name or bio the person has typed since stays.
+-- back to waiting for a check, rather than public. The name and bio are put back one at a time, so an
+-- undo can't wipe one the person has typed since.
 create or replace function public.mod_undo(p_action_id bigint) returns void
 language plpgsql
 security definer
@@ -1490,11 +1630,11 @@ begin
       update public.profiles p
         set display_name = coalesce(a.snapshot ->> 'display_name', case when not v_checks_on then a.snapshot ->> 'held_display_name' end)
         where p.id = a.target_user_id and p.display_name is null
-          and not exists (select 1 from public.content_checks ck where ck.kind = 'display_name' and ck.user_id = p.id);
+          and public.held_text('display_name', p.id) is null;
       update public.profiles p
         set bio = coalesce(a.snapshot ->> 'bio', case when not v_checks_on then a.snapshot ->> 'held_bio' end)
         where p.id = a.target_user_id and p.bio is null
-          and not exists (select 1 from public.content_checks ck where ck.kind = 'bio' and ck.user_id = p.id);
+          and public.held_text('bio', p.id) is null;
       if v_checks_on then
         perform public.enqueue_check(h.kind, p.id, h.body)
           from public.profiles p
@@ -1503,7 +1643,7 @@ begin
             ('bio', p.bio, a.snapshot ->> 'held_bio')
           ) as h (kind, shown, body)
           where p.id = a.target_user_id and h.shown is null and h.body is not null
-            and not exists (select 1 from public.content_checks ck where ck.kind = h.kind and ck.user_id = p.id);
+            and public.held_text(h.kind, p.id) is null;
       end if;
     end if;
   elsif a.action = 'limit' then
@@ -1603,10 +1743,7 @@ begin
       if found and v_existing.source <> 'import' then
         v_result := 'already_logged';
       elsif found then
-        v_waiting := exists (
-          select 1 from public.content_checks ck
-          where ck.kind = 'review' and ck.log_id = v_existing.id and ck.held_body is not null
-        );
+        v_waiting := public.held_text('review', uid, v_existing.id) is not null;
         if v_waiting then
           -- The review column is left out: naming it would drop the waiting text.
           if v_existing.rating is null and v_rating is not null then
@@ -1764,8 +1901,8 @@ begin
     'profile', (
       select jsonb_build_object(
         'username', p.username::text,
-        'display_name', coalesce(p.display_name, (select ck.held_body from public.content_checks ck where ck.kind = 'display_name' and ck.user_id = me)),
-        'bio', coalesce(p.bio, (select ck.held_body from public.content_checks ck where ck.kind = 'bio' and ck.user_id = me)),
+        'display_name', coalesce(p.display_name, public.held_text('display_name', me)),
+        'bio', coalesce(p.bio, public.held_text('bio', me)),
         'is_private', p.is_private,
         'joined', p.created_at
       )
@@ -1783,7 +1920,7 @@ begin
         'season_number', s.season_number,
         'watched_through_season', l.watched_through_season,
         'rating', l.rating,
-        'review', coalesce(l.review, (select ck.held_body from public.content_checks ck where ck.kind = 'review' and ck.log_id = l.id and ck.user_id = me)),
+        'review', coalesce(l.review, public.held_text('review', me, l.id)),
         'contains_spoilers', l.contains_spoilers,
         'is_rewatch', l.is_rewatch,
         'liked', l.liked,
@@ -1809,7 +1946,7 @@ begin
             'season', e.season_number,
             'episode', e.episode_number,
             'episode_name', e.name,
-            'note', k.note
+            'note', coalesce(k.note, public.held_text('top5_note', me, l.id, p_episode_id => k.episode_id))
           ) order by k.rank)
           from public.top5_picks k
           join public.episodes e on e.id = k.episode_id
@@ -1868,8 +2005,7 @@ begin
             'tmdb_id', t.tmdb_id,
             'note', coalesce(
               case when e.added_by = me then e.note end,
-              (select ck.held_body from public.content_checks ck
-               where ck.kind = 'list_note' and ck.list_id = e.list_id and ck.title_id = e.title_id and ck.user_id = me)
+              public.held_text('list_note', me, p_list_id => e.list_id, p_title_id => e.title_id)
             ),
             'added_at', e.added_at
           ) order by e.position)
@@ -2031,18 +2167,19 @@ $$;
 
 -- Called only by the triggers and functions above. (Re-created functions keep their grants.)
 revoke execute on function
-  public.check_target_key(text, uuid, bigint, bigint, bigint, bigint, bigint),
+  public.check_target_key(text, uuid, bigint, bigint, bigint, bigint, bigint, bigint),
+  public.held_text_limit(text),
   public.text_needs_check(uuid),
-  public.enqueue_check(text, uuid, text, bigint, bigint, bigint, bigint, bigint),
-  public.drop_check(text, uuid, bigint, bigint, bigint, bigint, bigint),
-  public.hold_text(text, uuid, text, text, bigint, bigint, bigint),
+  public.enqueue_check(text, uuid, text, bigint, bigint, bigint, bigint, bigint, bigint),
+  public.drop_check(text, uuid, bigint, bigint, bigint, bigint, bigint, bigint),
+  public.held_text(text, uuid, bigint, bigint, bigint, bigint),
+  public.hold_text(text, uuid, text, text, bigint, bigint, bigint, bigint),
   public.logs_text_hold(),
   public.profiles_text_hold(),
   public.profiles_username_check(),
+  public.profiles_delete_held_ideas(),
   public.list_entries_text_hold(),
-  public.comments_text_hold(),
-  public.lists_text_hold(),
-  public.ideas_text_hold(),
+  public.row_text_hold(),
   public.removal_follow_check(),
   public.comment_send_notifications(bigint),
   public.list_invite_send(bigint, uuid),

@@ -156,8 +156,8 @@ update public.logs set review = 'CH held review two' where id = public.ch_id('lo
 reset role;
 select is((select row(version, held_body, status)::text from public.ch_check('review', public.ch_id('log'))),
   row(2, 'CH held review two', 'pending')::text, 'edited_held_text: new version, new text');
-select is((select count(*)::int from public.log_revisions where log_id = public.ch_id('log') and review = 'CH held review'), 1,
-  'edited_held_text: the earlier version is kept in the history');
+select is((select count(*)::int from public.log_revisions where log_id = public.ch_id('log') and review like 'CH held%'), 0,
+  'edited_held_text: waiting words that were replaced are not kept');
 update public.content_checks set status = 'needs_staff', attempts = 4, lease_until = now(), reason = 'spam', shown_early = true
   where log_id = public.ch_id('log');
 set local role authenticated;
@@ -209,6 +209,41 @@ update public.logs set review = '   ' where id = public.ch_id('off_log');
 select is((select count(*)::int from public.content_checks where log_id = public.ch_id('off_log')), 0, 'clearing_text_drops_check: review');
 update public.profiles set display_name = null where id = auth.uid();
 select is((select count(*)::int from public.content_checks where kind = 'display_name'), 0, 'clearing_text_drops_check: display name');
+
+-- ---------------------------------------------------------------- length_limits
+-- The column only ever sees the blank, so the limit has to be applied before the text is put aside.
+-- Same error as with checks off.
+select lives_ok($$update public.logs set review = repeat('r', 20000) where id = public.ch_id('off_log')$$, 'length_limits: review at the limit');
+select throws_ok($$update public.logs set review = repeat('r', 20001) where id = public.ch_id('off_log')$$, '23514',
+  'new row for relation "logs" violates check constraint "logs_review_length"', 'length_limits: review one over');
+select lives_ok($$update public.profiles set display_name = repeat('d', 50) where id = auth.uid()$$, 'length_limits: display name at the limit');
+select throws_ok($$update public.profiles set display_name = repeat('d', 51) where id = auth.uid()$$, '23514',
+  'new row for relation "profiles" violates check constraint "profiles_display_name_length"', 'length_limits: display name one over');
+select lives_ok($$update public.profiles set bio = repeat('b', 300) where id = auth.uid()$$, 'length_limits: bio at the limit');
+select throws_ok($$update public.profiles set bio = repeat('b', 301) where id = auth.uid()$$, '23514',
+  'new row for relation "profiles" violates check constraint "profiles_bio_length"', 'length_limits: bio one over');
+select lives_ok($$select public.set_list_note(public.ch_id('off_list'), public.ch_id('m1'), repeat('n', 280))$$, 'length_limits: list note at the limit');
+select throws_ok($$select public.set_list_note(public.ch_id('off_list'), public.ch_id('m1'), repeat('n', 281))$$, '23514',
+  'new row for relation "list_entries" violates check constraint "list_entries_note_length"', 'length_limits: list note one over');
+select throws_ok($$select public.add_to_list(public.ch_id('off_list'), public.ch_id('m3'), repeat('n', 281))$$, '23514',
+  null, 'length_limits: list note one over, on a new title');
+reset role;
+do $$
+declare
+  v_constraint text;
+begin
+  update public.profiles set bio = repeat('b', 301) where id = 'c5000000-0000-0000-0000-000000000001';
+exception when check_violation then
+  get stacked diagnostics v_constraint = constraint_name;
+  perform set_config('ch.constraint', v_constraint, true);
+end;
+$$;
+select is(current_setting('ch.constraint', true), 'profiles_bio_length', 'length_limits: the error names the same constraint');
+select throws_ok($$update public.content_checks set held_body = repeat('b', 301) where kind = 'bio'$$, '23514', null,
+  'length_limits: the queue itself refuses over-long text');
+set local role authenticated;
+update public.logs set review = null where id = public.ch_id('off_log');
+update public.profiles set display_name = null, bio = null where id = auth.uid();
 
 -- ---------------------------------------------------------------- display name, bio, username
 update public.profiles set display_name = 'CH Secretname', bio = 'CH Secretbio' where id = auth.uid();
@@ -301,6 +336,63 @@ select public.remove_from_list(public.ch_id('list'), public.ch_id('m1'));
 reset role;
 select is((select count(*)::int from public.content_checks where kind = 'list_note' and list_id = public.ch_id('list')), 0,
   'list_note_held: gone with the title');
+
+-- ---------------------------------------------------------------- top5_note_held
+insert into ch select 'e' || e.episode_number, e.id from public.episodes e
+  where e.title_id = public.ch_id('show') and e.season_number = 1 and e.episode_number <= 3;
+-- Picks to save, from pairs of episode key and note.
+create function public.ch_picks(variadic p text[]) returns jsonb language sql stable as $$
+  select coalesce(jsonb_agg(jsonb_build_object('episode_id', public.ch_id(p[i]), 'note', p[i + 1]) order by i), '[]')
+  from generate_series(1, cardinality(p), 2) as i
+$$;
+grant execute on function public.ch_picks(text[]) to authenticated;
+-- The public picks in order, as "episode=note".
+create function public.ch_top5() returns text language sql stable as $$
+  select string_agg(c.k || '=' || coalesce(k.note, '-'), ', ' order by k.rank)
+  from public.top5_picks k join pg_temp.ch c on c.id = k.episode_id and c.k in ('e1', 'e2', 'e3')
+  where k.log_id = public.ch_id('show_log')
+$$;
+grant execute on function public.ch_top5() to authenticated, anon;
+
+update public.check_settings set enabled = false;
+set local role authenticated;
+select public.ch_as('c5000000-0000-0000-0000-000000000001');
+with x as (insert into public.logs (user_id, title_id, kind, rating) values (auth.uid(), public.ch_id('show'), 'show', 4) returning id)
+insert into ch select 'show_log', id from x;
+select public.save_top5(public.ch_id('show'), public.ch_picks('e1', 'CH one', 'e2', null));
+select is(public.ch_top5(), 'e1=CH one, e2=-', 'top5_note_held: off changes nothing');
+reset role;
+select is((select count(*)::int from public.content_checks where kind = 'top5_note'), 0, 'top5_note_held: off queues nothing');
+update public.check_settings set enabled = true;
+
+set local role authenticated;
+select public.save_top5(public.ch_id('show'), public.ch_picks('e2', 'CH two', 'e1', 'CH one'));
+select is(public.ch_top5(), 'e2=-, e1=CH one', 'top5_note_held: a new note is blank, and a reorder keeps the public one');
+select is((select row(kind, held_body, status)::text from public.content_checks where log_id = public.ch_id('show_log') and episode_id = public.ch_id('e2')),
+  row('top5_note', 'CH two', 'pending')::text, 'top5_note_held: its writer reads it');
+select is((select jsonb_path_query_array(public.export_my_data(), '$.top5[*].episodes[*].note')), '["CH two", "CH one"]'::jsonb,
+  'export_includes_held: Top 5 note');
+select public.ch_as('c5000000-0000-0000-0000-000000000002');
+select is(public.ch_top5(), 'e2=-, e1=CH one', 'top5_note_held: blank to others');
+select is((select count(*)::int from public.content_checks where kind = 'top5_note'), 0, 'top5_note_held: who can''t read the check');
+select public.ch_as('c5000000-0000-0000-0000-000000000001');
+select public.save_top5(public.ch_id('show'), public.ch_picks('e1', 'CH one', 'e3', null, 'e2', 'CH two'));
+select is(public.ch_top5(), 'e1=CH one, e3=-, e2=-', 'top5_note_held: still so after another reorder');
+reset role;
+select is((select string_agg(episode_id || ':' || version || ':' || held_body, ', ') from public.content_checks where kind = 'top5_note'),
+  public.ch_id('e2') || ':1:CH two', 'top5_note_held: a reorder keeps the waiting note and its version');
+set local role authenticated;
+select throws_ok($$select public.save_top5(public.ch_id('show'), public.ch_picks('e1', repeat('x', 141)))$$, 'P0001', 'top5_note_too_long',
+  'top5_note_held: one over the limit');
+select lives_ok($$select public.save_top5(public.ch_id('show'), public.ch_picks('e1', repeat('x', 140), 'e2', 'CH two'))$$, 'top5_note_held: at the limit');
+select is(public.ch_top5(), 'e1=-, e2=-', 'top5_note_held: a changed note is blank again');
+select public.save_top5(public.ch_id('show'), public.ch_picks('e1', null));
+select is((select count(*)::int from public.content_checks where kind = 'top5_note'), 0, 'top5_note_held: gone with its pick, or when cleared');
+select public.save_top5(public.ch_id('show'), public.ch_picks('e1', 'CH three'));
+select is((select count(*)::int from public.content_checks where kind = 'top5_note'), 1, 'top5_note_held: one waiting again');
+delete from public.logs where id = public.ch_id('show_log');
+select is((select count(*)::int from public.content_checks where kind = 'top5_note'), 0, 'top5_note_held: gone with the log');
+reset role;
 
 -- ---------------------------------------------------------------- comment_held, held_comment_notifies_nobody
 set local role authenticated;
@@ -399,13 +491,13 @@ select throws_ok($$select * from public.check_settings$$, '42501', null, 'cannot
 select throws_ok($$update public.check_settings set enabled = false$$, '42501', null, 'cannot_bypass: change the settings');
 reset role;
 select is((
-  select count(*)::int from unnest(array['enqueue_check', 'drop_check', 'hold_text', 'text_needs_check', 'check_target_key',
+  select count(*)::int from unnest(array['enqueue_check', 'drop_check', 'hold_text', 'held_text', 'held_text_limit', 'text_needs_check', 'check_target_key',
     'comment_send_notifications', 'list_invite_send', 'logs_text_hold', 'list_entries_text_hold', 'profiles_text_hold',
-    'profiles_username_check', 'comments_text_hold', 'lists_text_hold', 'ideas_text_hold', 'removal_follow_check',
+    'profiles_username_check', 'profiles_delete_held_ideas', 'row_text_hold', 'removal_follow_check',
     'comments_released', 'lists_released']) as n
   join pg_proc p on p.proname = n and p.pronamespace = 'public'::regnamespace
-  where not has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute')), 17,
-  'cannot_bypass: none of the 17 inner functions can be called');
+  where not has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute')), 18,
+  'cannot_bypass: none of the 18 inner functions can be called');
 
 -- ---------------------------------------------------------------- staff_not_held
 set local role authenticated;
@@ -528,6 +620,21 @@ select is((select review from public.logs where user_id = auth.uid() and kind = 
 select is((select count(*)::int from public.content_checks where kind = 'review'), 0,
   'switched_off_again: the old held text can''t replace it');
 reset role;
+
+-- ---------------------------------------------------------------- deleted_author_ideas
+-- Bob leaves with one public idea and one held idea. Cat's idea was merged into the held one.
+insert into public.ideas (author_id, title) values ('c5000000-0000-0000-0000-000000000002', 'CH bob public');
+update public.check_settings set enabled = true;
+insert into public.ideas (author_id, title) values ('c5000000-0000-0000-0000-000000000002', 'CH bob held');
+update public.check_settings set enabled = false;
+insert into public.ideas (author_id, title, merged_into)
+select 'c5000000-0000-0000-0000-000000000003', 'CH cat merged', i.id from public.ideas i where i.title = 'CH bob held';
+delete from auth.users where id = 'c5000000-0000-0000-0000-000000000002';
+select is((select count(*)::int from public.ideas where title = 'CH bob held'), 0, 'deleted_author_ideas: a held idea goes with the account');
+select is((select row(author_id, held_at, removed_at)::text from public.ideas where title = 'CH bob public'),
+  row(null::uuid, null::timestamptz, null::timestamptz)::text, 'deleted_author_ideas: a public one stays, without its author');
+select is((select merged_into is null and removed_at is not null from public.ideas where title = 'CH cat merged'), true,
+  'deleted_author_ideas: one merged into it stays off the board');
 
 -- ---------------------------------------------------------------- targets_exist
 -- Every check points at something real (the links are only tested at the end), and goes with it.

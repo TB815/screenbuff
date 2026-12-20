@@ -197,14 +197,14 @@ isOneToOne: false
                   ]
                 },"content_checks": {
                   Row: {
-                    "attempts": number,"comment_id": number | null,"created_at": string,"held_body": string | null,"id": number,"idea_id": number | null,"kind": string,"lease_until": string | null,"list_id": number | null,"log_id": number | null,"priority": number,"reason": string | null,"shown_early": boolean,"status": string,"target_key": string,"title_id": number | null,"updated_at": string,"user_id": string,"version": number
+                    "attempts": number,"comment_id": number | null,"created_at": string,"episode_id": number | null,"held_body": string | null,"id": number,"idea_id": number | null,"kind": string,"lease_until": string | null,"list_id": number | null,"log_id": number | null,"priority": number,"reason": string | null,"shown_early": boolean,"status": string,"target_key": string,"title_id": number | null,"updated_at": string,"user_id": string,"version": number
                   }
                   ComputedFields: never
                   Insert: {
-                    "attempts"?: number,"comment_id"?: number | null,"created_at"?: string,"held_body"?: string | null,"id"?: never,"idea_id"?: number | null,"kind": string,"lease_until"?: string | null,"list_id"?: number | null,"log_id"?: number | null,"priority"?: number,"reason"?: string | null,"shown_early"?: boolean,"status"?: string,"target_key"?: never,"title_id"?: number | null,"updated_at"?: string,"user_id": string,"version"?: number
+                    "attempts"?: number,"comment_id"?: number | null,"created_at"?: string,"episode_id"?: number | null,"held_body"?: string | null,"id"?: never,"idea_id"?: number | null,"kind": string,"lease_until"?: string | null,"list_id"?: number | null,"log_id"?: number | null,"priority"?: number,"reason"?: string | null,"shown_early"?: boolean,"status"?: string,"target_key"?: never,"title_id"?: number | null,"updated_at"?: string,"user_id": string,"version"?: number
                   }
                   Update: {
-                    "attempts"?: number,"comment_id"?: number | null,"created_at"?: string,"held_body"?: string | null,"id"?: never,"idea_id"?: number | null,"kind"?: string,"lease_until"?: string | null,"list_id"?: number | null,"log_id"?: number | null,"priority"?: number,"reason"?: string | null,"shown_early"?: boolean,"status"?: string,"target_key"?: never,"title_id"?: number | null,"updated_at"?: string,"user_id"?: string,"version"?: number
+                    "attempts"?: number,"comment_id"?: number | null,"created_at"?: string,"episode_id"?: number | null,"held_body"?: string | null,"id"?: never,"idea_id"?: number | null,"kind"?: string,"lease_until"?: string | null,"list_id"?: number | null,"log_id"?: number | null,"priority"?: number,"reason"?: string | null,"shown_early"?: boolean,"status"?: string,"target_key"?: never,"title_id"?: number | null,"updated_at"?: string,"user_id"?: string,"version"?: number
                   }
                   Relationships: [
                     {
@@ -1400,7 +1400,7 @@ isOneToOne: false
 { Args: { "stubs": Json }; Returns: number[]
                            },
 "check_target_key":
-{ Args: { "p_comment_id"?: number,"p_idea_id"?: number,"p_kind": string,"p_list_id"?: number,"p_log_id"?: number,"p_title_id"?: number,"p_user": string }; Returns: string
+{ Args: { "p_comment_id"?: number,"p_episode_id"?: number,"p_idea_id"?: number,"p_kind": string,"p_list_id"?: number,"p_log_id"?: number,"p_title_id"?: number,"p_user": string }; Returns: string
                            },
 "claim_import_job":
 { Args: { "p_job"?: number,"p_lease_seconds"?: number }; Returns: number
@@ -1460,10 +1460,10 @@ isOneToOne: false
 { Args: Record<PropertyKey, never>; Returns: undefined
                            },
 "drop_check":
-{ Args: { "p_comment_id"?: number,"p_idea_id"?: number,"p_kind": string,"p_list_id"?: number,"p_log_id"?: number,"p_title_id"?: number,"p_user": string }; Returns: undefined
+{ Args: { "p_comment_id"?: number,"p_episode_id"?: number,"p_idea_id"?: number,"p_kind": string,"p_list_id"?: number,"p_log_id"?: number,"p_title_id"?: number,"p_user": string }; Returns: undefined
                            },
 "enqueue_check":
-{ Args: { "p_comment_id"?: number,"p_held"?: string,"p_idea_id"?: number,"p_kind": string,"p_list_id"?: number,"p_log_id"?: number,"p_title_id"?: number,"p_user": string }; Returns: undefined
+{ Args: { "p_comment_id"?: number,"p_episode_id"?: number,"p_held"?: string,"p_idea_id"?: number,"p_kind": string,"p_list_id"?: number,"p_log_id"?: number,"p_title_id"?: number,"p_user": string }; Returns: undefined
                            },
 "entry_count":
 { Args: { "": Database["public"]['Tables']["lists"]['Row'] }; Returns: { error: true } & "the function public.entry_count with parameter or with a single unnamed json/jsonb parameter, but no matches were found in the schema cache"
@@ -1501,11 +1501,17 @@ isOneToOne: false
 "has_billing_account":
 { Args: Record<PropertyKey, never>; Returns: boolean
                            },
+"held_text":
+{ Args: { "p_episode_id"?: number,"p_kind": string,"p_list_id"?: number,"p_log_id"?: number,"p_title_id"?: number,"p_user": string }; Returns: string
+                           },
+"held_text_limit":
+{ Args: { "p_kind": string }; Returns: number
+                           },
 "hide_comment":
 { Args: { "p_comment_id": number,"p_hidden": boolean }; Returns: undefined
                            },
 "hold_text":
-{ Args: { "p_kind": string,"p_list_id"?: number,"p_log_id"?: number,"p_new": string,"p_old": string,"p_title_id"?: number,"p_user": string }; Returns: string
+{ Args: { "p_episode_id"?: number,"p_kind": string,"p_list_id"?: number,"p_log_id"?: number,"p_new": string,"p_old": string,"p_title_id"?: number,"p_user": string }; Returns: string
                            },
 "idea_visible":
 { Args: { "p_idea": Omit<Database["public"]['Tables']["ideas"]['Row'], Database["public"]['Tables']["ideas"]['ComputedFields']>,"p_viewer": string }; Returns: boolean
