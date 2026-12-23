@@ -211,9 +211,9 @@ isOneToOne: false
                   ]
                 },"content_checks": {
                   Row: {
-                    "attempts": number,"busy_retries": number,"comment_id": number | null,"created_at": string,"episode_id": number | null,"held_body": string | null,"id": number,"idea_id": number | null,"kind": string,"lease_until": string | null,"list_id": number | null,"log_id": number | null,"needs_support": boolean,"priority": number,"reason": string | null,"shown_early": boolean,"status": string,"target_key": string,"title_id": number | null,"updated_at": string,"user_id": string,"version": number,"check_approve": undefined | null,"check_auto_removal": number | null,"check_body": string | null,"check_context": Json | null,"check_hide": undefined | null,"check_show": undefined | null,"check_tries_used": boolean | null
+                    "attempts": number,"busy_retries": number,"comment_id": number | null,"created_at": string,"episode_id": number | null,"held_body": string | null,"id": number,"idea_id": number | null,"kind": string,"lease_until": string | null,"list_id": number | null,"log_id": number | null,"needs_support": boolean,"priority": number,"reason": string | null,"shown_early": boolean,"status": string,"target_key": string,"title_id": number | null,"updated_at": string,"user_id": string,"version": number,"check_approve": undefined | null,"check_auto_removal": number | null,"check_body": string | null,"check_context": Json | null,"check_has_strike": boolean | null,"check_hidden": boolean | null,"check_hide": undefined | null,"check_show": undefined | null,"check_tries_used": boolean | null
                   }
-                  ComputedFields: "check_approve" | "check_auto_removal" | "check_body" | "check_context" | "check_hide" | "check_show" | "check_tries_used"
+                  ComputedFields: "check_approve" | "check_auto_removal" | "check_body" | "check_context" | "check_has_strike" | "check_hidden" | "check_hide" | "check_show" | "check_tries_used"
                   Insert: {
                     "attempts"?: number,"busy_retries"?: number,"comment_id"?: number | null,"created_at"?: string,"episode_id"?: number | null,"held_body"?: string | null,"id"?: never,"idea_id"?: number | null,"kind": string,"lease_until"?: string | null,"list_id"?: number | null,"log_id"?: number | null,"needs_support"?: never,"priority"?: number,"reason"?: string | null,"shown_early"?: boolean,"status"?: string,"target_key"?: never,"title_id"?: number | null,"updated_at"?: string,"user_id": string,"version"?: number
                   }
@@ -1425,6 +1425,12 @@ isOneToOne: false
 "check_context":
 { Args: { "p_check": Omit<Database["public"]['Tables']["content_checks"]['Row'], Database["public"]['Tables']["content_checks"]['ComputedFields']> }; Returns: Json
                            },
+"check_has_strike":
+{ Args: { "p_check": Omit<Database["public"]['Tables']["content_checks"]['Row'], Database["public"]['Tables']["content_checks"]['ComputedFields']> }; Returns: boolean
+                           },
+"check_hidden":
+{ Args: { "p_check": Omit<Database["public"]['Tables']["content_checks"]['Row'], Database["public"]['Tables']["content_checks"]['ComputedFields']> }; Returns: boolean
+                           },
 "check_hide":
 { Args: { "p_check": Omit<Database["public"]['Tables']["content_checks"]['Row'], Database["public"]['Tables']["content_checks"]['ComputedFields']> }; Returns: undefined
                            },
@@ -1664,7 +1670,7 @@ isOneToOne: false
                            },
 "list_ideas":
 { Args: { "p_limit"?: number,"p_offset"?: number,"p_tab": string }; Returns: {
-              "author_supporter": boolean,"author_username": string,"body": string,"created_at": string,"id": number,"is_team": boolean,"status": string,"title": string,"voted": boolean,"votes": number
+              "author_supporter": boolean,"author_username": string,"body": string,"created_at": string,"held": boolean,"id": number,"is_team": boolean,"status": string,"title": string,"voted": boolean,"votes": number
             }[]
                            },
 "list_invite_send":

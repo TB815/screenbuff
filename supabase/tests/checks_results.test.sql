@@ -496,6 +496,8 @@ create temp table s as select held_body as t, id, version from public.content_ch
 select is((select row(c #>> '{current_content,text}', c #>> '{check,reason}', (c #>> '{check,version}')::int = s.version, c -> 'reports', c #>> '{target,kind}', c #>> '{author,open_cases}')::text
     from s, lateral public.mod_case('check:' || s.id) c where s.t = 'CR unsure one'),
   row('CR unsure one', 'spam', true, '[]'::jsonb, 'review', '2')::text, 'staff_case: the case');
+select is((select row(c -> 'hidden', c -> 'hidden_parts', c -> 'open_parts')::text from s, lateral public.mod_case('check:' || s.id) c where s.t = 'CR unsure one'),
+  row('true'::jsonb, '[]'::jsonb, '[]'::jsonb)::text, 'case_hidden: a waiting review');
 select throws_ok($$select public.mod_case('check:0')$$, 'P0001', 'case_not_found', 'staff_case: no such case');
 select throws_ok($$select public.mod_check_decide((select id from s where t = 'CR unsure one'), true, null, 99)$$, 'P0001', 'case_not_found',
   'staff_case: not if the text changed since staff opened it');
@@ -517,7 +519,64 @@ select is(public.cr_text('s3'), 'CR at risk', 'risk_ranks_top_no_notice: approve
 select public.cr_as(1);
 select throws_ok($$select public.mod_check_decide(1, true, null, 1)$$, '42501', null, 'staff_case: staff only');
 select throws_ok($$select public.mod_checks_status()$$, '42501', null, 'staff_case: staff only, the status too');
+select throws_ok($$select public.mod_case('check:' || (select id from s where t = 'CR at risk'))$$, '42501', null, 'case_hidden: staff only, even about your own');
 select public.cr_as(null);
+
+-- ---------------------------------------------------------------- case_hidden
+-- Everything of ann's is reported while it is public. Then a check opens on it, first without hiding it.
+select public.cr_review('ch', 1, 'CR case review');
+select public.cr_as(1);
+insert into cr values ('ch_list', public.create_list('CR case list', null, false, false));
+insert into cr values ('ch_com', public.post_comment(public.cr_id('r1'), null, 'CR case comment'));
+insert into cr values ('ch_idea', public.suggest_idea('CR case idea', null));
+select public.cr_as(null);
+update public.profiles set display_name = 'CR case name', bio = 'CR case bio' where id = public.cr_uid(1);
+create temp table ch as select id, target_key, kind from public.content_checks
+  where log_id = public.cr_id('ch') or list_id = public.cr_id('ch_list') or comment_id = public.cr_id('ch_com') or idea_id = public.cr_id('ch_idea')
+     or (user_id = public.cr_uid(1) and kind in ('display_name', 'bio'));
+grant select on ch to authenticated;
+select is((select count(*)::int from ch), 6, 'case_hidden: six checks');
+select public.checks_finish(k.id, k.version, 'approve', null) from public.content_checks k join ch using (id);
+select public.cr_as(3);
+select public.report_content(split_part(k, ':', 1), split_part(k, ':', 2), 'spam', null)
+  from (select distinct case when kind in ('display_name', 'bio') then 'profile:cr_anna' else target_key end as k from ch) x;
+select public.cr_as(4);
+create function public.cr_hidden() returns text language sql stable as $$
+  select string_agg(split_part(k, ':', 1) || '=' || (public.mod_case(k) ->> 'hidden'), ',' order by k)
+  from (select distinct case when kind in ('display_name', 'bio') then 'profile:' || public.cr_uid(1) else target_key end as k from ch) x $$;
+create function public.cr_parts() returns text language sql stable as $$
+  select concat_ws(' ', c -> 'hidden_parts', c -> 'open_parts') from public.mod_case('profile:' || public.cr_uid(1)) c $$;
+select is(public.cr_hidden(), 'comment=false,idea=false,list=false,profile=false,review=false', 'case_hidden: nothing when all is approved');
+select is(public.cr_parts(), '[] []', 'case_hidden: no parts either');
+update public.content_checks set status = 'needs_staff' where id in (select id from ch);
+select is(public.cr_hidden(), 'comment=false,idea=false,list=false,profile=false,review=false', 'case_hidden: a check on something public does not make it hidden');
+select is(public.cr_parts(), '[] ["bio", "display_name"]', 'case_hidden: the open checks on a public profile');
+select is((select string_agg(distinct public.mod_case('check:' || id) ->> 'hidden', ',') from ch), 'false', 'case_hidden: the check''s own case says public too');
+select public.cr_as(1);
+update public.logs set review = 'CR case review two' where id = public.cr_id('ch');
+select public.update_list(public.cr_id('ch_list'), 'CR case list two', null, false, false);
+update public.profiles set bio = 'CR case bio two' where id = public.cr_uid(1);
+select public.cr_as(null);
+update public.comments set held_at = now() where id = public.cr_id('ch_com');
+update public.ideas set held_at = now() where id = public.cr_id('ch_idea');
+select public.cr_as(4);
+select is((select string_agg(k.status, ',' order by k.status) from public.content_checks k join ch using (id) where k.kind in ('review', 'list', 'bio')), 'pending,pending,pending',
+  'case_hidden: new words wait for the quick check');
+select is(public.cr_hidden(), 'comment=true,idea=true,list=true,profile=true,review=true', 'case_hidden: hidden, whatever the check is waiting for');
+select is(public.cr_parts(), '["bio"] ["display_name"]', 'case_hidden: which part of the profile');
+update public.content_checks set status = 'needs_claude' where id in (select id from ch) and kind = 'review';
+select is(public.mod_case('review:' || public.cr_id('ch')) ->> 'hidden', 'true', 'case_hidden: and while Claude has it');
+update public.content_checks set status = 'needs_staff' where id in (select id from ch);
+select is((select string_agg(kind || '=' || (public.mod_case('check:' || id) ->> 'hidden'), ',' order by kind) from ch),
+  'bio=true,comment=true,display_name=false,idea=true,list=true,review=true', 'case_hidden: the same in the checks'' own cases');
+select is(public.mod_case('check:' || (select id from ch where kind = 'bio')) -> 'hidden_parts', '["bio"]'::jsonb, 'case_hidden: a bio''s own case names it');
+select public.cr_as(null);
+delete from public.reports where target_user_id = public.cr_uid(1) and target_kind in ('comment', 'idea', 'list', 'profile') or log_id = public.cr_id('ch');
+delete from public.logs where id = public.cr_id('ch');
+delete from public.lists where id = public.cr_id('ch_list');
+delete from public.comments where id = public.cr_id('ch_com');
+delete from public.ideas where id = public.cr_id('ch_idea');
+delete from public.content_checks where id in (select id from ch);
 
 -- ---------------------------------------------------------------- dismissing_restores_auto_reject
 -- Reported while it was public, then refused by the checks. Staff dismiss the report: the words are fine.
@@ -527,7 +586,8 @@ select public.cr_as(null);
 update public.content_checks set status = 'pending' where log_id in (public.cr_id('s1'), public.cr_id('s2'));
 select public.checks_finish(id, version, 'reject', 'spam') from public.content_checks where log_id in (public.cr_id('s1'), public.cr_id('s2'));
 select public.cr_as(4);
-select is(public.mod_case('review:' || public.cr_id('s1')) #>> '{check,status}', 'rejected', 'dismissing_restores_auto_reject: the case says it is hidden');
+select is(public.mod_case('review:' || public.cr_id('s1')) #>> '{check,status}', 'rejected', 'dismissing_restores_auto_reject: the case says the checks refused it');
+select is(public.mod_case('review:' || public.cr_id('s1')) ->> 'hidden', 'true', 'dismissing_restores_auto_reject: and that it is hidden');
 select public.mod_dismiss('review:' || public.cr_id('s1'));
 select is(public.cr_text('s1'), 'CR unsure one', 'dismissing_restores_auto_reject: public again');
 select is((select count(*)::int from public.moderation_actions where check_id = public.cr_cid('s1') and automatic and undone_at is null), 0,
@@ -549,6 +609,8 @@ select is((select row(staff_id, action, target_kind, reason, automatic)::text fr
   row(public.cr_uid(4), 'warn', 'review', 'spam', false)::text, 'strikes: recorded under the moderator');
 select is((select string_agg(status, ',') from public.reports where log_id = public.cr_id('s2')), 'actioned', 'strikes: settles the reports');
 select throws_ok($$select public.cr_dec(public.cr_cid('s2'), false, null, 'warn')$$, 'P0001', 'case_not_found', 'strikes: not twice for one text');
+select is((select row(count(*), count(check_id))::text from public.mod_recent(50) where automatic and undone_at is null and preview = 'CR unsure two'),
+  row(1, 0)::text, 'strikes: so Recent actions no longer offers one');
 select public.cr_as(null);
 select public.cr_review('k1', 1, 'CR strike me'), public.cr_review('k2', 1, 'CR ban me');
 select public.checks_finish(id, version, 'staff', 'harassment') from public.content_checks where log_id in (public.cr_id('k1'), public.cr_id('k2'));
@@ -754,8 +816,8 @@ select is((select string_agg(f, ', ') from unnest(array[
 select is((select count(*)::int from pg_proc p
   where p.pronamespace = 'public'::regnamespace
     and p.proname in ('check_body', 'check_context', 'check_report_reason', 'report_text', 'mod_removal_notice', 'check_lock', 'check_write',
-                      'check_show', 'check_hide', 'check_approve', 'check_reject', 'check_to_staff', 'mod_strike')
-    and not has_function_privilege('anon', p.oid, 'execute') and not has_function_privilege('authenticated', p.oid, 'execute')), 13,
+                      'check_show', 'check_hide', 'check_approve', 'check_reject', 'check_to_staff', 'mod_strike', 'check_hidden', 'check_has_strike')
+    and not has_function_privilege('anon', p.oid, 'execute') and not has_function_privilege('authenticated', p.oid, 'execute')), 15,
   'clients_cannot_call: nor the inner steps');
 select is((select string_agg(f, ', ') from unnest(array['mod_check_decide(bigint,boolean,text,int,text)', 'mod_checks_status()', 'mod_recent(int)']) f
   where has_function_privilege('anon', 'public.' || f, 'execute') or not has_function_privilege('authenticated', 'public.' || f, 'execute')), null,

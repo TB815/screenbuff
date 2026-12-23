@@ -65,6 +65,21 @@ as $$
   end)
 $$;
 
+-- Whether others can't see the text: the words are put aside, or the comment, list or idea is held. An
+-- open check alone doesn't say so, because older posts stay public while someone looks at them.
+create function public.check_hidden(p_check public.content_checks) returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select p_check.held_body is not null or coalesce(case p_check.kind
+    when 'comment' then (select m.held_at is not null from public.comments m where m.id = p_check.comment_id)
+    when 'list' then (select li.held_at is not null from public.lists li where li.id = p_check.list_id)
+    when 'idea' then (select i.held_at is not null from public.ideas i where i.id = p_check.idea_id)
+  end, false)
+$$;
+
 -- What the text is about, for whoever judges it: the title's name, year and type, and the text a
 -- comment answers (left out while that is hidden itself). Never who wrote anything.
 create function public.check_context(p_check public.content_checks) returns jsonb
@@ -260,6 +275,20 @@ as $$
     and (a.snapshot ->> 'version')::int = p_check.version
   order by a.id desc
   limit 1
+$$;
+
+-- Whether staff gave a strike for exactly these words, and it still stands.
+create function public.check_has_strike(p_check public.content_checks) returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select exists (
+    select 1 from public.moderation_actions a
+    where a.check_id = p_check.id and a.target_user_id = p_check.user_id and a.undone_at is null
+      and a.action in ('warn', 'limit', 'suspend', 'ban') and (a.snapshot ->> 'version')::int = p_check.version
+  )
 $$;
 
 -- Adds a strike: warn, limit (7 days), suspend (14 days) or ban. Returns the action's id and the
@@ -946,12 +975,7 @@ begin
     raise exception 'case_not_found';
   end if;
   if v_check.status <> 'needs_staff' and (
-    p_strike is null or public.check_auto_removal(v_check) is null
-    or exists (
-      select 1 from public.moderation_actions a
-      where a.check_id = v_check.id and a.target_user_id = v_check.user_id and a.undone_at is null
-        and a.action in ('warn', 'limit', 'suspend', 'ban') and (a.snapshot ->> 'version')::int = v_check.version
-    )
+    p_strike is null or public.check_auto_removal(v_check) is null or public.check_has_strike(v_check)
   ) then
     raise exception 'case_not_found';
   end if;
@@ -1105,7 +1129,9 @@ $$;
 -- Same as 20261220000000_checks_hold.sql, plus: 'check:<id>' cases, for checks that wait for staff and
 -- for what the checks removed by themselves. The text and what it is about are in current_content and
 -- snapshot, and any open reports on the same post in reports. For every case, check is how the post's
--- own check stands (null if it has none): status 'rejected' means the post is hidden.
+-- own check stands (null if it has none). hidden: whether a check keeps it from everyone but its author.
+-- A profile has a check for each part, so hidden_parts names the hidden ones (display_name, bio) and
+-- open_parts those that are still public while their check is open.
 create or replace function public.mod_case(p_case_key text) returns jsonb
 language plpgsql
 stable
@@ -1120,6 +1146,8 @@ declare
   v_strikes int;
   v_current jsonb;
   v_check public.content_checks;
+  v_hidden_parts jsonb;
+  v_open_parts jsonb;
   -- Which reports belong to the case.
   v_report_kind text := v_kind;
   v_report_key text := v_key;
@@ -1171,6 +1199,15 @@ begin
     when 'check' then jsonb_build_object('text', public.check_body(v_check)) || public.check_context(v_check)
   end;
 
+  select coalesce(jsonb_agg(x.kind order by x.kind) filter (where x.hidden), '[]'),
+         coalesce(jsonb_agg(x.kind order by x.kind) filter (where not x.hidden and x.status in ('pending', 'needs_claude', 'needs_staff')), '[]')
+    into v_hidden_parts, v_open_parts
+  from (
+    select k.kind, k.status, public.check_hidden(k) as hidden
+    from public.content_checks k
+    where k.user_id = v_user and k.kind in ('display_name', 'bio') and (v_kind = 'profile' or k.id = v_check.id)
+  ) x;
+
   select count(*)::int into v_strikes
   from public.moderation_actions m
   where m.target_user_id = v_user
@@ -1189,6 +1226,9 @@ begin
     ) end,
     'check', case when v_check.id is not null then
       jsonb_build_object('id', v_check.id, 'version', v_check.version, 'status', v_check.status, 'reason', v_check.reason) end,
+    'hidden', case when v_kind = 'profile' then v_hidden_parts <> '[]' else v_check.id is not null and public.check_hidden(v_check) end,
+    'hidden_parts', v_hidden_parts,
+    'open_parts', v_open_parts,
     'reports', coalesce((
       select jsonb_agg(jsonb_build_object(
         'reason', r.reason, 'note', r.note, 'reporter_username', rp.username::text, 'created_at', r.created_at
@@ -1397,8 +1437,8 @@ end;
 $$;
 
 -- Same as 20261211000001_moderation.sql, plus: whether the checks did it by themselves, and the hidden
--- text (its first 200 characters) while undoing would still bring it back. check_id is set when staff can
--- open what the checks removed as a case ('check:<id>'). New columns in the result mean it has to be
+-- text (its first 200 characters) while undoing would still bring it back. check_id is set while staff can
+-- add a strike to what the checks removed, by opening it as a case ('check:<id>'): once. New columns in the result mean it has to be
 -- dropped first.
 drop function public.mod_recent(int);
 create function public.mod_recent(p_limit int default 50)
@@ -1428,7 +1468,7 @@ begin
   select m.id, m.action, coalesce(p.username::text, m.snapshot ->> 'username'), m.target_kind, m.reason,
          m.created_at, m.undone_at, m.automatic,
          left(case when m.target_kind = 'username' then m.snapshot ->> 'username' else public.check_body(k) end, 200),
-         case when m.automatic and m.undone_at is null then k.id end
+         case when m.automatic and m.undone_at is null and not public.check_has_strike(k) then k.id end
   from public.moderation_actions m
   left join public.content_checks k
     on k.id = m.check_id and m.action = 'remove' and k.status = 'rejected' and k.version = (m.snapshot ->> 'version')::int
@@ -1575,6 +1615,8 @@ revoke execute on function
   public.check_tries_used(public.content_checks),
   public.check_reject(public.content_checks, text, uuid, text),
   public.check_auto_removal(public.content_checks),
+  public.check_hidden(public.content_checks),
+  public.check_has_strike(public.content_checks),
   public.mod_strike(uuid, uuid, text, text, text, bigint, int)
   from public, anon, authenticated;
 

@@ -4,6 +4,7 @@ import { track } from "@screenbuff/analytics";
 import {
   AUTOMATIC_CHECK_LABEL,
   caseKindLabel,
+  checkReasonLabel,
   CHECKS_DELAYED_COPY,
   checksUsageLine,
   type ChecksStatus,
@@ -136,7 +137,7 @@ export function AdminView({
                     ) : null}
                     <Body color="$textMuted" fontSize={13}>
                       {a.automatic ? `${AUTOMATIC_CHECK_LABEL} · ` : ""}
-                      {a.reason ? `${a.reason} · ` : ""}
+                      {a.reason ? `${checkReasonLabel(a.reason)} · ` : ""}
                       <RelativeTime iso={a.createdAt} />
                     </Body>
                     {a.checkId !== null ? (

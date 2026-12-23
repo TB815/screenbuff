@@ -1029,6 +1029,114 @@ as $$
      ), false)
 $$;
 
+-- Same as 20261218000001_ideas.sql, plus held: whether others can't see it yet. True only for its own
+-- author, false for everyone else. A new column in the result means it has to be dropped first.
+drop function public.list_ideas(text, int, int);
+create function public.list_ideas(p_tab text, p_limit int default 30, p_offset int default 0)
+returns table (
+  id bigint,
+  title text,
+  body text,
+  status text,
+  votes int,
+  voted boolean,
+  author_username text,
+  author_supporter boolean,
+  created_at timestamptz,
+  is_team boolean,
+  held boolean
+)
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  me uuid := auth.uid();
+  v_limit int := greatest(1, least(50, coalesce(p_limit, 30)));
+  v_offset int := greatest(0, coalesce(p_offset, 0));
+begin
+  if p_tab is null or p_tab not in ('top', 'new', 'planned', 'shipped') then
+    raise exception 'invalid_tab';
+  end if;
+
+  return query
+  select x.id, x.title, x.body, x.status, x.votes, x.voted, x.author_username, x.author_supporter, x.created_at, x.is_team, x.held
+  from (
+    select i.id, i.title, i.body, i.status,
+           (select count(*)::int from public.idea_votes v where v.idea_id = i.id) as votes,
+           coalesce(me is not null and exists (
+             select 1 from public.idea_votes v where v.idea_id = i.id and v.user_id = me), false) as voted,
+           a.username::text as author_username,
+           coalesce(a.supporter, false) as author_supporter,
+           i.created_at,
+           i.is_team,
+           coalesce(i.held_at is not null and i.author_id = me, false) as held,
+           i.updated_at
+    from public.ideas i
+    left join public.profiles a on a.id = i.author_id
+    where public.idea_visible(i, me)
+      and case p_tab
+            when 'planned' then i.status in ('planned', 'in_progress')
+            when 'shipped' then i.status = 'shipped'
+            else i.status not in ('shipped', 'declined')
+          end
+  ) x
+  order by
+    case when p_tab in ('top', 'planned') then x.votes end desc nulls last,
+    case when p_tab = 'shipped' then x.updated_at end desc nulls last,
+    x.created_at desc,
+    x.id desc
+  limit v_limit offset v_offset;
+end;
+$$;
+revoke execute on function public.list_ideas(text, int, int) from public;
+grant execute on function public.list_ideas(text, int, int) to anon, authenticated;
+
+-- Same as 20261218000001_ideas.sql, plus held, as in list_ideas.
+create or replace function public.get_idea(p_id bigint) returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  me uuid := auth.uid();
+  v_idea public.ideas;
+  v_author public.profiles;
+  v_check public.ideas;
+begin
+  select * into v_idea from public.ideas i where i.id = p_id;
+  if v_idea.id is null or v_idea.removed_at is not null then
+    return null;
+  end if;
+  v_check := v_idea;
+  v_check.merged_into := null;
+  if not public.idea_visible(v_check, me) then
+    return null;
+  end if;
+  if v_idea.merged_into is not null then
+    return jsonb_build_object('merged_into', v_idea.merged_into);
+  end if;
+
+  select * into v_author from public.profiles a where a.id = v_idea.author_id;
+  return jsonb_build_object(
+    'id', v_idea.id,
+    'title', v_idea.title,
+    'body', v_idea.body,
+    'status', v_idea.status,
+    'votes', (select count(*)::int from public.idea_votes v where v.idea_id = v_idea.id),
+    'voted', coalesce(me is not null and exists (
+      select 1 from public.idea_votes v where v.idea_id = v_idea.id and v.user_id = me), false),
+    'author_username', v_author.username::text,
+    'author_supporter', coalesce(v_author.supporter, false),
+    'created_at', v_idea.created_at,
+    'is_team', v_idea.is_team,
+    'held', coalesce(v_idea.held_at is not null and v_idea.author_id = me, false)
+  );
+end;
+$$;
+
 -- ---------------------------------------------------------------- reports
 
 -- Same as 20261218000002_idea_reports.sql, plus: a held list can't be reported. (Held reviews,

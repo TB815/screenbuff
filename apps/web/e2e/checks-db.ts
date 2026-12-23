@@ -44,6 +44,25 @@ export function setChecks(on: boolean): void {
   if (now !== (on ? "t" : "f")) throw new Error("Couldn't change the checks switch.");
 }
 
+/**
+ * Opens a check on a review or idea that is already public, the way older posts get theirs, and leaves
+ * it with staff. The post stays public.
+ */
+export function staffLookAt(kind: "review" | "idea", id: number, reason: "harassment" | "risk") {
+  if (!Number.isInteger(id)) throw new Error("Not an id.");
+  const [table, owner, target] =
+    kind === "review" ? ["logs", "user_id", "p_log_id"] : ["ideas", "author_id", "p_idea_id"];
+  sql(
+    `select public.enqueue_check('${kind}', x.${owner}, null, ${target} => x.id)
+     from public.${table} x where x.id = ${id}`,
+  );
+  const answered = sql(
+    `select public.checks_finish(k.id, k.version, 'staff', '${reason}')
+     from public.content_checks k where k.kind = '${kind}' and ${id} in (k.log_id, k.idea_id)`,
+  );
+  if (answered !== "t") throw new Error(`No open check on that ${kind} (${answered}).`);
+}
+
 type Kind = "review" | "comment" | "list" | "list_note" | "top5_note" | "display_name" | "bio";
 
 /** Answers everything of one kind that a person has waiting. Fails when there is nothing. */

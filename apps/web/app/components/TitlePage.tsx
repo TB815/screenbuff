@@ -10,7 +10,7 @@ import {
   top5EditorPicks,
   type BestEpisode,
   type Log,
-  type myWaitingReviews,
+  type myMarkedReviews,
   type RatingSummary,
   type SeasonWithEpisodes,
   type TitleCard,
@@ -53,8 +53,8 @@ export interface TitlePageProps {
   title: TitleDetail;
   rating: RatingSummary | null;
   reviews: TitleReview[];
-  /** Your own reviews of it that others can't see yet (myWaitingReviews). */
-  waitingReviews: ReturnType<typeof myWaitingReviews>;
+  /** Your own reviews of it that have a note for you or are still waiting (myMarkedReviews). */
+  myReviews: ReturnType<typeof myMarkedReviews>;
   bestEpisodes: BestEpisode[];
   /** The signed-in person, or null. */
   viewerId: string | null;
@@ -96,7 +96,7 @@ export function TitlePage({
   title,
   rating,
   reviews,
-  waitingReviews,
+  myReviews,
   bestEpisodes,
   viewerId,
   myLogs,
@@ -249,7 +249,7 @@ export function TitlePage({
               <ReviewsTab
                 titleId={title.id}
                 initial={reviews}
-                waiting={waitingReviews}
+                mine={myReviews}
                 viewerId={viewerId}
               />
             ) : null}

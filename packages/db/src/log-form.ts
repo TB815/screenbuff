@@ -2,7 +2,7 @@
 // (LogDialog, Top5Dialog, EpisodesTab, TitlePage) and the app (LogSheet, Top5Screen,
 // EpisodesTab, TitleScreen). Only the layout differs per platform.
 import type { SeasonWithEpisodes, TitleReview } from "./catalog";
-import { heldFormText, type HeldText } from "./checks";
+import { heldFormText, type HeldText, isHeld } from "./checks";
 import type { UserRow } from "./current-user";
 import { formatRating } from "./rating";
 import { watchedLabel } from "./format";
@@ -35,10 +35,10 @@ export function myTitleLogs(myLogs: readonly Log[], tv: boolean): MyTitleLogs {
 }
 
 /**
- * Your reviews of the whole title that others can't see yet, in the shape of the Reviews tab (which
- * only lists public ones). Likes an earlier version may have aren't counted here.
+ * Your reviews of the whole title that have something to tell you (`held`), in the shape of the Reviews
+ * tab. Likes an earlier version may have aren't counted here. Show them with withMyReviews.
  */
-export function myWaitingReviews(
+export function myMarkedReviews(
   myLogs: readonly Log[],
   me: Pick<UserRow, "id" | "username" | "display_name" | "avatar_url" | "supporter">,
 ): (TitleReview & { held: HeldText })[] {
@@ -243,6 +243,23 @@ export function top5EditorPicks(
       },
     ];
   });
+}
+
+/**
+ * The Reviews tab as you see it: your waiting reviews first (the public list doesn't have them), then
+ * the public ones. A review that was let through meanwhile is in both, and then only the public one
+ * counts. `mine` comes from myMarkedReviews.
+ */
+export function withMyReviews<T extends TitleReview>(
+  reviews: readonly T[],
+  mine: readonly (TitleReview & { held: HeldText })[],
+): (TitleReview & { held: HeldText | null })[] {
+  const listed = new Set(reviews.map((r) => r.log_id));
+  const marks = new Map(mine.filter((r) => !isHeld(r.held)).map((r) => [r.log_id, r.held]));
+  return [
+    ...mine.filter((r) => isHeld(r.held) && !listed.has(r.log_id)),
+    ...reviews.map((r) => ({ ...r, held: marks.get(r.log_id) ?? null })),
+  ];
 }
 
 /**

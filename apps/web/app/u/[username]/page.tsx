@@ -11,6 +11,7 @@ import {
   getWatchlist,
   getWrappedYears,
   heldNotes,
+  isHeld,
   tabFrom,
   usernameRedirect,
   WATCHLIST_PAGE_SIZE,
@@ -69,8 +70,8 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
     profilePreview(siteUrl(), {
       username: access.username,
       // Your own words that are still being checked stay out of previews.
-      displayName: open && !profile.held?.displayName ? profile.display_name : null,
-      bio: open && !profile.held?.bio ? profile.bio : null,
+      displayName: open && !isHeld(profile.held?.displayName) ? profile.display_name : null,
+      bio: open && !isHeld(profile.held?.bio) ? profile.bio : null,
       isPrivate: profile.is_private,
       visible,
       favoritesMedia,
@@ -174,7 +175,7 @@ export default async function ProfilePage({ params, searchParams }: Params) {
         <JsonLd
           data={profileLd(siteUrl(), {
             username: access.username,
-            displayName: profile.held?.displayName ? null : profile.display_name,
+            displayName: isHeld(profile.held?.displayName) ? null : profile.display_name,
           })}
         />
       )}

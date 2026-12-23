@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
-import type { SeasonWithEpisodes } from "./catalog";
+import type { SeasonWithEpisodes, TitleReview } from "./catalog";
 import {
   logBeingEdited,
   logFromForm,
   logSheetStartsWithChoice,
+  myMarkedReviews,
   myTitleLogs,
-  myWaitingReviews,
   previousLogSummary,
   rewatchDefault,
   seasonLogFor,
@@ -18,6 +18,7 @@ import {
   top5Payload,
   watchedOnProblem,
   withLike,
+  withMyReviews,
   type LogFormState,
 } from "./log-form";
 import type { Log } from "./logs";
@@ -303,7 +304,7 @@ describe("held words in forms", () => {
   });
 });
 
-describe("myWaitingReviews", () => {
+describe("your own reviews on a title page", () => {
   const me = { id: "me", username: "ann", display_name: null, avatar_url: null, supporter: false };
   const log = (over: object) =>
     ({
@@ -321,7 +322,7 @@ describe("myWaitingReviews", () => {
     }) as unknown as Log;
 
   it("gives the title page your waiting reviews, with no likes yet", () => {
-    expect(myWaitingReviews([log({})], me)).toEqual([
+    expect(withMyReviews([], myMarkedReviews([log({})], me))).toEqual([
       expect.objectContaining({ log_id: 5, username: "ann", review: "My words", like_count: 0 }),
     ]);
   });
@@ -332,6 +333,27 @@ describe("myWaitingReviews", () => {
       log({ kind: "season" }),
       log({ review: null, held: null }),
     ];
-    expect(myWaitingReviews(logs, me)).toEqual([]);
+    expect(withMyReviews([], myMarkedReviews(logs, me))).toEqual([]);
+  });
+
+  const listed = (id: number) => ({ log_id: id, review: "Public", like_count: 3 }) as TitleReview;
+  it("puts waiting ones first, once, and lets the public list win when one was approved", () => {
+    const mine = myMarkedReviews([log({})], me);
+    expect(withMyReviews([listed(9)], mine).map((r) => [r.log_id, r.held?.state])).toEqual([
+      [5, "checking"],
+      [9, undefined],
+    ]);
+    const approved = withMyReviews([listed(5)], mine);
+    expect(approved).toEqual([{ ...listed(5), held: null }]);
+  });
+  it("marks a public one whose author may be at risk, only where it is listed", () => {
+    const held = { state: "public" as const, text: null, needsSupport: true };
+    const mine = myMarkedReviews([log({ held })], me);
+    expect(withMyReviews([listed(9), listed(5)], mine)).toEqual([
+      { ...listed(9), held: null },
+      { ...listed(5), held },
+    ]);
+    // On a page of the list that isn't loaded yet.
+    expect(withMyReviews([listed(9)], mine)).toHaveLength(1);
   });
 });

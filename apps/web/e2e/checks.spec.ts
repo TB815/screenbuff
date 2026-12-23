@@ -11,10 +11,11 @@ import {
   must,
   SEED_STAFF,
   SEED_VETERAN,
+  seedDb,
   seedWindow,
   titleId,
 } from "./api";
-import { answerCheck, setChecks } from "./checks-db";
+import { answerCheck, setChecks, staffLookAt } from "./checks-db";
 import {
   AMELIE,
   cleanUpAccounts,
@@ -211,6 +212,53 @@ test("risk_shows_988_to_author", async ({ page }) => {
   await expect(page.getByText(/call or text 988/)).toBeVisible();
 });
 
+test("public_text_under_review", async ({ page, browser }) => {
+  // Written before the checks were on, so it is public, and stays so while staff look at it.
+  setChecks(false);
+  const { username } = await accounts.userOn(page);
+  const words = `Older words ${random()}`;
+  await reviewAmelie(page, words);
+  const db = await apiAs(page.context());
+  const title = `Older idea ${random()}`;
+  const idea = must(await db.rpc("suggest_idea", { p_title: title, p_body: "" })) as number;
+  setChecks(true);
+  const id = await myReviewId(page);
+  staffLookAt("review", id, "risk");
+  staffLookAt("idea", idea, "harassment");
+
+  // The author gets the 988 line, but isn't told that only they can see it.
+  for (const path of [AMELIE, `/review/${id}`, `/u/${username}`]) {
+    await open(page, path);
+    await expect(page.getByText(words)).toBeVisible();
+    await expect(page.getByText(/call or text 988/)).toBeVisible();
+    await expect(page.getByText(NOTE)).toHaveCount(0);
+  }
+  await open(page, `/review/${id}`);
+  await expect(page.getByRole("textbox", { name: /comment/i })).toBeVisible();
+  await open(page, `/ideas/${idea}`);
+  await expect(page.getByRole("heading", { name: title })).toBeVisible();
+  await expect(page.getByText(NOTE)).toHaveCount(0);
+  // Nobody else gets the line.
+  await asSomeoneElse(browser, async (other) => {
+    await open(other, `/review/${id}`);
+    await expect(other.getByText(words)).toBeVisible();
+    await expect(other.getByText(/988/)).toHaveCount(0);
+  });
+
+  const staff = await seedWindow(browser, SEED_STAFF);
+  try {
+    await open(staff.page, "/admin");
+    await staff.page
+      .getByRole("button", { name: new RegExp(`Automatic check, @${username}: .*${words}`) })
+      .click();
+    await expect(staff.page.getByText("This isn't hidden while you decide.")).toBeVisible();
+  } finally {
+    await staff.context.close();
+    // An idea outlives its author's account, so take it off the board here.
+    must(await (await seedDb(SEED_STAFF)).rpc("staff_remove_idea", { p_id: idea }));
+  }
+});
+
 test("rejected_shows_notice", async ({ page, browser }) => {
   const { username } = await accounts.userOn(page);
   const words = `Removed words ${random()}`;
@@ -242,10 +290,26 @@ test("rejected_shows_notice", async ({ page, browser }) => {
     await staff.page.getByRole("tab", { name: "Recent actions" }).click();
     const action = staff.page.getByRole("listitem").filter({ hasText: words });
     await expect(action.getByText(/Automatic check/)).toBeVisible();
-    await action.getByRole("link", { name: "Open to add a strike" }).click();
+    const strike = action.getByRole("link", { name: "Open to add a strike" });
+    await strike.click();
     await expect(staff.page.getByRole("button", { name: "Approve" })).toHaveCount(0);
+    // The same case open in a second tab, to try a second strike from.
+    const late = await staff.context.newPage();
+    await open(late, new URL(staff.page.url()).pathname);
     await staff.page.getByRole("button", { name: /^Warn/ }).click();
     await expect(staff.page).toHaveURL(/\/admin$/);
+    await staff.page.getByRole("tab", { name: "Recent actions" }).click();
+    await expect(action.first()).toBeVisible();
+    await expect(strike).toHaveCount(0);
+
+    const warn = late.getByRole("button", { name: /^(Warn|Limit)/ }).first();
+    await late.route("**/rest/v1/rpc/**", (route) => route.abort());
+    await warn.click();
+    await expect(late.getByText("That didn't work. Refresh and try again.")).toBeVisible();
+    await late.unroute("**/rest/v1/rpc/**");
+    await warn.click();
+    await expect(late.getByText("This already has a strike, so nothing was added.")).toBeVisible();
+    await expect(warn).toHaveCount(0);
   } finally {
     await staff.context.close();
   }

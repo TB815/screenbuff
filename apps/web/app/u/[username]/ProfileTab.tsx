@@ -4,6 +4,7 @@ import { imageUrl, titlePath } from "@screenbuff/catalog";
 import {
   type DiaryEntry,
   heldNotes,
+  isHeld,
   mutedMatch,
   type TitleCard,
   watchedLabel,
@@ -135,7 +136,7 @@ export function ProfileTab({
                     text={r.review ?? ""}
                     spoiler={r.contains_spoilers}
                     imported={r.source === "import"}
-                    href={r.held ? undefined : `/review/${r.id}`}
+                    href={isHeld(r.held) ? undefined : `/review/${r.id}`}
                     likes={0}
                     canLike={false}
                     mutedPhrase={mutedMatch(r.review ?? "", mutedWords)}

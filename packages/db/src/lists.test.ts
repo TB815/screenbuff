@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { ScreenbuffClient } from "./client";
-import { SafetyError } from "./safety";
+import { HELD_NOTE_COPY } from "./checks";
+import { CRISIS_LINE_COPY, SafetyError } from "./safety";
 import {
   sharedListLabel,
   createListWithTitle,
@@ -36,6 +37,15 @@ describe("validateListName", () => {
 });
 
 describe("a list others can't see yet", () => {
+  it("adds the 988 line, alone when others can still see the list", () => {
+    const risk = (state: "staff" | "public") => ({ state, text: null, needsSupport: true });
+    expect(listSummaryLabel({ ...list, held: risk("public") })).toBe(
+      `Ranked · ${CRISIS_LINE_COPY}`,
+    );
+    expect(listSummaryLabel({ ...list, held: risk("staff") })).toBe(
+      `Ranked · ${HELD_NOTE_COPY} · ${CRISIS_LINE_COPY}`,
+    );
+  });
   const held = (state: "checking" | "staff" | "removed") => ({
     state,
     text: null,

@@ -19,10 +19,13 @@ export default defineConfig({
     trace: "retain-on-failure",
   },
   projects: [
+    // A run that was cut short (Ctrl+C) can leave the checks on, and every other test expects them off.
+    { name: "checks off first", testMatch: /checks\.setup\.ts$/ },
     {
       name: "chromium",
       use: { ...devices["Desktop Chrome"] },
-      testIgnore: /checks\.(spec|teardown)\.ts$/,
+      testIgnore: /checks\.(spec|setup|teardown)\.ts$/,
+      dependencies: ["checks off first"],
     },
     // The automatic checks are one switch for the whole local database, so these run by themselves once
     // everything else is done, one at a time, and the switch is turned off again whatever happens.

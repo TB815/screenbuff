@@ -1,5 +1,6 @@
 // Staff only. Every function here is refused by the database for anyone who isn't staff.
 import type { ScreenbuffClient } from "./client";
+import { WAITING_STATUSES } from "./checks";
 import { isMissingFunction } from "./current-user";
 import { failSafety, REPORT_REASONS, type ReportReason } from "./safety";
 
@@ -77,9 +78,14 @@ export type ModCase = {
   suggestedAction: Strike;
   /** For `check:` cases, the check itself. For a reported post, its check if it has one. */
   check: CaseCheck | null;
-  /** Reported profiles: the parts that a check is hiding from everyone else. */
-  hiddenParts: ("display name" | "bio")[];
+  /** Whether a check keeps it from everyone but its author. The words above are shown to staff anyway. */
+  hidden: boolean;
+  /** On a profile (or a check of its name or bio): the parts that are hidden. */
+  hiddenParts: ProfilePart[];
+  /** And the parts whose check is still open while everyone can see them. */
+  openParts: ProfilePart[];
 };
+export type ProfilePart = "display_name" | "bio";
 
 export type RecentAction = {
   id: number;
@@ -139,21 +145,17 @@ type CaseJson = {
     open_cases: number;
   };
   suggested_action: Strike;
+  // Missing until the database update that adds the checks.
   check?: CaseCheck | null;
+  hidden?: boolean;
+  hidden_parts?: ProfilePart[];
+  open_parts?: ProfilePart[];
 };
 
-/** Which parts of a reported profile staff can read but nobody else can. */
-async function hiddenProfileParts(client: ScreenbuffClient, c: CaseJson) {
-  const { data, error } = await client
-    .from("profiles")
-    .select("display_name, bio")
-    .eq("id", c.target.id)
-    .maybeSingle();
-  if (error) throw error;
-  const parts: ModCase["hiddenParts"] = [];
-  if (data?.display_name == null && c.current_content?.display_name) parts.push("display name");
-  if (data?.bio == null && c.current_content?.bio) parts.push("bio");
-  return parts;
+/** Whether getCase failed because the case is closed or gone (not because of the connection). */
+export function isCaseGone(error: unknown): boolean {
+  const message = (error as { message?: unknown } | null)?.message;
+  return typeof message === "string" && message.includes("case_not_found");
 }
 
 export async function getCase(client: ScreenbuffClient, key: string): Promise<ModCase> {
@@ -179,11 +181,16 @@ export async function getCase(client: ScreenbuffClient, key: string): Promise<Mo
     },
     suggestedAction: c.suggested_action,
     check: c.check ?? null,
-    hiddenParts: c.target.kind === "profile" ? await hiddenProfileParts(client, c) : [],
+    hidden: c.hidden ?? false,
+    hiddenParts: c.hidden_parts ?? [],
+    openParts: c.open_parts ?? [],
   };
 }
 
-/** The words changed, or someone else decided, since staff opened the check. Nothing was done. */
+/**
+ * The database refused a decision: the words changed, someone else decided, or they already have a
+ * strike. Nothing was done; caseAfterRefusal tells which.
+ */
 export class CheckChangedError extends Error {
   constructor() {
     super("check_changed");
@@ -211,6 +218,28 @@ export async function decideCheck(
   if (!error) return;
   if (error.message.includes("case_not_found")) throw new CheckChangedError();
   failSafety(error);
+}
+
+/**
+ * What to show after a CheckChangedError. `latest` is the case as it is now, when there is something
+ * new to decide; `gone` means there is nothing left to do here, so leave the buttons out. When we
+ * can't tell (no connection), neither: the same screen stays, to try again.
+ */
+export async function caseAfterRefusal(
+  client: ScreenbuffClient,
+  key: string,
+  was: CaseCheck,
+): Promise<{ latest: ModCase | null; gone: boolean; message: string }> {
+  try {
+    const latest = await getCase(client, key);
+    const same = latest.check?.version === was.version && latest.check.status === was.status;
+    if (!same) return { latest, gone: false, message: CHECK_CHANGED_COPY };
+    // The same removed words, refused: only a strike they already have does that.
+    if (was.status === "rejected") return { latest: null, gone: true, message: CHECK_STRUCK_COPY };
+  } catch (error) {
+    if (isCaseGone(error)) return { latest: null, gone: true, message: CHECK_GONE_COPY };
+  }
+  return { latest: null, gone: false, message: STAFF_FAILED };
 }
 
 export type ChecksStatus = {
@@ -328,6 +357,7 @@ export const AUTOMATIC_CHECK_LABEL = "Automatic check";
 export const CHECKS_DELAYED_COPY = "Checks are running late. New posts may take longer to appear.";
 export const CHECK_CHANGED_COPY =
   "This changed while you were reading it, so nothing was done. Here is how it is now.";
+export const CHECK_STRUCK_COPY = "This already has a strike, so nothing was added.";
 export const CHECK_GONE_COPY = "This was already handled, or its author changed it.";
 
 /** "Claude is on: 12 of 100 calls today, 340 of 2,000 this month." */
@@ -364,14 +394,37 @@ export function isCheckCase(c: ModCase): boolean {
   return c.target.caseKey.startsWith("check:");
 }
 
-/** On a reported thing, what an automatic check has already done to it. */
+/** Whether others can see what the case is about, when a check has a say in it. */
 export function hiddenByCheckLines(c: ModCase): string[] {
-  if (isCheckCase(c)) return [];
-  const lines = c.hiddenParts.map((part) => `An automatic check is hiding their ${part}.`);
-  if (c.check?.status === "rejected") lines.push("An automatic check already removed this.");
-  if (c.check?.status === "needs_staff")
-    lines.push("This is also in the queue as an automatic check.");
-  return lines;
+  const removed = c.check?.status === "rejected";
+  if (isCheckCase(c)) {
+    if (removed) return ["The check removed this by itself, so only its author can see it."];
+    return [
+      c.hidden
+        ? "This is hidden: only its author can see it until you decide."
+        : "This isn't hidden while you decide.",
+    ];
+  }
+  if (c.target.kind === "profile") {
+    return [
+      ...c.hiddenParts.map(
+        (part) =>
+          `An automatic check is hiding their ${caseKindLabel(part)}, so only they can see it.`,
+      ),
+      ...c.openParts.map(
+        (part) =>
+          `An automatic check is still open on their ${caseKindLabel(part)}, but it isn't hidden.`,
+      ),
+    ];
+  }
+  if (c.hidden) {
+    return [
+      `An automatic check ${removed ? "already removed" : "is hiding"} this, so only its author can see it.`,
+    ];
+  }
+  return WAITING_STATUSES.some((s) => s === c.check?.status)
+    ? ["An automatic check is still open on this, but it isn't hidden."]
+    : [];
 }
 
 const asText = (v: unknown) => (typeof v === "string" && v ? v : null);

@@ -3,6 +3,7 @@ import {
   type HeldRow,
   type HeldText,
   kickChecks,
+  readMineWithHeld,
   readWithHeld,
   WAITING_STATUSES,
   withMyHeldText,
@@ -77,7 +78,8 @@ export async function saveLog(
   if (existingLogId !== undefined) {
     if (input.review === undefined) {
       // Nothing new to check: read back what is there, including words that are still waiting.
-      const { data, error } = await readWithHeld(client, (held) =>
+      // The log form can open again from this, so it is a form's read.
+      const { data, error } = await readMineWithHeld(client, (held) =>
         client
           .from("logs")
           .update(editable)

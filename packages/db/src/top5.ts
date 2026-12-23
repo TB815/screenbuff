@@ -3,7 +3,7 @@ import {
   type HeldRow,
   type HeldText,
   kickChecks,
-  readWithHeld,
+  readMineWithHeld,
   withMyHeldText,
 } from "./checks";
 import type { ScreenbuffClient } from "./client";
@@ -65,10 +65,13 @@ export async function saveTop5(
   if (picks.some((p) => p.note)) kickChecks(client);
 }
 
-/** A show log's Top 5, in rank order. */
+/**
+ * The Top 5 of a show log of yours, in rank order. It fills the editor, and saving replaces every note,
+ * so it throws when your waiting notes can't be read.
+ */
 export async function getTop5(client: ScreenbuffClient, logId: number): Promise<Top5Row[]> {
   // Read through the log, so the picks and your waiting notes come from the same moment.
-  const { data, error } = await readWithHeld(client, (held) =>
+  const { data, error } = await readMineWithHeld(client, (held) =>
     client
       .from("logs")
       .select(

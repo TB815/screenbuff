@@ -429,6 +429,8 @@ select is(public.get_idea(public.ch_id('idea')) ->> 'title', 'CH held idea', 'ge
 select is((select count(*)::int from public.list_ideas('new', 50) i where i.id = public.ch_id('idea')), 1, 'list_ideas: the author sees a held idea');
 select is((select row(kind, status)::text from public.content_checks where idea_id = public.ch_id('idea')), row('idea', 'pending')::text,
   'idea_held: queued');
+select is(public.get_idea(public.ch_id('idea')) -> 'held', 'true'::jsonb, 'get_idea: tells the author it is held');
+select is((select i.held from public.list_ideas('new', 50) i where i.id = public.ch_id('idea')), true, 'list_ideas: tells the author it is held');
 select public.ch_as('c5000000-0000-0000-0000-000000000002');
 select is(public.get_idea(public.ch_id('idea')), null, 'get_idea: nothing for others');
 select is((select count(*)::int from public.list_ideas('new', 50) i where i.id = public.ch_id('idea')), 0, 'list_ideas: nothing for others');
@@ -448,8 +450,21 @@ select is((select row(display_name, bio)::text from public.profiles where userna
 select is((select count(*)::int from public.sitemap_profiles(0, 50000) where username = 'ch_anna'), 1, 'anon_reads: the sitemap has the username only');
 reset role;
 
+-- Looked at by staff, but public (an older idea): nobody is told it is held, its author included.
 update public.ideas set held_at = null where id = public.ch_id('idea');
+update public.content_checks set status = 'needs_staff' where idea_id = public.ch_id('idea');
+set local role authenticated;
+select public.ch_as('c5000000-0000-0000-0000-000000000001');
+select is((select row(public.get_idea(i.id) -> 'held', i.held)::text from public.list_ideas('new', 50) i where i.id = public.ch_id('idea')),
+  row('false'::jsonb, false)::text, 'idea_held: a public idea that staff look at is not held');
+select public.ch_as('c5000000-0000-0000-0000-000000000002');
+select is((select row(public.get_idea(i.id) -> 'held', i.held)::text from public.list_ideas('new', 50) i where i.id = public.ch_id('idea')),
+  row('false'::jsonb, false)::text, 'idea_held: and others learn nothing');
+select throws_ok($$select held_at from public.ideas$$, '42501', null, 'idea_held: nor from the table');
+select public.ch_as(null);
 set local role anon;
+select is((select row(public.get_idea(i.id) -> 'held', i.held)::text from public.list_ideas('new', 50) i where i.id = public.ch_id('idea')),
+  row('false'::jsonb, false)::text, 'idea_held: signed out neither');
 select is(public.get_idea(public.ch_id('idea')) ->> 'title', 'CH held idea', 'get_idea: public once it passes');
 reset role;
 insert into public.account_standings (user_id, suspended_until) values ('c5000000-0000-0000-0000-000000000001', now() + interval '1 day');

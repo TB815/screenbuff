@@ -47,7 +47,9 @@ export type Idea = {
   createdAt: string;
   /** Posted by Screenbuff itself. */
   isTeam: boolean;
-  /** Set on your own idea while others can't see it (by withMyHeldIdeas). */
+  /** Your own idea, and others can't see it. Always false on other people's. */
+  hidden: boolean;
+  /** Set on your own idea that is being checked or was removed (by withMyHeldIdeas). */
   held?: HeldText | null;
 };
 
@@ -64,7 +66,7 @@ export function ideaHasSupporterBadge(
   return !idea.isTeam && idea.authorUsername !== null && idea.authorSupporter;
 }
 
-/** The lines on your own idea while others can't see it. An idea can't be edited after it's sent. */
+/** The lines on your own idea that is being checked or was removed. An idea can't be edited after it's sent. */
 export function ideaHeldNotes(idea: Pick<Idea, "held">): string[] {
   return idea.held?.state === "removed"
     ? ["This idea was removed, so only you can see it."]
@@ -149,6 +151,8 @@ type RawIdea = {
   author_supporter: boolean;
   created_at: string;
   is_team: boolean;
+  /** Missing until the database update that adds the checks. */
+  held?: boolean | null;
 };
 
 function toIdea(r: RawIdea): Idea {
@@ -163,6 +167,7 @@ function toIdea(r: RawIdea): Idea {
     authorSupporter: r.author_supporter,
     createdAt: r.created_at,
     isTeam: r.is_team,
+    hidden: r.held ?? false,
   };
 }
 

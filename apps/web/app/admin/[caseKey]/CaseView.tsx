@@ -3,14 +3,12 @@
 import { track } from "@screenbuff/analytics";
 import {
   act,
+  caseAfterRefusal,
   caseContentLines,
   caseHeading,
-  CHECK_CHANGED_COPY,
-  CHECK_GONE_COPY,
   CheckChangedError,
   decideCheck,
   dismiss,
-  getCase,
   hiddenByCheckLines,
   isCheckCase,
   mostSeriousReason,
@@ -60,25 +58,18 @@ export function CaseView({ caseKey, initial }: { caseKey: string; initial: ModCa
     try {
       await job();
     } catch (e) {
-      if (e instanceof CheckChangedError) await showLatest();
-      else setError(STAFF_FAILED);
+      if (check && e instanceof CheckChangedError) {
+        const now = await caseAfterRefusal(createClient(), caseKey, check);
+        if (now.latest) setData(now.latest);
+        setClosed(now.gone);
+        setError(now.message);
+      } else setError(STAFF_FAILED);
       setBusy(false);
       return;
     }
     track("mod_action", { action });
     router.push("/admin");
     router.refresh();
-  }
-
-  /** The words changed, or someone else decided first: show how it is now. */
-  async function showLatest() {
-    try {
-      setData(await getCase(createClient(), caseKey));
-      setError(CHECK_CHANGED_COPY);
-    } catch {
-      setClosed(true);
-      setError(CHECK_GONE_COPY);
-    }
   }
 
   const decide = ({ remove, strike }: ModDecision) =>
@@ -115,7 +106,7 @@ export function CaseView({ caseKey, initial }: { caseKey: string; initial: ModCa
         {check ? (
           <Body color="$textSoft">
             {check.status === "rejected"
-              ? "The check removed this by itself. You can add a strike, or undo it from Recent actions."
+              ? "You can add a strike, or undo it from Recent actions."
               : `Why it's here: ${checkReasonLabel(check.reason)}`}
           </Body>
         ) : null}

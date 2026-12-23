@@ -23,8 +23,10 @@ export type HeldText = {
    * "checking": the quick check is still running, so nothing is said.
    * "staff": a person has to look, so there is a note.
    * "removed": the check took it down. Never show the words as published; only forms keep them.
+   * "public": everyone can see it, and there is only the 988 line to show its author (an older post).
+   * Ask isHeld() whether others can't see something: this one is not held.
    */
-  state: "checking" | "staff" | "removed";
+  state: "checking" | "staff" | "removed" | "public";
   /** Their words, for the form. Null for a comment, list or idea, which keep their own words. */
   text: string | null;
   /** Staff are looking because the author may be at risk: show them the 988 line. */
@@ -45,8 +47,9 @@ export const HELD_REMOVED_COPY =
   "This was removed, so only you can see it. Change the words and save to have it checked again.";
 
 /**
- * What is held of one thing, or null. `hidden` is whether others really can't see it: an older post
- * that staff are looking at stays public meanwhile, and must not say "only you can see this".
+ * What its author is told about one thing, or null. `hidden` is whether others really can't see it: an
+ * older post that staff are looking at stays public meanwhile, and must not say "only you can see
+ * this". If its author may be at risk, they do still get the 988 line.
  */
 export function heldMark(
   kind: string,
@@ -55,8 +58,15 @@ export function heldMark(
 ): HeldText | null {
   const row = rows?.find((r) => r.kind === kind);
   const state = row && STATES[row.status];
-  if (!row || !state || !hidden) return null;
+  if (!row || !state) return null;
+  if (!hidden)
+    return row.needs_support ? { state: "public", text: null, needsSupport: true } : null;
   return { state, text: row.held_body, needsSupport: row.needs_support };
+}
+
+/** Whether others can't see it. Use this, not whether `held` is set, to hide links or previews. */
+export function isHeld(held: HeldText | null | undefined): boolean {
+  return !!held && held.state !== "public";
 }
 
 /**
@@ -85,12 +95,15 @@ export function heldFormText(
 }
 
 /**
- * The lines to show the author under their waiting words: none while the quick check runs, and none
- * for removed words, which aren't shown.
+ * The lines to show the author, and only them, under their words: none while the quick check runs, and
+ * none for removed words, which aren't shown.
  */
 export function heldNotes(held: HeldText | null | undefined): string[] {
-  if (held?.state !== "staff") return [];
-  return held.needsSupport ? [HELD_NOTE_COPY, CRISIS_LINE_COPY] : [HELD_NOTE_COPY];
+  if (held?.state !== "staff" && held?.state !== "public") return [];
+  return [
+    ...(held.state === "staff" ? [HELD_NOTE_COPY] : []),
+    ...(held.needsSupport ? [CRISIS_LINE_COPY] : []),
+  ];
 }
 
 /** The same where removed words do show: in their form, and on the author's own list. */
@@ -116,10 +129,20 @@ function isMissingChecks(error: { code?: string; message?: string }): boolean {
   );
 }
 
-/** Reads the saved sign-in, without asking the server. Signed-out visitors can't read held words. */
+/**
+ * Reads the saved sign-in, without asking the server. Signed-out visitors can't read held words. One
+ * that can't be read counts as signed out, so a bad cookie never breaks a page. Not for forms.
+ */
 async function hasSession(client: ScreenbuffClient): Promise<boolean> {
   const { data } = await client.auth.getSession();
   return data.session !== null;
+}
+
+/** For forms: throws unless there is a sign-in, because without one held words look like none. */
+async function requireSession(client: ScreenbuffClient): Promise<void> {
+  const { data, error } = await client.auth.getSession();
+  if (error) throw error;
+  if (!data.session) throw new Error("not_authenticated");
 }
 
 type Answer = { error: { code?: string; message: string } | null };
@@ -139,10 +162,26 @@ export async function readWithHeld<R extends Answer>(
   return read(false);
 }
 
+/**
+ * readWithHeld for a read that fills a form with the signed-in person's own words. Throws when the
+ * sign-in can't be read: the form must show its load error, because one that opened blank would erase
+ * the words that are waiting.
+ */
+export async function readMineWithHeld<R extends Answer>(
+  client: ScreenbuffClient,
+  read: (held: boolean) => PromiseLike<R>,
+): Promise<R> {
+  await requireSession(client);
+  return readWithHeld(true, read);
+}
+
 /** Things whose held words can't come along with the row itself. */
 export type HeldTarget = { kind: "profile" } | { kind: "idea"; ids: readonly number[] };
 
-/** The signed-in person's own held rows for their profile or some ideas. Throws if it can't tell. */
+/**
+ * The signed-in person's own held rows for their profile or some ideas. Throws when the read fails.
+ * Nothing when signed out; if a form depends on it, call requireSession() first.
+ */
 export async function getMyHeldText(
   client: ScreenbuffClient,
   target: HeldTarget,
@@ -163,16 +202,16 @@ export async function getMyHeldText(
 export type MyProfile = Profile & { held: { displayName: HeldText | null; bio: HeldText | null } };
 
 /**
- * The signed-in person's OWN profile with their waiting name and bio put back. Only asks when one of
- * them is empty. Throws when it can't tell, so a form never opens as if there were none.
+ * The signed-in person's OWN profile with their waiting name and bio put back. Throws when it can't
+ * tell, so a form never opens as if there were none. A page that only shows the profile passes
+ * `{ form: false }`: then a sign-in that can't be read counts as nothing held.
  */
 export async function withMyHeldProfile(
   client: ScreenbuffClient,
   profile: Profile,
+  { form = true }: { form?: boolean } = {},
 ): Promise<MyProfile> {
-  if (profile.display_name !== null && profile.bio !== null) {
-    return { ...profile, held: { displayName: null, bio: null } };
-  }
+  if (form) await requireSession(client);
   const rows = await getMyHeldText(client, { kind: "profile" });
   let current = profile;
   // Approved, yet empty in what we read before: it went public between the two reads.
@@ -194,10 +233,12 @@ export async function withMyHeldProfile(
 }
 
 /**
- * Ideas with a mark on the ones of yours that others can't see yet. `username` is the signed-in
+ * Ideas with a mark on the ones of yours that staff are checking or others can't see. `username` is the signed-in
  * person's. Asks only when one of the ideas is theirs.
  */
-export async function withMyHeldIdeas<T extends { id: number; authorUsername: string | null }>(
+export async function withMyHeldIdeas<
+  T extends { id: number; authorUsername: string | null; hidden: boolean },
+>(
   client: ScreenbuffClient,
   ideas: readonly T[],
   username: string | null,
@@ -209,7 +250,7 @@ export async function withMyHeldIdeas<T extends { id: number; authorUsername: st
     held: heldMark(
       "idea",
       rows.filter((r) => r.idea_id === idea.id),
-      true,
+      idea.hidden,
     ),
   }));
 }

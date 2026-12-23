@@ -10,7 +10,7 @@ import {
   getTitleReviews,
   getTop5,
   isOnWatchlist,
-  myWaitingReviews,
+  myMarkedReviews,
   type BestEpisode,
   type Log,
   type TitleCard,
@@ -73,7 +73,7 @@ export async function TitleRoute({ mediaType, param }: { mediaType: MediaType; p
         title={title}
         rating={rating}
         reviews={reviews}
-        waitingReviews={viewer ? myWaitingReviews(myLogs, viewer) : []}
+        myReviews={viewer ? myMarkedReviews(myLogs, viewer) : []}
         bestEpisodes={bestEpisodes}
         viewerId={viewer?.id ?? null}
         myLogs={myLogs}

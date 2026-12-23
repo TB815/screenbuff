@@ -1,15 +1,21 @@
 import { describe, expect, it, vi } from "vitest";
 import type { ScreenbuffClient } from "./client";
 import {
+  caseAfterRefusal,
   caseContentLines,
   caseKindLabel,
+  CHECK_CHANGED_COPY,
+  CHECK_GONE_COPY,
+  CHECK_STRUCK_COPY,
   CheckChangedError,
+  checkReasonLabel,
   checksUsageLine,
   decideCheck,
   getCase,
   getChecksStatus,
   getRecent,
   hiddenByCheckLines,
+  STAFF_FAILED,
 } from "./moderation";
 import { reportContent, reportErrorCopy, safetyErrorFrom } from "./safety";
 
@@ -44,15 +50,15 @@ describe("ideas in reports and moderation", () => {
 
 describe("automatic checks", () => {
   type Reply = { data?: unknown; error?: { code?: string; message: string } };
-  function fake(replies: Record<string, Reply>, profile?: unknown) {
+  const HIDING = "An automatic check is hiding this, so only its author can see it.";
+  const STILL_OPEN = "An automatic check is still open on this, but it isn't hidden.";
+  function fake(replies: Record<string, Reply>) {
     const rpc = vi.fn<(name: string, args?: unknown) => Promise<unknown>>(async (name) => ({
       data: replies[name]?.data ?? null,
       error: replies[name]?.error ?? null,
     }));
-    const b: Record<string, unknown> = {};
-    for (const m of ["select", "eq"]) b[m] = () => b;
-    b.maybeSingle = async () => ({ data: profile ?? null, error: null });
-    return { rpc, client: { rpc, from: () => b } as unknown as ScreenbuffClient };
+    const from = vi.fn();
+    return { rpc, from, client: { rpc, from } as unknown as ScreenbuffClient };
   }
   const check = { id: 7, version: 3, status: "needs_staff", reason: "harassment" };
 
@@ -134,25 +140,95 @@ describe("automatic checks", () => {
       target: { case_key: "review:5", kind: "review", id: "5" },
       current_content: { review: "x" },
       check: { ...check, status: "rejected" },
+      hidden: true,
     };
     const found = await getCase(fake({ mod_case: { data } }).client, "review:5");
-    expect(hiddenByCheckLines(found)).toEqual(["An automatic check already removed this."]);
+    expect(hiddenByCheckLines(found)).toEqual([
+      "An automatic check already removed this, so only its author can see it.",
+    ]);
     const without = await getCase(
-      fake({ mod_case: { data: { ...data, check: undefined } } }).client,
+      fake({ mod_case: { data: { ...data, check: undefined, hidden: undefined } } }).client,
       "review:5",
     );
     expect(hiddenByCheckLines(without)).toEqual([]);
   });
-  it("says which part of a reported profile a check has hidden", async () => {
+  it("says which part of a reported profile a check has hidden, with no extra read", async () => {
     const data = {
       ...base,
       target: { case_key: "profile:u1", kind: "profile", id: "u1" },
       current_content: { username: "ann", display_name: "Rude name", bio: "Fine bio" },
       check: null,
+      hidden: true,
+      hidden_parts: ["display_name"],
+      open_parts: ["bio"],
     };
-    const { client } = fake({ mod_case: { data } }, { display_name: null, bio: "Fine bio" });
+    const { client, from } = fake({ mod_case: { data } });
     expect(hiddenByCheckLines(await getCase(client, "profile:u1"))).toEqual([
-      "An automatic check is hiding their display name.",
+      "An automatic check is hiding their display name, so only they can see it.",
+      "An automatic check is still open on their bio, but it isn't hidden.",
     ]);
+    expect(from).not.toHaveBeenCalled();
+  });
+  it.each([
+    ["review:5", "pending", true, HIDING],
+    ["review:5", "needs_claude", true, HIDING],
+    ["review:5", "needs_staff", true, HIDING],
+    ["review:5", "needs_staff", false, STILL_OPEN],
+    ["review:5", "pending", false, STILL_OPEN],
+    ["review:5", "approved", false, null],
+    [
+      "check:7",
+      "needs_staff",
+      true,
+      "This is hidden: only its author can see it until you decide.",
+    ],
+    ["check:7", "needs_staff", false, "This isn't hidden while you decide."],
+    [
+      "check:7",
+      "rejected",
+      true,
+      "The check removed this by itself, so only its author can see it.",
+    ],
+  ])("%s with a %s check, hidden: %s", async (key, state, hidden, line) => {
+    const data = {
+      ...base,
+      target: { case_key: key, kind: "review", id: "5" },
+      current_content: { review: "x" },
+      check: { ...check, status: state },
+      hidden,
+    };
+    const found = await getCase(fake({ mod_case: { data } }).client, key);
+    expect(hiddenByCheckLines(found)).toEqual(line ? [line] : []);
+  });
+
+  describe("a decision the database refused", () => {
+    const data = {
+      ...base,
+      target: { case_key: "check:7", kind: "review", id: "7" },
+      current_content: { text: "x" },
+      check,
+    };
+    const after = (reply: Reply, was = check) =>
+      caseAfterRefusal(fake({ mod_case: reply }).client, "check:7", was);
+    it("shows the new words when they changed", async () => {
+      const found = await after({ data }, { ...check, version: 2 });
+      expect(found).toMatchObject({ gone: false, message: CHECK_CHANGED_COPY });
+      expect(found.latest?.check?.version).toBe(3);
+    });
+    it("says so when the words already have a strike", async () => {
+      const removed = { ...check, status: "rejected" };
+      const found = await after({ data: { ...data, check: removed } }, removed);
+      expect(found).toEqual({ latest: null, gone: true, message: CHECK_STRUCK_COPY });
+    });
+    it("says it was handled only when the case is really gone", async () => {
+      const gone = { error: { message: "case_not_found" } };
+      expect(await after(gone)).toEqual({ latest: null, gone: true, message: CHECK_GONE_COPY });
+      const offline = await after({ error: { message: "TypeError: Failed to fetch" } });
+      expect(offline).toEqual({ latest: null, gone: false, message: STAFF_FAILED });
+    });
+  });
+  it("names the checks' own reasons", () => {
+    expect(checkReasonLabel("risk")).toBe("Someone may be at risk");
+    expect(checkReasonLabel("spam")).toBe("Spam or self-promotion");
   });
 });

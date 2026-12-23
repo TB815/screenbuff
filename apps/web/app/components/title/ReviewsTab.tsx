@@ -4,14 +4,16 @@ import { track } from "@screenbuff/analytics";
 import {
   getTitleReviews,
   heldNotes,
+  isHeld,
   likeReview,
   mutedMatch,
-  type myWaitingReviews,
+  type myMarkedReviews,
   REVIEWS_PAGE_SIZE,
   unlikeReview,
   type TitleReview,
   watchedLabel,
   withLike,
+  withMyReviews,
 } from "@screenbuff/db";
 import { Body, Button, EmptyState, ReviewCard } from "@screenbuff/ui";
 import { useRouter } from "next/navigation";
@@ -29,12 +31,12 @@ import { ReportFlow, useMutedWords, type ReportSubject } from "../safety";
 export function ReviewsTab({
   titleId,
   initial,
-  waiting,
+  mine,
   viewerId,
 }: {
   titleId: number;
   initial: TitleReview[];
-  waiting: ReturnType<typeof myWaitingReviews>;
+  mine: ReturnType<typeof myMarkedReviews>;
   /** The signed-in person, or null. */
   viewerId: string | null;
 }) {
@@ -95,12 +97,7 @@ export function ReviewsTab({
     }
   }
 
-  // One that was let through meanwhile is in both: then it's public, with its likes.
-  const listed = new Set(reviews.map((r) => r.log_id));
-  const shown = [
-    ...waiting.filter((r) => !listed.has(r.log_id)),
-    ...reviews.map((r) => ({ ...r, held: null })),
-  ];
+  const shown = withMyReviews(reviews, mine);
   if (shown.length === 0) {
     return <EmptyState title="No reviews yet">Be the first to say what you thought.</EmptyState>;
   }
@@ -119,7 +116,7 @@ export function ReviewsTab({
             spoiler={r.contains_spoilers}
             imported={r.source === "import"}
             // Nobody can comment on it until it's checked.
-            href={r.held ? undefined : `/review/${r.log_id}`}
+            href={isHeld(r.held) ? undefined : `/review/${r.log_id}`}
             likes={r.like_count}
             liked={r.liked_by_me}
             canLike={r.user_id !== viewerId}

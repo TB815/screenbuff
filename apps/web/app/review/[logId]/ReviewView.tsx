@@ -4,6 +4,7 @@ import { track } from "@screenbuff/analytics";
 import { imageUrl, titlePath } from "@screenbuff/catalog";
 import {
   heldNotes,
+  isHeld,
   likeReview,
   mutedMatch,
   seasonName,
@@ -154,7 +155,7 @@ export function ReviewView({
           target={{ logId: review.logId }}
           comments={comments}
           signedIn={!!viewerId}
-          canPost={!review.held}
+          canPost={!isHeld(review.held)}
           viewerId={viewerId}
           ownerName={authorName}
         />

@@ -8,6 +8,7 @@ import {
   heldFormText,
   heldMark,
   heldNotes,
+  isHeld,
   kickChecks,
   readWithHeld,
   withMyHeldIdeas,
@@ -73,6 +74,14 @@ describe("withMyHeldText", () => {
     expect(shown).toEqual({ review: "Old post", held: null });
   });
 
+  it("adds only the 988 line to a public text whose author may be at risk", () => {
+    const rows = [row({ status: "needs_staff", held_body: null, needs_support: true })];
+    const shown = withMyHeldText({ review: "Old post" }, "review", rows);
+    expect(shown.review).toBe("Old post");
+    expect(heldFormText(shown.review, shown.held)).toBe("Old post");
+    expect(heldNotes(shown.held)).toEqual([CRISIS_LINE_COPY]);
+  });
+
   it("ignores an approved row", () => {
     const held = [row({ status: "approved", held_body: null })];
     expect(withMyHeldText({ review: "Out now" }, "review", held).held).toBeNull();
@@ -87,6 +96,19 @@ describe("heldMark", () => {
     expect(heldMark("list", list("pending"), true)?.state).toBe("checking");
     expect(heldMark("list", list("rejected"), true)?.state).toBe("removed");
     expect(heldMark("list", [], true)).toBeNull();
+  });
+  it("keeps the 988 line for public words whose author may be at risk, without calling them hidden", () => {
+    const rows = [
+      row({ kind: "list", held_body: null, status: "needs_staff", needs_support: true }),
+    ];
+    const held = heldMark("list", rows, false);
+    expect(held).toEqual({ state: "public", text: null, needsSupport: true });
+    expect(isHeld(held)).toBe(false);
+    expect(heldNotes(held)).toEqual([CRISIS_LINE_COPY]);
+    expect(heldFormNotes(held)).toEqual([CRISIS_LINE_COPY]);
+    expect(isHeld(heldMark("list", rows, true))).toBe(true);
+    expect(isHeld(null)).toBe(false);
+    expect(isHeld(undefined)).toBe(false);
   });
 });
 
@@ -193,11 +215,19 @@ describe("withMyHeldProfile", () => {
     display_name: null,
     bio: "Public bio",
   } as unknown as Profile;
-  it("asks nothing when both are public", async () => {
+  it("asks once, also when both are public", async () => {
     const { client, tables } = clientWith({ data: [] });
     const shown = await withMyHeldProfile(client, { ...profile, display_name: "Ann" });
-    expect(tables).toEqual([]);
+    expect(tables).toEqual(["content_checks"]);
     expect(shown).toMatchObject({ display_name: "Ann", held: { displayName: null, bio: null } });
+  });
+  it("finds the 988 line for a public bio", async () => {
+    const risk = { held_body: null, status: "needs_staff", needs_support: true };
+    const { client } = clientWith({ data: [row({ kind: "bio", ...risk })] });
+    const shown = await withMyHeldProfile(client, profile);
+    expect(shown.bio).toBe("Public bio");
+    expect(heldNotes(shown.held.bio)).toEqual([CRISIS_LINE_COPY]);
+    expect(isHeld(shown.held.bio)).toBe(false);
   });
   it("shows a waiting name and keeps a removed bio out of sight", async () => {
     const { client } = clientWith({
@@ -223,11 +253,28 @@ describe("withMyHeldProfile", () => {
 });
 
 describe("withMyHeldIdeas", () => {
-  const idea = (id: number, authorUsername: string | null) => ({ id, authorUsername });
+  const idea = (id: number, authorUsername: string | null, hidden = false) => ({
+    id,
+    authorUsername,
+    hidden,
+  });
+  it("doesn't call a public idea hidden while staff look at it", async () => {
+    const check = { ...row({ kind: "idea", held_body: null, status: "needs_staff" }), idea_id: 1 };
+    const plain = clientWith({ data: [check] });
+    const [calm] = await withMyHeldIdeas(plain.client, [idea(1, "ann")], "ann");
+    expect(heldNotes(calm?.held)).toEqual([]);
+    const risk = clientWith({ data: [{ ...check, needs_support: true }] });
+    const [worried] = await withMyHeldIdeas(risk.client, [idea(1, "ann")], "ann");
+    expect(heldNotes(worried?.held)).toEqual([CRISIS_LINE_COPY]);
+  });
   it("marks only your own ideas, and asks nothing when none are yours", async () => {
     const mine = { ...row({ kind: "idea", held_body: null, status: "needs_staff" }), idea_id: 1 };
     const { client } = clientWith({ data: [mine] });
-    const [first, second] = await withMyHeldIdeas(client, [idea(1, "ann"), idea(2, "bob")], "ann");
+    const [first, second] = await withMyHeldIdeas(
+      client,
+      [idea(1, "ann", true), idea(2, "bob")],
+      "ann",
+    );
     expect(first?.held?.state).toBe("staff");
     expect(second?.held).toBeNull();
     const others = clientWith({ data: [] });

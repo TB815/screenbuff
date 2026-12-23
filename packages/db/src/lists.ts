@@ -1,8 +1,8 @@
 import { ensureTitle, type SearchResult } from "./catalog";
 import {
   HELD_COLUMNS,
-  HELD_NOTE_COPY,
   heldMark,
+  heldNotes,
   type HeldRow,
   type HeldText,
   kickChecks,
@@ -395,14 +395,8 @@ export type ListSummary = {
   /** Poster paths of the first 4 titles (null where a title has no poster). */
   posters: (string | null)[];
   updatedAt: string;
-  /** Set on your own list while others can't see it. */
+  /** Set on your own list while it is being checked or after it was removed. */
   held?: HeldText | null;
-};
-
-const HELD_LIST_LABELS: Record<HeldText["state"], string | null> = {
-  checking: null,
-  staff: HELD_NOTE_COPY,
-  removed: "Removed by Screenbuff",
 };
 
 /** "Ranked · With friends" (and whether others can't see it), or undefined for a plain list. */
@@ -413,7 +407,7 @@ export function listSummaryLabel(
     [
       list.isRanked ? "Ranked" : null,
       list.isCollaborative ? "With friends" : null,
-      list.held ? HELD_LIST_LABELS[list.held.state] : null,
+      ...(list.held?.state === "removed" ? ["Removed by Screenbuff"] : heldNotes(list.held)),
     ]
       .filter(Boolean)
       .join(" · ") || undefined

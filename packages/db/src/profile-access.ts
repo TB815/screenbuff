@@ -51,7 +51,8 @@ export async function getProfileAccess(
       : await getFollowState(client, profile.id);
   const relationship = await getRelationship(client, profile.username, viewerId, profile.id);
   return {
-    profile: relationship === "self" ? await withMyHeldProfile(client, profile) : profile,
+    profile:
+      relationship === "self" ? await withMyHeldProfile(client, profile, { form: false }) : profile,
     username: profile.username,
     followState,
     canSee:
