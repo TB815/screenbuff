@@ -39,6 +39,53 @@ export function changed<T>(
 }
 
 /**
+ * Holds what one screen shows while it loads, reloads and changes. Only the newest load may fill it,
+ * and a change beats a load that began before it: that answer may still have the old words.
+ */
+export function createLoader<T>() {
+  type Ask = { load: unknown; userId: string | null };
+  let state: LoadedState<T> | null = null;
+  let asked: Ask | null = null;
+  let run = 0;
+  let newest: Promise<void> = Promise.resolve();
+  const listeners = new Set<() => void>();
+  const set = (next: LoadedState<T> | null) => {
+    state = next;
+    listeners.forEach((listen) => listen());
+  };
+
+  return {
+    get: () => state,
+    subscribe(listener: () => void): () => void {
+      listeners.add(listener);
+      return () => void listeners.delete(listener);
+    },
+    /** Resolves once the newest answer is in, even when that is a later load's or a change. */
+    load(ask: Ask, read: () => Promise<Loaded<T>>): Promise<void> {
+      const mine = ++run;
+      asked = ask;
+      const work = async (): Promise<void> => {
+        const value = await read();
+        if (mine !== run) return newest;
+        set(withAnswer(state, { ...ask, value }));
+      };
+      newest = work();
+      return newest;
+    },
+    /** Puts something just saved on screen. Does nothing when `ask` isn't what is showing. */
+    change(ask: Ask, edit: (data: T) => T): void {
+      if (shown(state, ask.load, ask.userId)?.status !== "ok") return;
+      if (asked?.load === ask.load && asked?.userId === ask.userId) {
+        run++;
+        newest = Promise.resolve();
+      }
+      set(changed(state, ask.load, ask.userId, edit));
+    },
+    clear: () => set(null),
+  };
+}
+
+/**
  * Loads something for the person signed in. When their sign-in can't be read right now (phones lose
  * their connection while renewing it) it is "unavailable": the database would answer as if to a
  * visitor, without their own words that are being checked.

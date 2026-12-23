@@ -10,6 +10,7 @@ import {
 import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { useAuth } from "./auth";
+import { personFrom } from "./auth-state";
 import { ideaBoardStore, ideaVotes } from "./idea-board";
 import { supabase } from "./supabase";
 
@@ -36,7 +37,13 @@ export function useIdeaBoard() {
     [username],
   );
   useEffect(() => store.connect(), [store]);
-  useFocusEffect(useCallback(() => store.focus(), [store]));
+  // Once it is known who is signed in, so the board doesn't load for a visitor first.
+  const known = personFrom(state) !== undefined;
+  useFocusEffect(
+    useCallback(() => {
+      if (known) store.focus();
+    }, [store, known]),
+  );
   return { board: useSyncExternalStore(store.subscribe, store.get), store };
 }
 

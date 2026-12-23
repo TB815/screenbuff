@@ -38,6 +38,7 @@ import { useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import { XStack, YStack } from "tamagui";
 import { useAuth } from "../lib/auth";
+import { personFrom } from "../lib/auth-state";
 import { supabase } from "../lib/supabase";
 import { Loading, NotFound, Unavailable } from "./LoadStates";
 import { PressRow } from "./PressRow";
@@ -76,12 +77,14 @@ export function Top5Screen({ param }: { param: string | string[] | undefined }) 
   const [loaded, setLoaded] = useState<Loaded<Top5Data> | null>(null);
   const [attempt, setAttempt] = useState(0);
   const { state } = useAuth();
-  // Loaded per person, so one account's notes never show for the next.
-  const userId = state.status === "ready" ? state.userId : null;
+  // Loaded per person, so one account's notes never show for the next, and only once that is known:
+  // loading again would drop what was picked meanwhile.
+  const userId = personFrom(state);
 
   useEffect(() => {
     let stale = false;
     setLoaded(null);
+    if (userId === undefined) return;
     void loadTop5(param).then((next) => {
       if (!stale) setLoaded(next);
     });

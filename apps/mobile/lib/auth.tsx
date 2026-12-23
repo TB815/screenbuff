@@ -11,7 +11,13 @@ import {
   type ReactNode,
 } from "react";
 import { AppState } from "react-native";
-import { authStateFrom, type AuthState, type LoadedProfile } from "./auth-state";
+import {
+  AUTH_WAIT_MS,
+  authStateFrom,
+  type AuthState,
+  type LoadedProfile,
+  within,
+} from "./auth-state";
 import { supabase } from "./supabase";
 
 export type { AuthState } from "./auth-state";
@@ -31,6 +37,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [profile, setProfile] = useState<LoadedProfile | undefined>();
   // Tied to a user, so a failure for one person never shows for the next.
   const [failedUserId, setFailedUserId] = useState<string | undefined>();
+  const [sessionLate, setSessionLate] = useState(false);
 
   useEffect(() => {
     const auth = supabase().auth;
@@ -56,8 +63,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // Clearing the failure first shows "loading" again while we retry.
     setFailedUserId(undefined);
     try {
-      // Throws when it can't check (no connection): that becomes "offline", not "no username".
-      const loaded = await getMyProfile(supabase());
+      // Throws when it can't check (no connection, or no answer in time): that becomes "offline", not "no username".
+      const loaded = await within(getMyProfile(supabase()), AUTH_WAIT_MS);
       setProfile({
         userId,
         username: loaded?.username ?? null,
@@ -69,6 +76,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const userId = session === undefined ? undefined : (session?.user.id ?? null);
+  // Says we can't connect rather than waiting forever. If the session comes later, it is used as usual.
+  const sessionKnown = userId !== undefined;
+  useEffect(() => {
+    if (sessionKnown) return;
+    const timer = setTimeout(() => setSessionLate(true), AUTH_WAIT_MS);
+    return () => clearTimeout(timer);
+  }, [sessionKnown]);
   useEffect(() => {
     if (userId) {
       // The id only, never the email.
@@ -82,8 +96,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [userId, loadProfile]);
 
   const state = useMemo(
-    () => authStateFrom({ userId, profile, failedUserId }),
-    [userId, profile, failedUserId],
+    () => authStateFrom({ userId, profile, failedUserId, sessionLate }),
+    [userId, profile, failedUserId, sessionLate],
   );
 
   const value = useMemo(() => ({ state, refreshProfile }), [state, refreshProfile]);
