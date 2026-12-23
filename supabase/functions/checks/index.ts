@@ -8,7 +8,8 @@
 // two questions to Claude), so 120 in all, which stays under Supabase's 150-second limit. Work cut off
 // anyway is handed out again by the database when its lease runs out. Only the sweep sorts reports and
 // looks for review bombing. With the checks switched off in the database, nothing is done and nobody is
-// called. Without OPENAI_API_KEY, only the sweep's look at the ratings is done. Without ANTHROPIC_API_KEY, Claude is never asked. Logs hold counts and status codes only.
+// called. Without OPENAI_API_KEY, only the sweep's look at the ratings is done. Without
+// ANTHROPIC_API_KEY, Claude is never asked. Logs hold counts and status codes only.
 // The logic lives in packages/catalog/src/handlers/checks.ts.
 import { secretsMatch } from "@screenbuff/catalog";
 import {

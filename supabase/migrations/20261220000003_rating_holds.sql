@@ -14,10 +14,11 @@
 -- each time, so it can't drift. Any new place that averages or counts ratings must leave out the same
 -- ones (see "left out" in the two functions at the end).
 --
--- Nobody but staff may learn that a hold exists. No client can read these tables.
+-- No client can read these tables, and nothing names a hold or whose ratings are in it. (Someone who
+-- compares the public ratings with a lower count can guess that some are left out. That is accepted.)
 --
--- Backward-compatible: new tables, columns with defaults, and one column that may now be null. The
--- functions re-created here are their latest definitions with only the rules for holds added.
+-- Backward-compatible: new tables and columns, and one column that may now be null. No existing log is
+-- rewritten. The functions re-created here are their latest definitions with only the rules for holds added.
 
 -- ---------------------------------------------------------------- tables
 
@@ -35,6 +36,8 @@ alter table public.check_settings
   -- The least share from new accounts (is_new_account, the same as for text).
   add column ratings_new_percent int not null default 50;
 
+-- joins_from: only ratings after it can still join. The start of the window, or later when the hold was
+-- reopened: what was rated before the decision about another wave stays as it is.
 -- stats: what staff read, for the whole window (see rating_flood). last_rating_at: the last rating of the
 -- wave so far. New accounts' ratings join an open hold until ratings_window_hours after it.
 create table public.rating_holds (
@@ -42,6 +45,7 @@ create table public.rating_holds (
   title_id bigint not null references public.titles (id) on delete cascade,
   window_start timestamptz not null,
   window_end timestamptz not null,
+  joins_from timestamptz not null,
   status text not null default 'open' constraint rating_holds_status check (status in ('open', 'counted', 'kept_out')),
   stats jsonb not null default '{}',
   last_rating_at timestamptz not null,
@@ -57,17 +61,79 @@ create table public.rating_hold_logs (
   log_id bigint not null references public.logs (id) on delete cascade,
   primary key (hold_id, log_id)
 );
-create index rating_hold_logs_log_idx on public.rating_hold_logs (log_id);
+-- A rating is in one hold at most, so a decision about one wave never touches another's. The functions
+-- below look it up one rating at a time, not with a join or "not exists": these tables are usually empty
+-- and fill up all at once, and a plan made for empty ones would compare every rating with every other.
+create unique index rating_hold_logs_log_idx on public.rating_hold_logs (log_id);
 
 alter table public.rating_holds enable row level security;
 alter table public.rating_hold_logs enable row level security;
 revoke all on public.rating_holds, public.rating_hold_logs from anon, authenticated;
 
--- For the scan: the latest app ratings of all titles, and those of one title.
-create index logs_app_rated_idx on public.logs (created_at)
-  where source = 'app' and rating is not null and kind <> 'season';
-create index logs_title_app_rated_idx on public.logs (title_id, created_at)
-  where source = 'app' and rating is not null and kind <> 'season';
+-- When the person gave the rating the log has now. Set only by the trigger below. Null without a rating,
+-- when an import filled it in, and on logs from before this column.
+alter table public.logs add column rated_at timestamptz null;
+
+-- The ratings that people gave in the app, for the functions below, with when they did. An imported
+-- rating has no time and isn't here, unless its owner has changed it since. Internal.
+create view public.app_ratings with (security_invoker = true) as
+  select l.id, l.user_id, l.title_id, l.rating, l.watched_on, l.created_at,
+         coalesce(l.rated_at, case when l.source = 'app' then l.created_at end) as rated_at
+  from public.logs l
+  where l.rating is not null and l.kind <> 'season'
+    and coalesce(l.rated_at, case when l.source = 'app' then l.created_at end) is not null;
+revoke all on public.app_ratings from anon, authenticated, service_role;
+
+-- For the scan: the latest of all titles, and those of one title. (The same expression as in the view.)
+create index logs_app_rated_idx on public.logs ((coalesce(rated_at, case when source = 'app' then created_at end)))
+  where rating is not null and kind <> 'season';
+create index logs_title_app_rated_idx on public.logs (title_id, (coalesce(rated_at, case when source = 'app' then created_at end)))
+  where rating is not null and kind <> 'season';
+
+-- What the server decides about a log, whatever was sent:
+--  * source. The API lets people send it (no app of ours ever has), and 'import' would hide a rating from
+--    this scan and the feed. Only the importer makes imported logs; anything else is quietly saved as 'app'.
+--  * rated_at: when a rating appears or its value changes, but not when the importer fills one in.
+-- A rating that is left out and changes stays where it is: in its hold, with its time. If staff counted it,
+-- the new value is a new rating: it leaves that hold, so a new wave can take it.
+create function public.logs_rating_time() returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_importing boolean := coalesce(pg_catalog.current_setting('screenbuff.importing', true), '') = 'on';
+begin
+  if tg_op = 'INSERT' then
+    if not v_importing then
+      new.source := 'app';
+    end if;
+    new.rated_at := case when new.rating is not null and not v_importing then new.created_at end;
+    return new;
+  end if;
+  new.rated_at := case when new.rating is not null and not v_importing then now() end;
+  if new.rated_at is not null and exists (
+    select 1 from public.rating_hold_logs hl join public.rating_holds h on h.id = hl.hold_id
+    where hl.log_id = new.id and h.status <> 'counted'
+  ) then
+    new.rated_at := coalesce(old.rated_at, old.created_at);
+    return new;
+  end if;
+  delete from public.rating_hold_logs hl
+    using public.rating_holds h
+    where hl.log_id = new.id and h.id = hl.hold_id and h.status = 'counted';
+  return new;
+end;
+$$;
+create trigger logs_rating_time_insert
+  before insert on public.logs
+  for each row execute function public.logs_rating_time();
+create trigger logs_rating_time_update
+  before update of rating on public.logs
+  for each row
+  when (old.rating is distinct from new.rating)
+  execute function public.logs_rating_time();
+revoke execute on function public.logs_rating_time() from public, anon, authenticated;
 
 -- Decisions about a hold are about no person. rating_hold_id has no foreign key, like log_id here.
 alter table public.moderation_actions
@@ -82,10 +148,11 @@ alter table public.moderation_actions
 -- ---------------------------------------------------------------- the scan (all internal)
 
 -- Whether a title's app ratings after p_from, up to p_to, look like review bombing, and the numbers.
--- Each person counts once, with their latest one. The usual pace comes from the days before p_from, without
+-- Each person counts once, with their latest one. Ratings in another hold than p_hold (null: a new wave)
+-- belong to that one and aren't looked at. The usual pace comes from the days before p_from, without
 -- ratings that are left out. Finding out who is new is the slow part, so that is skipped when the other
 -- signs are missing, unless p_all.
-create function public.rating_flood(p_title bigint, p_from timestamptz, p_to timestamptz, p_all boolean default false)
+create function public.rating_flood(p_title bigint, p_hold bigint, p_from timestamptz, p_to timestamptz, p_all boolean default false)
 returns table (flagged boolean, last_at timestamptz, stats jsonb)
 language plpgsql
 stable
@@ -103,13 +170,13 @@ declare
 begin
   select c.* into s from public.check_settings c;
 
-  select count(*), count(*) filter (where p.rating <= s.ratings_low), count(*) filter (where p.rating >= s.ratings_high), max(p.created_at)
+  select count(*), count(*) filter (where p.rating <= s.ratings_low), count(*) filter (where p.rating >= s.ratings_high), max(p.rated_at)
     into v_count, v_low, v_high, last_at
   from (
-    select distinct on (l.user_id) l.rating, l.created_at
-    from public.logs l
-    where l.title_id = p_title and l.source = 'app' and l.rating is not null and l.kind <> 'season'
-      and l.created_at > p_from and l.created_at <= p_to
+    select distinct on (l.user_id) l.rating, l.rated_at
+    from public.app_ratings l
+    where l.title_id = p_title and l.rated_at > p_from and l.rated_at <= p_to
+      and coalesce((select hl.hold_id from public.rating_hold_logs hl where hl.log_id = l.id), p_hold) is not distinct from p_hold
     order by l.user_id, l.watched_on desc, l.created_at desc, l.id desc
   ) p;
   flagged := v_count >= s.ratings_min and greatest(v_low, v_high) * 100 >= s.ratings_end_percent * v_count;
@@ -119,13 +186,13 @@ begin
   end if;
 
   select count(distinct l.user_id) into v_usual
-  from public.logs l
-  where l.title_id = p_title and l.source = 'app' and l.rating is not null and l.kind <> 'season'
-    and l.created_at > p_from - make_interval(days => s.ratings_history_days) and l.created_at <= p_from
-    and not exists (
-      select 1 from public.rating_hold_logs hl join public.rating_holds h on h.id = hl.hold_id
-      where hl.log_id = l.id and h.status <> 'counted'
-    );
+  from public.app_ratings l
+  where l.title_id = p_title
+    and l.rated_at > p_from - make_interval(days => s.ratings_history_days) and l.rated_at <= p_from
+    and coalesce((
+      select h.status from public.rating_hold_logs hl join public.rating_holds h on h.id = hl.hold_id
+      where hl.log_id = l.id
+    ), 'counted') = 'counted';
   flagged := flagged and v_count * s.ratings_history_days >= s.ratings_times * v_usual;
   if not flagged and not p_all then
     return next;
@@ -136,9 +203,9 @@ begin
   select count(*) into v_new
   from (
     select distinct on (l.user_id) l.id, l.user_id
-    from public.logs l
-    where l.title_id = p_title and l.source = 'app' and l.rating is not null and l.kind <> 'season'
-      and l.created_at > p_from and l.created_at <= p_to
+    from public.app_ratings l
+    where l.title_id = p_title and l.rated_at > p_from and l.rated_at <= p_to
+      and coalesce((select hl.hold_id from public.rating_hold_logs hl where hl.log_id = l.id), p_hold) is not distinct from p_hold
     order by l.user_id, l.watched_on desc, l.created_at desc, l.id desc
   ) p
   where exists (select 1 from public.rating_hold_logs hl where hl.log_id = p.id) or public.is_new_account(p.user_id);
@@ -154,8 +221,9 @@ end;
 $$;
 
 -- Puts the new accounts' ratings after p_from, up to p_to, in a hold (every one, also when a person has
--- several). Returns how many, and when the last was made. A log that is being deleted right now is
--- skipped, so this never waits for a person or stands in their way.
+-- several), except those already in any hold, whatever was decided about it. Returns how many, and when
+-- the last was made. A log that is being deleted right now is skipped, so this never waits for a person or
+-- stands in their way.
 create function public.rating_hold_add(p_hold bigint, p_title bigint, p_from timestamptz, p_to timestamptz)
 returns table (added int, last_at timestamptz)
 language sql
@@ -163,14 +231,10 @@ security definer
 set search_path = ''
 as $$
   with found as (
-    select l.id, l.created_at
-    from public.logs l
-    where l.title_id = p_title and l.source = 'app' and l.rating is not null and l.kind <> 'season'
-      and l.created_at > p_from and l.created_at <= p_to
-      and not exists (
-        select 1 from public.rating_hold_logs hl join public.rating_holds h on h.id = hl.hold_id
-        where hl.log_id = l.id and (h.id = p_hold or h.status <> 'counted')
-      )
+    select l.id, l.rated_at
+    from public.app_ratings l
+    where l.title_id = p_title and l.rated_at > p_from and l.rated_at <= p_to
+      and (select hl.hold_id from public.rating_hold_logs hl where hl.log_id = l.id) is null
       and public.is_new_account(l.user_id)
     for key share of l skip locked
   ), kept as (
@@ -178,7 +242,7 @@ as $$
     select p_hold, f.id from found f
     on conflict do nothing
   )
-  select count(*)::int, max(f.created_at) from found f
+  select count(*)::int, max(f.rated_at) from found f
 $$;
 
 -- Only one of these at a time: a sweep, a decision or an undo. Until the end of the transaction.
@@ -213,11 +277,11 @@ begin
   v_since := now() - make_interval(hours => s.ratings_window_hours);
 
   for v_hold in select h.* from public.rating_holds h where h.status = 'open' order by h.id loop
-    v_from := greatest(v_since, v_hold.window_start);
-    select f.* into v_flood from public.rating_flood(v_hold.title_id, v_from, now()) f;
+    v_from := greatest(v_since, v_hold.joins_from);
+    select f.* into v_flood from public.rating_flood(v_hold.title_id, v_hold.id, v_from, now()) f;
     -- The rest of the wave: until a day after its last rating.
     select a.* into v_joined from public.rating_hold_add(
-      v_hold.id, v_hold.title_id, v_hold.window_start, v_hold.last_rating_at + make_interval(hours => s.ratings_window_hours)) a;
+      v_hold.id, v_hold.title_id, v_hold.joins_from, v_hold.last_rating_at + make_interval(hours => s.ratings_window_hours)) a;
     -- It goes on, or started again: the last day too. Quiet days in between stay as they are.
     if v_flood.flagged then
       select a.* into v_again from public.rating_hold_add(v_hold.id, v_hold.title_id, v_from, now()) a;
@@ -230,15 +294,15 @@ begin
       update public.rating_holds h
         set window_end = v_hold.window_end,
             last_rating_at = v_hold.last_rating_at,
-            stats = (select f.stats from public.rating_flood(h.title_id, h.window_start, v_hold.window_end, true) f)
+            stats = (select f.stats from public.rating_flood(h.title_id, h.id, h.window_start, v_hold.window_end, true) f)
         where h.id = v_hold.id;
     end if;
   end loop;
 
   for v_title in
     select l.title_id
-    from public.logs l
-    where l.source = 'app' and l.rating is not null and l.kind <> 'season' and l.created_at > v_since
+    from public.app_ratings l
+    where l.rated_at > v_since
       and not exists (select 1 from public.rating_holds h where h.title_id = l.title_id and h.status = 'open')
     group by l.title_id
     having count(distinct l.user_id) >= s.ratings_min
@@ -246,10 +310,10 @@ begin
   loop
     -- What staff have decided about is never looked at again.
     select greatest(v_since, max(h.decided_at)) into v_from from public.rating_holds h where h.title_id = v_title;
-    select f.* into v_flood from public.rating_flood(v_title, v_from, now()) f;
+    select f.* into v_flood from public.rating_flood(v_title, null, v_from, now()) f;
     continue when not v_flood.flagged;
-    insert into public.rating_holds (title_id, window_start, window_end, last_rating_at, stats)
-      values (v_title, v_from, now(), v_flood.last_at, v_flood.stats)
+    insert into public.rating_holds (title_id, window_start, window_end, joins_from, last_rating_at, stats)
+      values (v_title, v_from, now(), v_from, v_flood.last_at, v_flood.stats)
       returning * into v_hold;
     perform public.rating_hold_add(v_hold.id, v_title, v_from, now());
     v_flagged := v_flagged + 1;
@@ -279,6 +343,7 @@ set search_path = ''
 as $$
 declare
   v_hold public.rating_holds;
+  v_joined record;
 begin
   if not public.is_staff() then
     raise exception 'insufficient_privilege' using errcode = '42501';
@@ -291,13 +356,20 @@ begin
   if not found then
     raise exception 'case_not_found';
   end if;
-  -- Ratings of the same wave since the last sweep: from here on nothing joins.
+  -- Ratings of the same wave since the last sweep, also in the numbers written down: from here on nothing
+  -- joins.
   if not p_count then
-    perform public.rating_hold_add(v_hold.id, v_hold.title_id, v_hold.window_start,
-      v_hold.last_rating_at + (select make_interval(hours => s.ratings_window_hours) from public.check_settings s));
+    select a.* into v_joined from public.rating_hold_add(v_hold.id, v_hold.title_id, v_hold.joins_from,
+      v_hold.last_rating_at + (select make_interval(hours => s.ratings_window_hours) from public.check_settings s)) a;
+    if v_joined.added > 0 then
+      v_hold.window_end := greatest(v_hold.window_end, v_joined.last_at);
+      select f.stats into v_hold.stats
+        from public.rating_flood(v_hold.title_id, v_hold.id, v_hold.window_start, v_hold.window_end, true) f;
+    end if;
   end if;
   update public.rating_holds h
-    set status = case when p_count then 'counted' else 'kept_out' end, decided_at = now()
+    set status = case when p_count then 'counted' else 'kept_out' end, decided_at = now(),
+        window_end = v_hold.window_end, stats = v_hold.stats
     where h.id = v_hold.id;
   insert into public.moderation_actions (staff_id, action, target_kind, rating_hold_id, snapshot)
   values (auth.uid(), case when p_count then 'count_ratings' else 'keep_out_ratings' end, 'ratings', v_hold.id,
@@ -306,8 +378,9 @@ begin
 end;
 $$;
 
--- What mod_undo does for a decision about ratings: the hold is open again. If the title has a newer open
--- one, the two become one, because a title has one open case at most.
+-- What mod_undo does for a decision about ratings: the hold is open again. If the title has another open
+-- one, the two become one, because a title has one open case at most. Ratings from before the decision about
+-- any other wave, or before the start of the open one, don't join any more: they were counted all along.
 create function public.rating_hold_reopen(p_hold bigint) returns void
 language plpgsql
 security definer
@@ -315,26 +388,30 @@ set search_path = ''
 as $$
 declare
   v_hold public.rating_holds;
-  v_newer public.rating_holds;
+  v_other public.rating_holds;
 begin
   perform public.rating_holds_lock();
   select h.* into v_hold from public.rating_holds h where h.id = p_hold and h.status <> 'open' for update;
   if not found then
     raise exception 'nothing_to_undo';
   end if;
-  select h.* into v_newer from public.rating_holds h where h.title_id = v_hold.title_id and h.status = 'open' for update;
+  select h.* into v_other from public.rating_holds h where h.title_id = v_hold.title_id and h.status = 'open' for update;
   if found then
     update public.rating_hold_logs hl set hold_id = v_hold.id
-      where hl.hold_id = v_newer.id
-        and not exists (select 1 from public.rating_hold_logs o where o.hold_id = v_hold.id and o.log_id = hl.log_id);
-    delete from public.rating_holds h where h.id = v_newer.id;
-    v_hold.window_end := greatest(v_hold.window_end, v_newer.window_end);
-    v_hold.last_rating_at := greatest(v_hold.last_rating_at, v_newer.last_rating_at);
-    select f.stats into v_hold.stats from public.rating_flood(v_hold.title_id, v_hold.window_start, v_hold.window_end, true) f;
+      where hl.hold_id = v_other.id;
+    delete from public.rating_holds h where h.id = v_other.id;
+    v_hold.window_start := least(v_hold.window_start, v_other.window_start);
+    v_hold.window_end := greatest(v_hold.window_end, v_other.window_end);
+    v_hold.joins_from := greatest(v_hold.joins_from, v_other.joins_from);
+    v_hold.last_rating_at := greatest(v_hold.last_rating_at, v_other.last_rating_at);
+    select f.stats into v_hold.stats from public.rating_flood(v_hold.title_id, v_hold.id, v_hold.window_start, v_hold.window_end, true) f;
   end if;
+  select greatest(v_hold.joins_from, max(h.decided_at)) into v_hold.joins_from
+    from public.rating_holds h where h.title_id = v_hold.title_id and h.id <> v_hold.id;
   update public.rating_holds h
     set status = 'open', decided_at = null, stats = v_hold.stats,
-        window_end = v_hold.window_end, last_rating_at = v_hold.last_rating_at
+        window_start = v_hold.window_start, window_end = v_hold.window_end,
+        joins_from = v_hold.joins_from, last_rating_at = v_hold.last_rating_at
     where h.id = v_hold.id;
 end;
 $$;
@@ -798,10 +875,10 @@ as $$
       and l.rating is not null
       and l.kind = case t.media_type when 'movie' then 'movie' else 'show' end
       -- left out: ratings in a hold, unless staff counted them
-      and not exists (
-        select 1 from public.rating_hold_logs hl join public.rating_holds h on h.id = hl.hold_id
-        where hl.log_id = l.id and h.status <> 'counted'
-      )
+      and coalesce((
+        select h.status from public.rating_hold_logs hl join public.rating_holds h on h.id = hl.hold_id
+        where hl.log_id = l.id
+      ), 'counted') = 'counted'
     order by l.user_id, l.watched_on desc, l.created_at desc, l.id desc
   )
   select
@@ -933,10 +1010,10 @@ begin
         and l.rating is not null
         and l.kind = case t.media_type when 'movie' then 'movie' else 'show' end
         -- left out: ratings in a hold, unless staff counted them
-        and not exists (
-          select 1 from public.rating_hold_logs hl join public.rating_holds h on h.id = hl.hold_id
-          where hl.log_id = l.id and h.status <> 'counted'
-        )
+        and coalesce((
+          select h.status from public.rating_hold_logs hl join public.rating_holds h on h.id = hl.hold_id
+          where hl.log_id = l.id
+        ), 'counted') = 'counted'
       order by l.title_id, l.user_id, l.watched_on desc, l.created_at desc, l.id desc
     ) pp
     group by pp.title_id
@@ -977,7 +1054,7 @@ $$;
 
 -- Only the functions above use these. (Re-created functions keep their grants.)
 revoke execute on function
-  public.rating_flood(bigint, timestamptz, timestamptz, boolean),
+  public.rating_flood(bigint, bigint, timestamptz, timestamptz, boolean),
   public.rating_hold_add(bigint, bigint, timestamptz, timestamptz),
   public.rating_holds_lock(),
   public.rating_hold_title(bigint),

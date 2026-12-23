@@ -18,8 +18,8 @@ insert into public.staff (user_id) values (public.rh_uid(9001));
 
 create temp table rh (k text primary key, id bigint);
 insert into public.titles (tmdb_id, media_type, name, slug, release_date)
-select 970000000 + n, 'movie', 'RH film ' || n, 'rh-film-' || n, '1995-01-01' from generate_series(1, 30) n;
-insert into rh select 'f' || (tmdb_id - 970000000), id from public.titles where tmdb_id between 970000001 and 970000030 and media_type = 'movie';
+select 970000000 + n, 'movie', 'RH film ' || n, 'rh-film-' || n, '1995-01-01' from generate_series(1, 32) n;
+insert into rh select 'f' || (tmdb_id - 970000000), id from public.titles where tmdb_id between 970000001 and 970000032 and media_type = 'movie';
 insert into public.titles (tmdb_id, media_type, name, slug) values (970000001, 'tv', 'RH show', 'rh-show');
 insert into rh select 'tv', id from public.titles where tmdb_id = 970000001 and media_type = 'tv';
 insert into public.seasons (title_id, season_number, name) select id, 1, 'Season 1' from rh where k = 'tv';
@@ -32,11 +32,15 @@ select public.rh_old(n), public.rh_id('f30'), 'movie', now() - interval '9 days'
 
 -- Ratings p_from..p_to of new ('n') or older ('o') accounts, p_ago before now.
 create function public.rh_rate(p_film text, p_who text, p_from int, p_to int, p_rating numeric,
-  p_ago interval default '1 hour', p_source text default 'app') returns void language sql as $$
+  p_ago interval default '1 hour', p_source text default 'app') returns void language plpgsql as $$
+begin
+  -- Only the importer can make an imported log.
+  perform set_config('screenbuff.importing', case when p_source = 'import' then 'on' else 'off' end, true);
   insert into public.logs (user_id, title_id, kind, rating, created_at, source)
   select case p_who when 'n' then public.rh_new(n) else public.rh_old(n) end, public.rh_id(p_film), 'movie', p_rating, now() - p_ago, p_source
-  from generate_series(p_from, p_to) n
-$$;
+  from generate_series(p_from, p_to) n;
+  perform set_config('screenbuff.importing', 'off', true);
+end $$;
 create function public.rh_hold(p_film text) returns public.rating_holds language sql stable as $$
   select h.* from public.rating_holds h where h.title_id = public.rh_id(p_film) order by h.id desc limit 1 $$;
 create function public.rh_flagged(p_film text) returns boolean language sql stable as $$
@@ -130,7 +134,7 @@ select public.rh_rate('f14', 'n', 1, 40, 0.5, '1 hour', 'import');
 select public.rh_rate('f15', 'n', 1, 29, 0.5), public.rh_rate('f15', 'n', 30, 40, 0.5, '1 hour', 'import');
 -- An imported past isn't a busy past, and imports beside a flood still count.
 select public.rh_history('f16', 200);
-update public.logs set source = 'import' where title_id = public.rh_id('f16');
+update public.logs set source = 'import', rated_at = null where title_id = public.rh_id('f16');
 select public.rh_rate('f16', 'n', 1, 30, 0.5), public.rh_rate('f16', 'n', 31, 32, 4, '1 hour', 'import');
 select is(public.ratings_scan(), 1, 'imports_ignored: one flag');
 select is(public.rh_flagged('f14'), false, 'imports_ignored: a wave of imports');
@@ -172,7 +176,7 @@ select is((select count(*)::int from public.rating_hold_logs where hold_id = (pu
 update public.profiles set supporter = true where id = public.rh_old(80);
 delete from public.logs where user_id = public.rh_old(80) and title_id <> public.rh_id('f30');
 select public.rh_rate('f4', 'o', 80, 80, 5);
-update public.logs set created_at = now() - interval '5 days' where user_id = public.rh_old(80) and title_id = public.rh_id('f4');
+update public.logs set created_at = now() - interval '5 days', rated_at = now() - interval '5 days' where user_id = public.rh_old(80) and title_id = public.rh_id('f4');
 select public.rh_as(1080);
 select is((public.supporter_stats() -> 'vsEveryone' ->> 'everyone')::numeric, 3.00, 'score_leaves_them_out: supporter stats agree');
 select public.rh_as(null);
@@ -185,12 +189,12 @@ select is(public.ratings_scan(), 0, 'later_ratings_join_open_hold: no second cas
 select is(public.rh_score('f2'), '2/4.00', 'later_ratings_join_open_hold: new accounts join, older ones count');
 select is((select count(*)::int from public.rating_holds where title_id = public.rh_id('f2')), 1, 'later_ratings_join_open_hold: one hold');
 select is((public.rh_hold('f2')).stats ->> 'ratings', '36', 'later_ratings_join_open_hold: the numbers follow');
-select throws_ok($$insert into public.rating_holds (title_id, window_start, window_end, last_rating_at) values (public.rh_id('f2'), now(), now(), now())$$,
+select throws_ok($$insert into public.rating_holds (title_id, window_start, window_end, joins_from, last_rating_at) values (public.rh_id('f2'), now(), now(), now(), now())$$,
   '23505', null, 'later_ratings_join_open_hold: never two open at once');
 -- The wave is over a day after its last rating: a later newcomer simply counts.
 update public.rating_holds set window_start = window_start - interval '3 days', window_end = window_end - interval '3 days',
   last_rating_at = last_rating_at - interval '3 days' where title_id = public.rh_id('f2');
-update public.logs set created_at = created_at - interval '3 days' where title_id = public.rh_id('f2');
+update public.logs set created_at = created_at - interval '3 days', rated_at = rated_at - interval '3 days' where title_id = public.rh_id('f2');
 select public.rh_rate('f2', 'n', 35, 35, 4, '0');
 select public.ratings_scan();
 select is(public.rh_score('f2'), '3/4.00', 'later_ratings_join_open_hold: not after the wave is over');
@@ -273,6 +277,211 @@ select is(public.rh_score('f6'), '30/3.00', 'undo: the score is the same');
 select is((select count(*) from public.account_notices), (select n from notices), 'undo: no author is ever told anything');
 select is((select count(*)::int from public.moderation_actions where target_kind = 'ratings' and target_user_id is not null), 0, 'undo: and nobody has a strike');
 
+-- ---------------------------------------------------------------- source_cannot_be_forged
+-- Someone signed in says their ratings are imports. They are saved, as what they are.
+do $$
+begin
+  for n in 1..30 loop
+    perform public.rh_as(n);
+    set local role authenticated;
+    insert into public.logs (user_id, title_id, kind, rating, source) values (auth.uid(), (select id from public.titles where slug = 'rh-film-19'), 'movie', 0.5, 'import');
+    reset role;
+  end loop;
+  perform public.rh_as(null);
+end $$;
+select is((select count(*)::int from public.logs where title_id = public.rh_id('f19') and source = 'app'), 30, 'source_cannot_be_forged: saved as app ratings');
+select is(public.ratings_scan(), 1, 'source_cannot_be_forged: and flagged');
+-- The spoiler check, the queue's order and the feed don't believe it either.
+select public.rh_as(1040);
+set local role authenticated;
+insert into public.logs (user_id, title_id, kind, rating, review, source)
+  values (auth.uid(), (select id from public.titles where slug = 'rh-film-28'), 'movie', 3, 'RH forged', 'import');
+reset role;
+select is((select row(k.priority, l.source)::text from public.content_checks k join public.logs l on l.id = k.log_id where k.held_body = 'RH forged'),
+  row(0, 'app')::text, 'source_cannot_be_forged: its words are checked like any others');
+insert into public.follows (follower_id, followee_id, status, accepted_at) values (public.rh_old(41), public.rh_old(40), 'accepted', now());
+select public.rh_as(1041);
+select is((select count(*)::int from public.feed() f where f.title_id = public.rh_id('f28')), 1, 'source_cannot_be_forged: and it is in the feed');
+select public.rh_as(null);
+select public.rh_rate('f28', 'o', 42, 42, 3, '0', 'import');
+select is((select source from public.logs where title_id = public.rh_id('f28') and user_id = public.rh_old(42)), 'import', 'source_cannot_be_forged: the importer still can');
+
+-- ---------------------------------------------------------------- rated_later
+create function public.rh_shift(p_film text, p_by interval) returns void language sql as $$
+  update public.logs set created_at = created_at - p_by, rated_at = rated_at - p_by where title_id = public.rh_id(p_film);
+  update public.rating_holds set window_start = window_start - p_by, window_end = window_end - p_by,
+    last_rating_at = last_rating_at - p_by, decided_at = decided_at - p_by, joins_from = joins_from - p_by, created_at = created_at - p_by where title_id = public.rh_id(p_film);
+$$;
+create function public.rh_rated(p_film text, p_who uuid) returns timestamptz language sql stable as $$
+  select rated_at from public.logs where title_id = public.rh_id(p_film) and user_id = p_who $$;
+-- Logs from 25 hours ago without a rating, all rated now. Imported blanks rated by hand are ratings too.
+select public.rh_rate('f20', 'n', 1, 15, null, '25 hours'), public.rh_rate('f20', 'n', 16, 30, null, '25 hours', 'import');
+select is(public.rh_rated('f20', public.rh_new(1)), null, 'rated_later: no rating, no time');
+update public.logs set rating = 0.5 where title_id = public.rh_id('f20');
+select is(public.rh_rated('f20', public.rh_new(1)), now(), 'rated_later: the time is when the rating appeared');
+select is(public.ratings_scan(), 1, 'rated_later: flagged');
+select is(public.rh_score('f20'), '0', 'rated_later: and left out');
+-- Old good ratings changed to bad ones.
+select public.rh_rate('f21', 'n', 1, 30, 4, '25 hours');
+select public.ratings_scan();
+select is(public.rh_flagged('f21'), false, 'rated_later: good ones from yesterday');
+update public.logs set liked = true, watched_on = watched_on - 1, contains_spoilers = true, rating = rating where title_id = public.rh_id('f21');
+select is(public.rh_rated('f21', public.rh_new(1)), now() - interval '25 hours', 'rated_later: other edits, and the same rating again, change nothing');
+update public.logs set rating = 0.5 where title_id = public.rh_id('f21');
+-- Back and forth is still one rating by one person.
+update public.logs set rating = 5 where title_id = public.rh_id('f21');
+update public.logs set rating = 0.5 where title_id = public.rh_id('f21');
+select is(public.ratings_scan(), 1, 'rated_later: changed today');
+select is((public.rh_hold('f21')).stats ->> 'ratings', '30', 'rated_later: each person once');
+-- The importer doesn't make anything look recent.
+select public.rh_rate('f22', 'n', 1, 30, null, '1 hour', 'import');
+select set_config('screenbuff.importing', 'on', true);
+update public.logs set rating = 0.5 where title_id = public.rh_id('f22');
+select set_config('screenbuff.importing', 'off', true);
+select is(public.rh_rated('f22', public.rh_new(1)), null, 'rated_later: filled in by an import, no time');
+select is(public.ratings_scan(), 0, 'rated_later: imports are never flagged');
+-- Rows from before the column.
+select public.rh_rate('f23', 'n', 1, 30, 0.5);
+update public.logs set rated_at = null where title_id = public.rh_id('f23');
+select is(public.ratings_scan(), 1, 'rated_later: older rows go by when they were logged');
+select public.rh_as(1);
+set local role authenticated;
+select throws_ok($$update public.logs set rated_at = '2020-01-01' where user_id = auth.uid()$$, '42501', null, 'rated_later: nobody can write it');
+select throws_ok($$insert into public.logs (user_id, title_id, kind, rating, rated_at) values (auth.uid(), 1, 'movie', 1, '2020-01-01')$$, '42501', null, 'rated_later: nor when logging');
+reset role;
+select public.rh_as(9001);
+
+-- ---------------------------------------------------------------- held_rating_changes
+-- Open or kept out: it stays out. Counted: the new value is a new rating, which a new wave may take.
+select public.rh_shift('f23', '10 minutes');
+update public.logs set rating = 5 where title_id = public.rh_id('f23') and user_id = public.rh_new(1);
+select is(public.rh_rated('f23', public.rh_new(1)), now() - interval '70 minutes', 'held_rating_changes: it keeps its time');
+select public.ratings_scan();
+select is(public.rh_score('f23'), '0', 'held_rating_changes: still out while open');
+select public.mod_ratings_decide((public.rh_hold('f23')).id, false);
+select public.rh_shift('f23', '1 hour');
+update public.logs set rating = 1 where title_id = public.rh_id('f23');
+select is(public.ratings_scan(), 0, 'held_rating_changes: kept out ones raise no new case');
+select is(public.rh_score('f23'), '0', 'held_rating_changes: and stay out');
+select public.mod_ratings_decide((public.rh_hold('f21')).id, true);
+select public.rh_shift('f21', '1 hour');
+update public.logs set liked = false where title_id = public.rh_id('f21');
+select is(public.ratings_scan(), 0, 'held_rating_changes: counted ones raise none either');
+update public.logs set rating = 1 where title_id = public.rh_id('f21');
+select is(public.ratings_scan(), 1, 'held_rating_changes: unless they all change');
+
+-- ---------------------------------------------------------------- waves_keep_their_own
+-- Three waves a day apart, each decided, then undone and decided again in several orders. The score is
+-- compared with the list of waves that should be out (30 people each), and with the independent sum.
+create temp table w (film text, wave int, hold bigint);
+create function public.rh_wave(p_film text, p_wave int, p_count boolean) returns void language plpgsql as $$
+begin
+  perform public.rh_shift(p_film, '2 hours');
+  perform public.rh_rate(p_film, 'n', p_wave * 20 - 19, p_wave * 20 + 10, 0.5, '1 hour');
+  if public.ratings_scan() <> 1 then raise exception 'wave % of % not flagged', p_wave, p_film; end if;
+  insert into pg_temp.w values (p_film, p_wave, (public.rh_hold(p_film)).id);
+  if p_count is not null then perform public.mod_ratings_decide((public.rh_hold(p_film)).id, p_count); end if;
+end $$;
+create function public.rh_undo(p_film text, p_wave int) returns void language sql as $$
+  select public.mod_undo((select max(a.id) from public.moderation_actions a
+    where a.undone_at is null and a.action <> 'undo' and a.rating_hold_id = (select hold from pg_temp.w where film = p_film and wave = p_wave))) $$;
+create function public.rh_redo(p_film text, p_wave int, p_count boolean) returns void language sql as $$
+  select public.mod_ratings_decide((select hold from pg_temp.w where film = p_film and wave = p_wave), p_count) $$;
+-- After every step: right now, and after the next sweep, exactly the waves in p_out are left out.
+create function public.rh_out(p_film text, p_out int[], p_what text) returns setof text language plpgsql as $$
+declare
+  v_logs int := (select count(*) from public.logs where title_id = public.rh_id(p_film));
+  v_state text;
+begin
+  for i in 1..2 loop
+    if i = 2 then perform public.ratings_scan(); end if;
+    v_state := (select count(*) from public.rating_hold_logs hl join public.rating_holds h on h.id = hl.hold_id
+                where h.title_id = public.rh_id(p_film) and h.status <> 'counted')
+      || ' out, ' || case when public.rh_exact(p_film) then 'exact' else 'drifted' end
+      || ', ' || (select count(*) - count(distinct hl.log_id) from public.rating_hold_logs hl join public.rating_holds h on h.id = hl.hold_id
+                  where h.title_id = public.rh_id(p_film)) || ' twice';
+    return next is(v_state, 30 * cardinality(p_out) || ' out, exact, 0 twice', 'waves_keep_their_own: ' || p_film || ', ' || p_what || case i when 2 then ', next sweep' else '' end);
+  end loop;
+end $$;
+
+select public.rh_wave('f24', 1, false);
+select public.rh_wave('f24', 2, true);
+select public.rh_out('f24', '{1}', 'keep out 1, count 2');
+select public.rh_undo('f24', 1);
+select public.rh_out('f24', '{1}', 'undo 1: wave 2 stays counted');
+select public.rh_redo('f24', 1, true);
+select public.rh_out('f24', '{}', 'count 1 instead');
+select public.rh_undo('f24', 2);
+select public.rh_out('f24', '{2}', 'undo 2');
+
+select public.rh_wave('f25', 1, true);
+select public.rh_wave('f25', 2, false);
+select public.rh_undo('f25', 1);
+select public.rh_out('f25', '{1,2}', 'count 1, keep out 2, undo 1');
+select public.rh_redo('f25', 1, true);
+select public.rh_undo('f25', 2);
+select public.rh_out('f25', '{2}', 'count 1 again, undo 2');
+
+select public.rh_wave('f26', 1, false);
+select public.rh_wave('f26', 2, true);
+select public.rh_wave('f26', 3, null);
+select public.rh_out('f26', '{1,3}', 'three waves, the last one open');
+select public.rh_undo('f26', 1);
+select public.rh_out('f26', '{1,3}', 'undo 1: joined with 3, not with 2');
+select is((select stats ->> 'ratings' from public.rating_holds where id = (select hold from w where film = 'f26' and wave = 1)), '60', 'waves_keep_their_own: its numbers leave out wave 2');
+select is((select count(*)::int from public.rating_holds where title_id = public.rh_id('f26')), 2, 'waves_keep_their_own: one open case, one counted');
+select public.rh_redo('f26', 1, true);
+select public.rh_out('f26', '{}', 'count those');
+select public.rh_undo('f26', 2);
+select public.rh_out('f26', '{2}', 'undo 2');
+select public.rh_redo('f26', 2, false);
+select public.rh_undo('f26', 1);
+select public.rh_out('f26', '{1,2,3}', 'keep out 2, undo 1 and 3');
+
+select public.rh_wave('f27', 1, true);
+select public.rh_wave('f27', 2, false);
+select public.rh_wave('f27', 3, true);
+select public.rh_undo('f27', 1);
+select public.rh_out('f27', '{1,2}', 'undo the first of three');
+-- Someone new who rated between two decisions and wasn't in a wave has always counted, and still does.
+select public.rh_redo('f27', 1, false);
+select public.rh_shift('f27', '1 hour');
+select public.rh_rate('f27', 'n', 75, 75, 4, '30 minutes');
+select public.rh_undo('f27', 3);
+select public.mod_ratings_decide((select hold from w where film = 'f27' and wave = 3), true);
+select public.rh_shift('f27', '1 minute');
+select public.rh_undo('f27', 2);
+select public.ratings_scan();
+select is(public.rh_score('f27'), '31/0.61', 'waves_keep_their_own: a reopened case takes nothing from before a later decision');
+
+-- A merge keeps the earliest window and the latest starting point, whichever case is reopened.
+select public.rh_wave('f31', 1, true);
+select public.rh_shift('f31', '1 hour');
+-- Between the decision about wave 1 and wave 2, someone new rates after a day of quiet: counted.
+select public.rh_rate('f31', 'n', 75, 75, 4, '90 minutes');
+update public.logs set created_at = now() - interval '150 minutes', rated_at = now() - interval '150 minutes'
+  where title_id = public.rh_id('f31') and user_id = public.rh_new(75);
+update public.rating_holds set decided_at = now() - interval '2 hours' where title_id = public.rh_id('f31');
+select public.rh_wave('f31', 2, null);
+select public.rh_undo('f31', 1);
+select public.ratings_scan();
+select is(public.rh_score('f31'), '1/4.00', 'waves_keep_their_own: someone counted before the second wave stays counted after a merge');
+select public.rh_wave('f32', 1, false);
+select public.rh_wave('f32', 2, false);
+select public.rh_undo('f32', 1), public.rh_undo('f32', 2);
+select is((select row(h.id, h.window_start = (select min(x.created_at) from public.logs x where x.title_id = h.title_id) - interval '23 hours', h.stats ->> 'ratings')::text from public.rh_hold('f32') h),
+  (select row(hold, true, '50')::text from w where film = 'f32' and wave = 2), 'waves_keep_their_own: one case for both, from the first wave on');
+
+-- ---------------------------------------------------------------- keep_out_numbers
+-- What arrived since the last sweep is in the numbers written down.
+select public.rh_rate('f1', 'n', 41, 60, 0.5, '30 minutes');
+select public.ratings_scan();
+select public.rh_rate('f1', 'n', 61, 65, 0.5, '0');
+select public.mod_ratings_decide((public.rh_hold('f1')).id, false);
+select is((select row(snapshot -> 'stats' ->> 'ratings', snapshot -> 'stats' ->> 'from_new', (snapshot ->> 'window_end')::timestamptz)::text
+           from public.moderation_actions where rating_hold_id = (public.rh_hold('f1')).id), row('54', '54', now())::text, 'keep_out_numbers: in the record');
+select is((public.rh_hold('f1')).stats ->> 'ratings', '54', 'keep_out_numbers: and on the hold');
+
 -- ---------------------------------------------------------------- never_drifts
 -- Edits, deletions and closed accounts in every state, then every step again.
 do $$
@@ -320,7 +529,7 @@ set local role authenticated;
 select throws_ok($$select * from public.rating_holds$$, '42501', null, 'clients_cannot_read: holds');
 select throws_ok($$select * from public.rating_hold_logs$$, '42501', null, 'clients_cannot_read: whose ratings');
 select throws_ok($$select public.ratings_scan()$$, '42501', null, 'clients_cannot_read: the scan');
-select throws_ok($$select * from public.rating_flood(1, now(), now(), true)$$, '42501', null, 'clients_cannot_read: the numbers');
+select throws_ok($$select * from public.rating_flood(1, null, now(), now(), true)$$, '42501', null, 'clients_cannot_read: the numbers');
 select throws_ok($$select * from public.rating_hold_add(1, 1, now(), now())$$, '42501', null, 'clients_cannot_read: adding to a hold');
 select throws_ok($$select public.mod_ratings_decide(1, true)$$, '42501', null, 'clients_cannot_read: deciding');
 select throws_ok($$select public.mod_case('ratings:1')$$, '42501', null, 'clients_cannot_read: a case');
