@@ -112,5 +112,8 @@ export function checksDb(sb: SupabaseClient): ChecksDb {
       const args = { p_case_key: caseKey, p_hash: hash, p_severity: severity, p_note: note };
       return check("checks_triage_save", await sb.rpc("checks_triage_save", args)) === true;
     },
+    async scanRatings() {
+      return check("ratings_scan", await sb.rpc("ratings_scan")) ?? 0;
+    },
   };
 }

@@ -11,9 +11,10 @@ import {
   getRecent,
   getRecsStats,
   getSupporterCounts,
+  isRatingsCase,
   isStaff,
-  MOD_ACTION_LABELS,
   REASON_LABELS,
+  recentActionText,
   STAFF_FAILED,
   timeAgo,
   undo,
@@ -156,7 +157,7 @@ function AdminBody({ data, onChanged }: { data: AdminData; onChanged: () => void
               reportCount={c.reportCount}
               source={c.automatic ? AUTOMATIC_CHECK_LABEL : undefined}
               note={claudeNoteLine(c.claudeNote)}
-              username={c.authorUsername ?? "unknown"}
+              username={isRatingsCase(c.key) ? undefined : (c.authorUsername ?? "unknown")}
               onPress={() => router.push(`/admin/${encodeURIComponent(c.key)}`)}
             />
           ))}
@@ -167,8 +168,7 @@ function AdminBody({ data, onChanged }: { data: AdminData; onChanged: () => void
         <YStack role="list" aria-label="Recent actions" gap={8}>
           {data.recent.length === 0 ? <Body color="$textMuted">Nothing yet.</Body> : null}
           {data.recent.map((a) => {
-            const label = MOD_ACTION_LABELS[a.action] ?? a.action;
-            const canUndo = a.action !== "undo" && a.action !== "dismiss" && !a.undoneAt;
+            const text = recentActionText(a);
             return (
               <YStack
                 key={a.id}
@@ -178,12 +178,10 @@ function AdminBody({ data, onChanged }: { data: AdminData; onChanged: () => void
                 borderBottomWidth={1}
                 borderBottomColor="$border"
               >
-                <Body fontWeight="600">
-                  {`${label} @${a.username ?? "unknown"}${a.targetKind ? ` (${caseKindLabel(a.targetKind)})` : ""}`}
-                </Body>
-                {a.preview ? (
+                <Body fontWeight="600">{text.heading}</Body>
+                {text.preview ? (
                   <Body color="$textSoft" numberOfLines={3}>
-                    {a.preview}
+                    {text.preview}
                   </Body>
                 ) : null}
                 <Body color="$textMuted" fontSize={13}>
@@ -208,11 +206,11 @@ function AdminBody({ data, onChanged }: { data: AdminData; onChanged: () => void
                 ) : null}
                 {a.undoneAt ? (
                   <Body color="$textMuted">Undone</Body>
-                ) : canUndo ? (
+                ) : text.undo ? (
                   <XStack>
                     <Button
                       label="Undo"
-                      accessibilityLabel={`Undo ${label.toLowerCase()} for @${a.username ?? "unknown"}`}
+                      accessibilityLabel={text.undo}
                       variant="secondary"
                       loading={busy === a.id}
                       onPress={() => void undoAction(a.id)}

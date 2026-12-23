@@ -262,6 +262,21 @@ describe("ModCaseCard", () => {
     fireEvent.click(screen.getByRole("button"));
     expect(onPress).toHaveBeenCalledTimes(1);
   });
+  it("leaves the person out when the case is about no one", () => {
+    wrap(
+      <ModCaseCard
+        preview="Heat (1995)"
+        topReason="Unusual ratings"
+        reportCount={0}
+        source="Automatic check"
+        onPress={() => {}}
+      />,
+    );
+    expect(
+      screen.getByRole("button", { name: "Unusual ratings, Automatic check: Heat (1995)" }),
+    ).toBeTruthy();
+    expect(screen.queryByText(/@/)).toBeNull();
+  });
   it("uses singular for one report", () => {
     wrap(
       <ModCaseCard

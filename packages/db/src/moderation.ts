@@ -35,19 +35,22 @@ export type CaseKind =
   | "top5_note"
   | "display_name"
   | "bio"
-  | "username";
+  | "username"
+  // Unusual ratings on a title: about nobody in particular (see getRatingsCase).
+  | "ratings";
 
 export type QueueCase = {
-  /** `review:123`, `comment:45`, `list:9`, `idea:4`, `profile:<user id>` or `check:7`. */
+  /** `review:123`, `comment:45`, `list:9`, `idea:4`, `profile:<user id>`, `check:7` or `ratings:3`. */
   key: string;
-  /** Nobody reported it: the automatic check wasn't sure (key `check:7`). */
+  /** Nobody reported it: the automatic checks brought it up (`check:7`, `ratings:3`). */
   automatic: boolean;
   kind: CaseKind;
-  authorId: string;
+  /** Null for unusual ratings, which are about a title. */
+  authorId: string | null;
   authorUsername: string | null;
   score: number;
   reportCount: number;
-  topReason: ReportReason;
+  topReason: ReportReason | "unusual_ratings";
   /** Claude's note about a reported case, if it read it. See claudeNoteLine. */
   claudeNote: string | null;
   preview: string | null;
@@ -119,13 +122,13 @@ export async function getQueue(client: ScreenbuffClient): Promise<QueueCase[]> {
   if (error) failSafety(error);
   return data.map((r) => ({
     key: r.case_key,
-    automatic: r.case_key.startsWith("check:"),
+    automatic: r.case_key.startsWith("check:") || isRatingsCase(r.case_key),
     kind: r.target_kind as CaseKind,
     authorId: r.target_user_id,
     authorUsername: r.username,
     score: r.score,
     reportCount: r.report_count,
-    topReason: r.top_reason as ReportReason,
+    topReason: r.top_reason as QueueCase["topReason"],
     // Missing until the database update that adds the checks.
     claudeNote: r.claude_note ?? null,
     preview: r.preview,
@@ -250,6 +253,87 @@ export async function caseAfterRefusal(
   return { latest: null, gone: false, message: STAFF_FAILED };
 }
 
+// ---------------------------------------------------------------- unusual ratings
+
+/** A title that many new accounts rated very high or very low in a short time. */
+export type RatingsCase = {
+  id: number;
+  /** "Heat (1995)" */
+  title: string;
+  windowStart: string;
+  windowEnd: string;
+  /** People, in that time. */
+  ratings: number;
+  /** How many gave `lowMax` stars or less, and `highMin` or more. */
+  low: number;
+  high: number;
+  lowMax: number;
+  highMin: number;
+  fromNew: number;
+  usualPerDay: number;
+  /** Ratings that don't count toward the score until staff decide. */
+  leftOut: number;
+};
+
+/** Whether a case is about unusual ratings: read it with getRatingsCase, not getCase. */
+export function isRatingsCase(key: string): boolean {
+  return key.startsWith("ratings:");
+}
+
+type RatingsJson = {
+  ratings: {
+    title_name: string;
+    year: number | null;
+    window_start: string;
+    window_end: string;
+    left_out: number;
+    stats: {
+      ratings: number;
+      low: number;
+      high: number;
+      from_new: number;
+      usual_per_day: number;
+      low_max: number;
+      high_min: number;
+    };
+  };
+};
+
+export async function getRatingsCase(client: ScreenbuffClient, key: string): Promise<RatingsCase> {
+  const { data, error } = await client.rpc("mod_case", { p_case_key: key });
+  if (error) failSafety(error);
+  const { ratings: r } = data as unknown as RatingsJson;
+  return {
+    id: Number(key.slice("ratings:".length)),
+    title: r.year === null ? r.title_name : `${r.title_name} (${r.year})`,
+    windowStart: r.window_start,
+    windowEnd: r.window_end,
+    ratings: r.stats.ratings,
+    low: r.stats.low,
+    high: r.stats.high,
+    lowMax: r.stats.low_max,
+    highMin: r.stats.high_min,
+    fromNew: r.stats.from_new,
+    usualPerDay: r.stats.usual_per_day,
+    leftOut: r.left_out,
+  };
+}
+
+/**
+ * Staff's answer: count the ratings toward the score, or keep them out. A CheckChangedError says that
+ * someone else already decided.
+ */
+export async function decideRatings(
+  client: ScreenbuffClient,
+  id: number,
+  count: boolean,
+): Promise<void> {
+  const { error } = await client.rpc("mod_ratings_decide", { p_id: id, p_count: count });
+  if (!error) return;
+  if (isCaseGone(error)) throw new CheckChangedError();
+  failSafety(error);
+}
+
 export type ChecksStatus = {
   /** Everything not answered yet. */
   waiting: number;
@@ -343,9 +427,10 @@ export async function getOpenCount(client: ScreenbuffClient): Promise<number> {
 // ---------------------------------------------------------------- words for the staff screens
 
 /** Report reasons by id, for the labels staff read ("Spam or self-promotion"). */
-export const REASON_LABELS: Record<string, string> = Object.fromEntries(
-  REPORT_REASONS.map((r) => [r.id, r.label]),
-);
+export const REASON_LABELS: Record<string, string> = {
+  ...Object.fromEntries(REPORT_REASONS.map((r) => [r.id, r.label])),
+  unusual_ratings: "Unusual ratings",
+};
 
 /** What staff see when a moderation action fails (usually: someone else closed the case first). */
 export const STAFF_FAILED = "That didn't work. Refresh and try again.";
@@ -359,7 +444,66 @@ export const MOD_ACTION_LABELS: Record<string, string> = {
   suspend: "Suspended",
   ban: "Banned",
   undo: "Undid an action",
+  count_ratings: "Counted the ratings",
+  keep_out_ratings: "Kept the ratings out",
 };
+
+/**
+ * One row of Recent actions in words: who or what it was about, the words it was about (if they are
+ * kept), and what the Undo button does, or null when there is nothing to undo.
+ */
+export function recentActionText(a: RecentAction): {
+  heading: string;
+  preview: string | null;
+  undo: string | null;
+} {
+  const label = MOD_ACTION_LABELS[a.action] ?? a.action;
+  const canUndo = a.action !== "undo" && a.action !== "dismiss" && !a.undoneAt;
+  const undoes = (about: string) => (canUndo ? `Undo ${label.toLowerCase()} for ${about}` : null);
+  if (a.targetKind === "ratings") {
+    const title = a.preview ?? "a title";
+    return { heading: `${label}: ${title}`, preview: null, undo: undoes(title) };
+  }
+  const person = `@${a.username ?? "unknown"}`;
+  const kind = a.targetKind ? ` (${caseKindLabel(a.targetKind)})` : "";
+  return { heading: `${label} ${person}${kind}`, preview: a.preview, undo: undoes(person) };
+}
+
+// Staff's two answers about unusual ratings.
+export const COUNT_RATINGS_LABEL = "Count them";
+export const KEEP_RATINGS_OUT_LABEL = "Keep them out";
+export const RATINGS_GONE_COPY = "This was already decided, so nothing was changed.";
+
+/** "From Dec 20, 3:10 PM to Dec 21, 3:10 PM.", in the reader's time zone: only draw it in the browser. */
+export function ratingsWindowLine(c: RatingsCase): string {
+  const at = (iso: string) =>
+    new Date(iso).toLocaleString("en-US", {
+      month: "short",
+      day: "numeric",
+      hour: "numeric",
+      minute: "2-digit",
+    });
+  return `From ${at(c.windowStart)} to ${at(c.windowEnd)}.`;
+}
+
+/** Why a title's ratings were flagged, and what is happening with them, in plain sentences. */
+export function ratingsCaseLines(c: RatingsCase): string[] {
+  const n = (value: number) => value.toLocaleString("en-US");
+  const share = (part: number) => `${n(part)} of them (${Math.round((part / c.ratings) * 100)}%)`;
+  const stars = (value: number) => `${value} ${value === 1 ? "star" : "stars"}`;
+  const usual =
+    c.usualPerDay > 0
+      ? `It usually gets about ${n(c.usualPerDay)} ${c.usualPerDay === 1 ? "rating" : "ratings"} a day.`
+      : "It had almost no ratings before.";
+  return [
+    `${n(c.ratings)} people rated it in that time. ${usual}`,
+    c.high > c.low
+      ? `${share(c.high)} gave ${stars(c.highMin)} or more.`
+      : `${share(c.low)} gave ${stars(c.lowMax)} or less.`,
+    `${share(c.fromNew)} have new accounts.`,
+    `Until you decide, the ${n(c.leftOut)} ${c.leftOut === 1 ? "rating" : "ratings"} from new accounts ${c.leftOut === 1 ? "doesn't" : "don't"} count toward the score. Nobody who rated it is told.`,
+  ];
+}
 
 export const AUTOMATIC_CHECK_LABEL = "Automatic check";
 

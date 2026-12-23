@@ -171,14 +171,14 @@ isOneToOne: false
                   ]
                 },"check_settings": {
                   Row: {
-                    "claude_daily_limit": number,"claude_enabled": boolean,"claude_monthly_limit": number,"claude_person_spoiler": number,"claude_person_triage": number,"claude_person_unclear": number,"enabled": boolean,"id": boolean,"last_free_ok_at": string | null,"outage_minutes": number
+                    "claude_daily_limit": number,"claude_enabled": boolean,"claude_monthly_limit": number,"claude_person_spoiler": number,"claude_person_triage": number,"claude_person_unclear": number,"enabled": boolean,"id": boolean,"last_free_ok_at": string | null,"outage_minutes": number,"ratings_end_percent": number,"ratings_high": number,"ratings_history_days": number,"ratings_low": number,"ratings_min": number,"ratings_new_percent": number,"ratings_times": number,"ratings_window_hours": number
                   }
                   ComputedFields: never
                   Insert: {
-                    "claude_daily_limit"?: number,"claude_enabled"?: boolean,"claude_monthly_limit"?: number,"claude_person_spoiler"?: number,"claude_person_triage"?: number,"claude_person_unclear"?: number,"enabled"?: boolean,"id"?: boolean,"last_free_ok_at"?: string | null,"outage_minutes"?: number
+                    "claude_daily_limit"?: number,"claude_enabled"?: boolean,"claude_monthly_limit"?: number,"claude_person_spoiler"?: number,"claude_person_triage"?: number,"claude_person_unclear"?: number,"enabled"?: boolean,"id"?: boolean,"last_free_ok_at"?: string | null,"outage_minutes"?: number,"ratings_end_percent"?: number,"ratings_high"?: number,"ratings_history_days"?: number,"ratings_low"?: number,"ratings_min"?: number,"ratings_new_percent"?: number,"ratings_times"?: number,"ratings_window_hours"?: number
                   }
                   Update: {
-                    "claude_daily_limit"?: number,"claude_enabled"?: boolean,"claude_monthly_limit"?: number,"claude_person_spoiler"?: number,"claude_person_triage"?: number,"claude_person_unclear"?: number,"enabled"?: boolean,"id"?: boolean,"last_free_ok_at"?: string | null,"outage_minutes"?: number
+                    "claude_daily_limit"?: number,"claude_enabled"?: boolean,"claude_monthly_limit"?: number,"claude_person_spoiler"?: number,"claude_person_triage"?: number,"claude_person_unclear"?: number,"enabled"?: boolean,"id"?: boolean,"last_free_ok_at"?: string | null,"outage_minutes"?: number,"ratings_end_percent"?: number,"ratings_high"?: number,"ratings_history_days"?: number,"ratings_low"?: number,"ratings_min"?: number,"ratings_new_percent"?: number,"ratings_times"?: number,"ratings_window_hours"?: number
                   }
                   Relationships: [
                     
@@ -765,14 +765,14 @@ isOneToOne: false
                   ]
                 },"moderation_actions": {
                   Row: {
-                    "action": string,"automatic": boolean,"check_id": number | null,"comment_id": number | null,"created_at": string,"ends_at": string | null,"id": number,"idea_id": number | null,"list_id": number | null,"log_id": number | null,"reason": string | null,"snapshot": Json | null,"staff_id": string | null,"target_kind": string | null,"target_user_id": string,"undone_at": string | null
+                    "action": string,"automatic": boolean,"check_id": number | null,"comment_id": number | null,"created_at": string,"ends_at": string | null,"id": number,"idea_id": number | null,"list_id": number | null,"log_id": number | null,"rating_hold_id": number | null,"reason": string | null,"snapshot": Json | null,"staff_id": string | null,"target_kind": string | null,"target_user_id": string | null,"undone_at": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "action": string,"automatic"?: boolean,"check_id"?: number | null,"comment_id"?: number | null,"created_at"?: string,"ends_at"?: string | null,"id"?: never,"idea_id"?: number | null,"list_id"?: number | null,"log_id"?: number | null,"reason"?: string | null,"snapshot"?: Json | null,"staff_id"?: string | null,"target_kind"?: string | null,"target_user_id": string,"undone_at"?: string | null
+                    "action": string,"automatic"?: boolean,"check_id"?: number | null,"comment_id"?: number | null,"created_at"?: string,"ends_at"?: string | null,"id"?: never,"idea_id"?: number | null,"list_id"?: number | null,"log_id"?: number | null,"rating_hold_id"?: number | null,"reason"?: string | null,"snapshot"?: Json | null,"staff_id"?: string | null,"target_kind"?: string | null,"target_user_id"?: string | null,"undone_at"?: string | null
                   }
                   Update: {
-                    "action"?: string,"automatic"?: boolean,"check_id"?: number | null,"comment_id"?: number | null,"created_at"?: string,"ends_at"?: string | null,"id"?: never,"idea_id"?: number | null,"list_id"?: number | null,"log_id"?: number | null,"reason"?: string | null,"snapshot"?: Json | null,"staff_id"?: string | null,"target_kind"?: string | null,"target_user_id"?: string,"undone_at"?: string | null
+                    "action"?: string,"automatic"?: boolean,"check_id"?: number | null,"comment_id"?: number | null,"created_at"?: string,"ends_at"?: string | null,"id"?: never,"idea_id"?: number | null,"list_id"?: number | null,"log_id"?: number | null,"rating_hold_id"?: number | null,"reason"?: string | null,"snapshot"?: Json | null,"staff_id"?: string | null,"target_kind"?: string | null,"target_user_id"?: string | null,"undone_at"?: string | null
                   }
                   Relationships: [
                     {
@@ -926,6 +926,52 @@ isOneToOne: false
                   }
                   Relationships: [
                     
+                  ]
+                },"rating_hold_logs": {
+                  Row: {
+                    "hold_id": number,"log_id": number
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "hold_id": number,"log_id": number
+                  }
+                  Update: {
+                    "hold_id"?: number,"log_id"?: number
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "rating_hold_logs_hold_id_fkey"
+      columns: ["hold_id"]
+isOneToOne: false
+      referencedRelation: "rating_holds"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "rating_hold_logs_log_id_fkey"
+      columns: ["log_id"]
+isOneToOne: false
+      referencedRelation: "logs"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"rating_holds": {
+                  Row: {
+                    "created_at": string,"decided_at": string | null,"id": number,"last_rating_at": string,"stats": NonNullable<Json>,"status": string,"title_id": number,"window_end": string,"window_start": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"decided_at"?: string | null,"id"?: never,"last_rating_at": string,"stats"?: NonNullable<Json>,"status"?: string,"title_id": number,"window_end": string,"window_start": string
+                  }
+                  Update: {
+                    "created_at"?: string,"decided_at"?: string | null,"id"?: never,"last_rating_at"?: string,"stats"?: NonNullable<Json>,"status"?: string,"title_id"?: number,"window_end"?: string,"window_start"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "rating_holds_title_id_fkey"
+      columns: ["title_id"]
+isOneToOne: false
+      referencedRelation: "titles"
+      referencedColumns: ["id"]
+    }
                   ]
                 },"recs_history": {
                   Row: {
@@ -1778,6 +1824,9 @@ isOneToOne: false
               "case_key": string,"claude_note": string,"oldest_at": string,"preview": string,"report_count": number,"score": number,"target_kind": string,"target_user_id": string,"top_reason": string,"username": string
             }[]
                            },
+"mod_ratings_decide":
+{ Args: { "p_count": boolean,"p_id": number }; Returns: undefined
+                           },
 "mod_reason_label":
 { Args: { "p_reason": string }; Returns: string
                            },
@@ -1860,6 +1909,28 @@ isOneToOne: false
                            },
 "profile_stats":
 { Args: { "p_username": string,"p_year"?: number }; Returns: Json
+                           },
+"rating_flood":
+{ Args: { "p_all"?: boolean,"p_from": string,"p_title": number,"p_to": string }; Returns: {
+              "flagged": boolean,"last_at": string,"stats": Json
+            }[]
+                           },
+"rating_hold_add":
+{ Args: { "p_from": string,"p_hold": number,"p_title": number,"p_to": string }; Returns: {
+              "added": number,"last_at": string
+            }[]
+                           },
+"rating_hold_reopen":
+{ Args: { "p_hold": number }; Returns: undefined
+                           },
+"rating_hold_title":
+{ Args: { "p_title": number }; Returns: string
+                           },
+"rating_holds_lock":
+{ Args: Record<PropertyKey, never>; Returns: undefined
+                           },
+"ratings_scan":
+{ Args: Record<PropertyKey, never>; Returns: number
                            },
 "recs_anchor_ids":
 { Args: { "p_user": string }; Returns: {

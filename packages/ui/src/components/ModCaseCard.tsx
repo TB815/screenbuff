@@ -14,8 +14,8 @@ export interface ModCaseCardProps {
   source?: string;
   /** An automatic note about the case, e.g. "Claude thinks: ...". */
   note?: string | null;
-  /** The author's username, without the @. */
-  username: string;
+  /** The author's username, without the @. Left out when the case is about no one. */
+  username?: string;
   /** Left out when the queue does not know it. */
   strikes?: number;
   onPress: () => void;
@@ -45,7 +45,7 @@ export function ModCaseCard({
   return (
     <TamaguiButton
       role="button"
-      aria-label={`${topReason}, ${reports}, @${username}${strikeText ? `, ${strikeText}` : ""}: ${preview}${note ? `. ${note}` : ""}`}
+      aria-label={`${topReason}, ${reports}${username ? `, @${username}` : ""}${strikeText ? `, ${strikeText}` : ""}: ${preview}${note ? `. ${note}` : ""}`}
       onPress={onPress}
       width="100%"
       minHeight={layout.tapMin}
@@ -95,14 +95,16 @@ export function ModCaseCard({
           {note}
         </Text>
       ) : null}
-      <YStack>
-        <XStack gap={10} flexWrap="wrap">
-          <Text {...small} color="$textSoft" fontWeight={fontWeight.semibold}>
-            {`@${username}`}
-          </Text>
-          {strikeText ? <Text {...small}>{strikeText}</Text> : null}
-        </XStack>
-      </YStack>
+      {username ? (
+        <YStack>
+          <XStack gap={10} flexWrap="wrap">
+            <Text {...small} color="$textSoft" fontWeight={fontWeight.semibold}>
+              {`@${username}`}
+            </Text>
+            {strikeText ? <Text {...small}>{strikeText}</Text> : null}
+          </XStack>
+        </YStack>
+      ) : null}
     </TamaguiButton>
   );
 }

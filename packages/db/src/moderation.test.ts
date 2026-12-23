@@ -11,12 +11,19 @@ import {
   checkReasonLabel,
   checksUsageLine,
   decideCheck,
+  decideRatings,
   claudeNoteLine,
   getCase,
   getChecksStatus,
   getQueue,
+  getRatingsCase,
   getRecent,
   hiddenByCheckLines,
+  isRatingsCase,
+  ratingsCaseLines,
+  ratingsWindowLine,
+  REASON_LABELS,
+  recentActionText,
   STAFF_FAILED,
 } from "./moderation";
 import { reportContent, reportErrorCopy, safetyErrorFrom } from "./safety";
@@ -247,5 +254,107 @@ describe("automatic checks", () => {
   it("names the checks' own reasons", () => {
     expect(checkReasonLabel("risk")).toBe("Someone may be at risk");
     expect(checkReasonLabel("spam")).toBe("Spam or self-promotion");
+  });
+});
+
+describe("unusual ratings", () => {
+  const client = (reply: { data?: unknown; error?: unknown }) => {
+    const rpc = vi.fn(async () => ({ data: null, error: null, ...reply }));
+    return { client: { rpc } as unknown as ScreenbuffClient, rpc };
+  };
+  const stats = {
+    ratings: 41,
+    low: 36,
+    high: 2,
+    from_new: 30,
+    usual_per_day: 1.5,
+    low_max: 1,
+    high_min: 4.5,
+  };
+  const ratings = {
+    title_name: "Heat",
+    year: 1995,
+    window_start: "2026-12-20T20:10:00Z",
+    window_end: "2026-12-21T20:10:00Z",
+    stats,
+    left_out: 31,
+  };
+  const load = (over: object = {}) =>
+    getRatingsCase(client({ data: { ratings: { ...ratings, ...over } } }).client, "ratings:3");
+
+  it("lists the case without a person", async () => {
+    const row = {
+      case_key: "ratings:3",
+      target_kind: "ratings",
+      target_user_id: null,
+      username: null,
+      top_reason: "unusual_ratings",
+      preview: "Heat (1995)",
+    };
+    const [found] = await getQueue(client({ data: [row] }).client);
+    expect(found).toMatchObject({ automatic: true, authorId: null, authorUsername: null });
+    expect(REASON_LABELS[found!.topReason]).toBe("Unusual ratings");
+    expect(isRatingsCase(found!.key)).toBe(true);
+    expect(isRatingsCase("review:3")).toBe(false);
+  });
+
+  it("tells staff the numbers in plain words", async () => {
+    const found = await load();
+    expect(found).toMatchObject({ id: 3, title: "Heat (1995)" });
+    expect(ratingsCaseLines(found)).toEqual([
+      "41 people rated it in that time. It usually gets about 1.5 ratings a day.",
+      "36 of them (88%) gave 1 star or less.",
+      "30 of them (73%) have new accounts.",
+      "Until you decide, the 31 ratings from new accounts don't count toward the score. Nobody who rated it is told.",
+    ]);
+  });
+  it("names the end the ratings are at, and a title with no history", async () => {
+    const lines = ratingsCaseLines(
+      await load({ stats: { ...stats, low: 1, high: 40, usual_per_day: 0 }, left_out: 1 }),
+    );
+    expect(lines[0]).toBe("41 people rated it in that time. It had almost no ratings before.");
+    expect(lines[1]).toBe("40 of them (98%) gave 4.5 stars or more.");
+    expect(lines[3]).toContain("the 1 rating from new accounts doesn't count");
+  });
+  it("leaves out a missing year, and gives the window in the reader's own time", async () => {
+    const found = await load({ year: null });
+    expect(found.title).toBe("Heat");
+    expect(ratingsWindowLine(found)).toMatch(
+      /^From Dec 2\d, \d+:10\s[AP]M to Dec 2\d, \d+:10\s[AP]M\.$/,
+    );
+  });
+
+  it("sends the decision", async () => {
+    for (const count of [true, false]) {
+      const { client: c, rpc } = client({});
+      await decideRatings(c, 3, count);
+      expect(rpc).toHaveBeenCalledWith("mod_ratings_decide", { p_id: 3, p_count: count });
+    }
+  });
+  it("tells a case someone else decided from a failure", async () => {
+    const gone = client({ error: { message: "case_not_found" } }).client;
+    await expect(decideRatings(gone, 3, true)).rejects.toBeInstanceOf(CheckChangedError);
+    const broken = client({ error: { message: "boom" } }).client;
+    await expect(decideRatings(broken, 3, true)).rejects.not.toBeInstanceOf(CheckChangedError);
+  });
+
+  it("names the title in recent actions, and the person in the others", async () => {
+    const rows = [
+      { action: "count_ratings", username: null, target_kind: "ratings", preview: "Heat (1995)" },
+      { action: "undo", username: null, target_kind: "ratings", preview: "Heat (1995)" },
+      { action: "remove", username: "ann", target_kind: "list_note", preview: "Buy now" },
+      { action: "warn", username: null, target_kind: null, preview: null },
+    ];
+    const recent = await getRecent(client({ data: rows }).client);
+    expect(recent.map(recentActionText)).toEqual([
+      {
+        heading: "Counted the ratings: Heat (1995)",
+        preview: null,
+        undo: "Undo counted the ratings for Heat (1995)",
+      },
+      { heading: "Undid an action: Heat (1995)", preview: null, undo: null },
+      { heading: "Removed @ann (list note)", preview: "Buy now", undo: "Undo removed for @ann" },
+      { heading: "Warned @unknown", preview: null, undo: "Undo warned for @unknown" },
+    ]);
   });
 });

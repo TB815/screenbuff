@@ -113,3 +113,38 @@ export function noteOnReview(logId: number, note: string): void {
   );
   if (saved !== "t") throw new Error("Nobody reported that review.");
 }
+
+/**
+ * Thirty new accounts give a made-up film half a star, beside one older account's four, and a sweep looks
+ * at the ratings. Returns the film's id. Take it all away again with removeFlood.
+ */
+export function floodRatings(name: string): number {
+  if (!/^[\w ]+$/.test(name)) throw new Error("Not a plain name.");
+  const id = sql(
+    `insert into auth.users (id, instance_id, aud, role, email, created_at, updated_at)
+       select ('${FLOOD}' || lpad(n::text, 4, '0'))::uuid, '00000000-0000-0000-0000-000000000000',
+              'authenticated', 'authenticated', 'flood' || n || '@example.test', now(), now()
+       from generate_series(1, 31) n;
+     insert into public.titles (tmdb_id, media_type, name, slug, release_date)
+       values (${FLOOD_TMDB}, 'movie', '${name}', 'flood', '1995-01-01');
+     update public.profiles set created_at = now() - interval '10 days' where id = '${FLOOD}0031';
+     insert into public.logs (user_id, title_id, kind, rating)
+       select p.id, t.id, 'movie', case when p.id = '${FLOOD}0031' then x.rating else 0.5 end
+       from public.profiles p, public.titles t, (values (null), (null), (4)) x (rating)
+       where p.id::text like '${FLOOD}%' and t.tmdb_id = ${FLOOD_TMDB}
+         and (p.id = '${FLOOD}0031' or x.rating = 4);
+     select id from public.titles where tmdb_id = ${FLOOD_TMDB}`,
+  );
+  if (sql("select public.ratings_scan()") !== "1") throw new Error("The film wasn't flagged.");
+  return Number(id);
+}
+const FLOOD = "f100d000-0000-4000-8000-00000000";
+const FLOOD_TMDB = 990000001;
+
+export function removeFlood(): void {
+  sql(
+    `delete from auth.users where id::text like '${FLOOD}%';
+     delete from public.titles where tmdb_id = ${FLOOD_TMDB};
+     delete from public.moderation_actions where target_kind = 'ratings'`,
+  );
+}

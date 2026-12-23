@@ -9,6 +9,7 @@ import {
   LEASE_SECONDS,
   looksPromotional,
   PROBE_TEXT,
+  runChecks,
   THRESHOLDS,
   type CheckFlags,
   type ChecksDb,
@@ -180,6 +181,7 @@ function fakeDb(checks: ClaimedCheck[], over: Partial<ChecksDb> = {}) {
   const byId = new Map(checks.map((c) => [c.id, c]));
   const calls: string[] = [];
   const db = {
+    scanRatings: vi.fn<ChecksDb["scanRatings"]>(over.scanRatings ?? (async () => 0)),
     anyWaiting: vi.fn<ChecksDb["anyWaiting"]>(over.anyWaiting ?? (async () => queue.length > 0)),
     claim: vi.fn<ChecksDb["claim"]>(over.claim ?? (async (max) => queue.splice(0, max))),
     finish: vi.fn<ChecksDb["finish"]>(
@@ -940,6 +942,55 @@ describe("triage", () => {
     const judge = claudeFake();
     await handleChecks({ db: broken.db, moderator: moderator(), judge, now }, BUDGET, TRIAGE);
     expect(judge.triage).not.toHaveBeenCalled();
+  });
+});
+
+describe("runChecks", () => {
+  const empty = { anyWaiting: async () => false };
+
+  it("a sweep looks at ratings even when no text is waiting", async () => {
+    const { db } = fakeDb([], { ...empty, scanRatings: async () => 2 });
+    const judge = claudeFake();
+    const done = await runChecks({ db, moderator: moderator(), judge, now }, BUDGET, true);
+    expect(db.scanRatings).toHaveBeenCalledTimes(1);
+    expect(done).toMatchObject({ flagged: 2, texts: { claimed: 0 }, errors: [] });
+    expect(judge.judge).not.toHaveBeenCalled();
+  });
+
+  it("a sweep looks at ratings without either key", async () => {
+    const { db } = fakeDb([claimed()], { scanRatings: async () => 1 });
+    const done = await runChecks({ db, moderator: null, judge: null, now }, BUDGET, true);
+    expect(done).toMatchObject({ flagged: 1, texts: { claimed: 0 } });
+    expect(db.claim).not.toHaveBeenCalled();
+  });
+
+  it("someone posting never looks at ratings", async () => {
+    const { db } = fakeDb([claimed()]);
+    const done = await runChecks({ db, moderator: moderator(), judge: null, now }, BUDGET, false);
+    expect(db.scanRatings).not.toHaveBeenCalled();
+    expect(done).toMatchObject({ flagged: 0, texts: { approve: 1 } });
+  });
+
+  it("texts are checked when looking at ratings fails", async () => {
+    const { db } = fakeDb([claimed()], {
+      scanRatings: async () => {
+        throw new Error("ratings_scan failed (57014)");
+      },
+    });
+    const done = await runChecks({ db, moderator: moderator(), judge: null, now }, BUDGET, true);
+    expect(done.texts).toMatchObject({ approve: 1 });
+    expect(done.errors).toEqual(["ratings_scan failed (57014)"]);
+  });
+
+  it("ratings are looked at when the text checks fail", async () => {
+    const { db } = fakeDb([claimed()], {
+      anyWaiting: async () => {
+        throw new Error("content_checks failed (no code)");
+      },
+      scanRatings: async () => 1,
+    });
+    const done = await runChecks({ db, moderator: moderator(), judge: null, now }, BUDGET, true);
+    expect(done).toEqual({ texts: null, flagged: 1, errors: ["content_checks failed (no code)"] });
   });
 });
 

@@ -11,6 +11,8 @@
 // The database writes every question down before it is asked (checks_ask_claude, checks_triage_next), so
 // the same words are never paid for twice, however often a check comes back.
 //
+// The sweep also looks for review bombing, all in the database (ratings_scan): no AI, and no key needed.
+//
 // Logs hold counts and status codes only: never text, ids, notes or error messages.
 import type { Judge, JudgeInput, Judgement, TriageInput } from "../claude.ts";
 import type { ModerationResult, Moderator } from "../moderation.ts";
@@ -199,6 +201,8 @@ export type ChecksDb = {
   triageNext(): Promise<TriageCase | null>;
   /** public.checks_triage_save */
   triageSave(caseKey: string, hash: string, severity: number, note: string): Promise<boolean>;
+  /** public.ratings_scan; how many titles were flagged. Does nothing while the checks are off. */
+  scanRatings(): Promise<number>;
 };
 
 export type ChecksDeps = {
@@ -462,6 +466,37 @@ export async function handleChecks(
     }
   }
   return done;
+}
+
+export type RunDone = {
+  /** Null when the text checks broke off. */
+  texts: ChecksDone | null;
+  /** Titles newly flagged for unusual ratings. */
+  flagged: number;
+  /** What went wrong, as the database connection words it: a function's name and a code. */
+  errors: string[];
+};
+
+/**
+ * One whole run: the waiting texts and, on the regular sweep, the ratings. Side by side, so that neither
+ * waits for the other or stops when the other fails. Never throws.
+ */
+export async function runChecks(
+  deps: ChecksDeps,
+  budgetMs: number,
+  sweep: boolean,
+): Promise<RunDone> {
+  const [texts, flagged] = await Promise.allSettled([
+    handleChecks(deps, budgetMs, { triage: sweep }),
+    sweep ? deps.db.scanRatings() : 0,
+  ]);
+  return {
+    texts: texts.status === "fulfilled" ? texts.value : null,
+    flagged: flagged.status === "fulfilled" ? flagged.value : 0,
+    errors: [texts, flagged].flatMap((r) =>
+      r.status === "rejected" ? [r.reason instanceof Error ? r.reason.message : "error"] : [],
+    ),
+  };
 }
 
 /**

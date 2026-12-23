@@ -9,8 +9,9 @@ import {
   checksUsageLine,
   type ChecksStatus,
   claudeNoteLine,
-  MOD_ACTION_LABELS,
+  isRatingsCase,
   REASON_LABELS,
+  recentActionText,
   STAFF_FAILED,
   undo,
   type QueueCase,
@@ -104,7 +105,7 @@ export function AdminView({
                   reportCount={c.reportCount}
                   source={c.automatic ? AUTOMATIC_CHECK_LABEL : undefined}
                   note={claudeNoteLine(c.claudeNote)}
-                  username={c.authorUsername ?? "unknown"}
+                  username={isRatingsCase(c.key) ? undefined : (c.authorUsername ?? "unknown")}
                   onPress={() => router.push(`/admin/${encodeURIComponent(c.key)}`)}
                 />
               ))}
@@ -116,8 +117,7 @@ export function AdminView({
           <YStack role="list" aria-label="Recent actions" gap={8}>
             {recent.length === 0 ? <Body color="$textMuted">Nothing yet.</Body> : null}
             {recent.map((a) => {
-              const label = MOD_ACTION_LABELS[a.action] ?? a.action;
-              const canUndo = a.action !== "undo" && a.action !== "dismiss" && !a.undoneAt;
+              const text = recentActionText(a);
               return (
                 <XStack
                   key={a.id}
@@ -129,12 +129,10 @@ export function AdminView({
                   borderBottomColor="$border"
                 >
                   <YStack flex={1} minWidth={0}>
-                    <Body fontWeight="600">
-                      {`${label} @${a.username ?? "unknown"}${a.targetKind ? ` (${caseKindLabel(a.targetKind)})` : ""}`}
-                    </Body>
-                    {a.preview ? (
+                    <Body fontWeight="600">{text.heading}</Body>
+                    {text.preview ? (
                       <Body color="$textSoft" numberOfLines={3}>
-                        {a.preview}
+                        {text.preview}
                       </Body>
                     ) : null}
                     <Body color="$textMuted" fontSize={13}>
@@ -150,9 +148,9 @@ export function AdminView({
                   </YStack>
                   {a.undoneAt ? (
                     <Body color="$textMuted">Undone</Body>
-                  ) : canUndo ? (
+                  ) : text.undo ? (
                     <Button
-                      label={`Undo ${label.toLowerCase()} for @${a.username ?? "unknown"}`}
+                      label={text.undo}
                       variant="secondary"
                       loading={busy === a.id}
                       onPress={() => void undoAction(a.id)}

@@ -11,9 +11,11 @@ import {
   decideCheck,
   dismiss,
   getCase,
+  getRatingsCase,
   hiddenByCheckLines,
   isCaseGone,
   isCheckCase,
+  isRatingsCase,
   isStaff,
   mostSeriousReason,
   REASON_LABELS,
@@ -21,6 +23,7 @@ import {
   timeAgo,
   type Loaded,
   type ModCase,
+  type RatingsCase,
 } from "@screenbuff/db";
 import { Body, Heading, ModActionBar, type ModDecision } from "@screenbuff/ui";
 import { useLocalSearchParams, useRouter } from "expo-router";
@@ -28,12 +31,19 @@ import { useCallback, useEffect, useState } from "react";
 import { YStack } from "tamagui";
 import { ErrorText } from "../../components/ErrorText";
 import { Loading, NotFound, Unavailable } from "../../components/LoadStates";
+import { RatingsCaseBody } from "../../components/RatingsCaseBody";
 import { Scroller } from "../../components/Scroller";
 import { TopBar } from "../../components/TopBar";
 import { supabase } from "../../lib/supabase";
 import { useLoaded } from "../../lib/useLoaded";
 
-type CaseData = { staff: boolean; data: ModCase | null };
+/** One of the two, or neither for someone who isn't staff. */
+type CaseData = { staff: boolean; data: ModCase | null; ratings?: RatingsCase };
+
+const nullWhenGone = (error: unknown) => {
+  if (isCaseGone(error)) return null;
+  throw error;
+};
 
 function decode(param: string | string[] | undefined): string {
   const raw = typeof param === "string" ? param : "";
@@ -51,14 +61,17 @@ async function loadCase(key: string): Promise<Loaded<CaseData>> {
     return { status: "ok", data: { staff: false, data: null } };
   }
   // A case someone else already closed is gone from the queue.
-  const data = await getCase(client, key).catch((error: unknown) => {
-    if (isCaseGone(error)) return null;
-    throw error;
-  });
+  if (isRatingsCase(key)) {
+    const ratings = await getRatingsCase(client, key).catch(nullWhenGone);
+    return ratings
+      ? { status: "ok", data: { staff: true, data: null, ratings } }
+      : { status: "not_found" };
+  }
+  const data = await getCase(client, key).catch(nullWhenGone);
   return data ? { status: "ok", data: { staff: true, data } } : { status: "not_found" };
 }
 
-/** One reported thing, with the actions. Staff only: anyone else is sent back. */
+/** One reported thing or automatic check, with the actions. Staff only: anyone else is sent back. */
 export default function CaseScreen() {
   const router = useRouter();
   const key = decode(useLocalSearchParams<{ caseKey: string }>().caseKey);
@@ -82,6 +95,9 @@ export default function CaseScreen() {
           data={loaded.data.data}
           onLatest={(latest) => change(() => ({ staff: true, data: latest }))}
         />
+      ) : null}
+      {loaded?.status === "ok" && loaded.data.ratings ? (
+        <RatingsCaseBody key={key} data={loaded.data.ratings} />
       ) : null}
     </Scroller>
   );

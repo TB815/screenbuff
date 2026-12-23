@@ -6,16 +6,16 @@
 // work goes on in the background (EdgeRuntime.waitUntil). New work is started for up to 40 seconds for
 // the sweep, 20 for a person; finishing can take about 80 more (20 for the free check, 30 for each of
 // two questions to Claude), so 120 in all, which stays under Supabase's 150-second limit. Work cut off
-// anyway is handed out again by the database when its lease runs out. Only the sweep sorts reports.
-// Without OPENAI_API_KEY, or with the checks switched off in the database, nothing is done and nobody is
-// called. Without ANTHROPIC_API_KEY, Claude is never asked. Logs hold counts and status codes only.
+// anyway is handed out again by the database when its lease runs out. Only the sweep sorts reports and
+// looks for review bombing. With the checks switched off in the database, nothing is done and nobody is
+// called. Without OPENAI_API_KEY, only the sweep's look at the ratings is done. Without ANTHROPIC_API_KEY, Claude is never asked. Logs hold counts and status codes only.
 // The logic lives in packages/catalog/src/handlers/checks.ts.
 import { secretsMatch } from "@screenbuff/catalog";
 import {
   createJudge,
   createModerator,
   createWaker,
-  handleChecks,
+  runChecks,
   type ChecksDeps,
 } from "@screenbuff/catalog/checks";
 import { CORS_HEADERS, env, json } from "../_shared/catalog-db.ts";
@@ -39,13 +39,12 @@ const deps: ChecksDeps = {
 
 /** One run. Never throws: it goes on after the answer is sent. */
 async function run(budgetMs: number, sweep: boolean): Promise<void> {
-  try {
-    const done = await handleChecks(deps, budgetMs, { triage: sweep });
-    if (done.claimed + done.claudeCalls > 0) console.log("checks: run done", JSON.stringify(done));
-  } catch (err) {
-    // checks-db.ts puts only a function name and an error code in its messages.
-    console.error(`checks: run failed (${err instanceof Error ? err.message : "error"})`);
-  }
+  const { texts, flagged, errors } = await runChecks(deps, budgetMs, sweep);
+  if (texts && texts.claimed + texts.claudeCalls > 0)
+    console.log("checks: run done", JSON.stringify(texts));
+  if (flagged > 0) console.log(`checks: unusual ratings on ${flagged} title(s)`);
+  // checks-db.ts puts only a function name and an error code in its messages.
+  for (const error of errors) console.error(`checks: run failed (${error})`);
 }
 const wake = createWaker(run, () => Date.now(), SWEEP_BUDGET_MS);
 

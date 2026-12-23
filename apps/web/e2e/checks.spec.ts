@@ -15,7 +15,15 @@ import {
   seedWindow,
   titleId,
 } from "./api";
-import { answerCheck, blurReview, noteOnReview, setChecks, staffLookAt } from "./checks-db";
+import {
+  answerCheck,
+  blurReview,
+  floodRatings,
+  noteOnReview,
+  removeFlood,
+  setChecks,
+  staffLookAt,
+} from "./checks-db";
 import {
   AMELIE,
   cleanUpAccounts,
@@ -502,4 +510,72 @@ test("staff see Claude's note on a reported review", async ({ page, browser }) =
   }
   await open(page, AMELIE);
   await expect(page.getByText(words)).toBeVisible();
+});
+
+test("staff decide about unusual ratings", async ({ browser }) => {
+  const name = `Flooded film ${random()}`;
+  const about = `${name} (1995)`;
+  const staff = await seedWindow(browser, SEED_STAFF);
+  const { page } = staff;
+  try {
+    const title = floodRatings(name);
+    const someone = await seedDb(SEED_VETERAN);
+    const score = async () => {
+      const [row] = must(await someone.rpc("title_rating_summary", { p_title_id: title })) as {
+        total: number;
+        average: number;
+      }[];
+      return `${row!.total} at ${row!.average}`;
+    };
+    const openCase = async () => {
+      await open(page, "/admin");
+      await page
+        .getByRole("button", { name: new RegExp(`^Unusual ratings, Automatic check: ${name}`) })
+        .click();
+      await expect(page.getByRole("heading", { name: `Unusual ratings: ${about}` })).toBeVisible();
+    };
+    const undo = async (label: string) => {
+      await page.getByRole("tab", { name: "Recent actions" }).click();
+      const button = page.getByRole("button", { name: `Undo ${label} for ${about}` });
+      await button.click();
+      await expect(button).toHaveCount(0);
+      await expect(page.getByText(`Undid an action: ${about}`).first()).toBeVisible();
+    };
+    // Only the older account's rating counts while the case is open.
+    expect(await score()).toBe("1 at 4");
+
+    await openCase();
+    await expect(page.getByText("31 people rated it in that time.")).toBeVisible();
+    await expect(page.getByText("30 of them (97%) gave 1 star or less.")).toBeVisible();
+    await expect(page.getByText("30 of them (97%) have new accounts.")).toBeVisible();
+    await expect(page.getByText(/^From .+ to .+\.$/)).toBeVisible();
+    await page.getByRole("button", { name: "Count them" }).click();
+    await expect(page).toHaveURL(/\/admin$/);
+    expect(await score()).toBe("31 at 0.61");
+    await undo("counted the ratings");
+    expect(await score()).toBe("1 at 4");
+
+    await openCase();
+    // Someone else decides in the meantime.
+    const colleague = await seedDb(SEED_STAFF);
+    const queue = must(await colleague.rpc("mod_queue")) as { case_key: string; preview: string }[];
+    const key = queue.find((c) => c.preview.startsWith(name))!.case_key;
+    must(
+      await colleague.rpc("mod_ratings_decide", { p_id: Number(key.split(":")[1]), p_count: true }),
+    );
+    await page.getByRole("button", { name: "Keep them out" }).click();
+    await expect(page.getByText("This was already decided, so nothing was changed.")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Keep them out" })).toHaveCount(0);
+    expect(await score()).toBe("31 at 0.61");
+    await open(page, "/admin");
+    await undo("counted the ratings");
+
+    await openCase();
+    await page.getByRole("button", { name: "Keep them out" }).click();
+    await expect(page).toHaveURL(/\/admin$/);
+    expect(await score()).toBe("1 at 4");
+  } finally {
+    removeFlood();
+    await staff.context.close();
+  }
 });
