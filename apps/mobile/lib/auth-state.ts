@@ -25,8 +25,8 @@ export interface AuthInputs {
   profile: LoadedProfile | undefined;
   /** The user whose profile last failed to load, if the latest try failed. */
   failedUserId: string | undefined;
-  /** The saved session still hasn't been read after a while (renewing it can hang without a connection). */
-  sessionLate?: boolean;
+  /** The session, or the profile, is taking too long. It is still used if it comes. */
+  late?: boolean;
 }
 
 /**
@@ -37,14 +37,16 @@ export function authStateFrom({
   userId,
   profile,
   failedUserId,
-  sessionLate = false,
+  late = false,
 }: AuthInputs): AuthState {
-  if (userId === undefined) return { status: sessionLate ? "offline" : "loading" };
+  if (userId === undefined) return { status: late ? "offline" : "loading" };
   if (userId === null) {
     return { status: "ready", signedIn: false, userId: null, username: null, onboarded: false };
   }
-  // Only trust a profile loaded for this same person.
-  if (profile?.userId === userId) {
+  const stuck = late || failedUserId === userId;
+  // Only trust a profile loaded for this same person. While they are still setting up it may be old
+  // (they just saved a username), so when it can't be loaded again, don't send them back a step.
+  if (profile?.userId === userId && (!stuck || (profile.username !== null && profile.onboarded))) {
     return {
       status: "ready",
       signedIn: true,
@@ -53,7 +55,7 @@ export function authStateFrom({
       onboarded: profile.onboarded,
     };
   }
-  return failedUserId === userId ? { status: "offline" } : { status: "loading" };
+  return { status: stuck ? "offline" : "loading" };
 }
 
 /** How long to wait for the session, and then for the profile, before saying we can't connect. */
@@ -67,13 +69,4 @@ export const AUTH_WAIT_MS = 15_000;
 export function personFrom(state: AuthState): string | null | undefined {
   if (state.status === "loading") return undefined;
   return state.status === "ready" ? state.userId : null;
-}
-
-/** Fails if there is no answer in time. */
-export function within<T>(promise: Promise<T>, ms: number): Promise<T> {
-  let timer: ReturnType<typeof setTimeout>;
-  const late = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new Error("timed_out")), ms);
-  });
-  return Promise.race([promise, late]).finally(() => clearTimeout(timer));
 }

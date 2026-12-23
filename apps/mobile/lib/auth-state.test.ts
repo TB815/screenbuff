@@ -1,5 +1,5 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { authStateFrom, personFrom, within } from "./auth-state";
+import { describe, expect, it } from "vitest";
+import { authStateFrom, personFrom } from "./auth-state";
 
 const none = { profile: undefined, failedUserId: undefined };
 
@@ -69,11 +69,20 @@ describe("authStateFrom", () => {
 describe("a session check that takes too long", () => {
   const waiting = { userId: undefined, profile: undefined, failedUserId: undefined };
   it("is 'offline' (with Try again), never loading forever", () => {
-    expect(authStateFrom({ ...waiting, sessionLate: true })).toEqual({ status: "offline" });
+    expect(authStateFrom({ ...waiting, late: true })).toEqual({ status: "offline" });
   });
   it("doesn't matter once the session is there", () => {
-    const signedOut = authStateFrom({ ...waiting, userId: null, sessionLate: true });
+    const signedOut = authStateFrom({ ...waiting, userId: null, late: true });
     expect(signedOut).toMatchObject({ status: "ready", signedIn: false });
+  });
+});
+
+describe("someone still setting up, when their profile can't be loaded again", () => {
+  const profile = { userId: "a", username: null, onboarded: false };
+  it("is offline: what we know may be old, and would send them back a step", () => {
+    const none = { userId: "a", profile, failedUserId: undefined };
+    expect(authStateFrom({ ...none, late: true })).toEqual({ status: "offline" });
+    expect(authStateFrom({ ...none, failedUserId: "a" })).toEqual({ status: "offline" });
   });
 });
 
@@ -86,21 +95,5 @@ describe("personFrom: whose data a screen loads", () => {
     expect(personFrom({ ...ready, signedIn: true, userId: "ann" })).toBe("ann");
     expect(personFrom({ ...ready, signedIn: false, userId: null })).toBeNull();
     expect(personFrom({ status: "offline" })).toBeNull();
-  });
-});
-
-describe("within", () => {
-  afterEach(() => void vi.useRealTimers());
-  it("fails when there is no answer in time", async () => {
-    vi.useFakeTimers();
-    const result = expect(within(new Promise(() => {}), 1000)).rejects.toThrow("timed_out");
-    await vi.advanceTimersByTimeAsync(1000);
-    await result;
-  });
-  it("passes on an answer or a failure, and leaves no timer behind", async () => {
-    vi.useFakeTimers();
-    await expect(within(Promise.resolve("me"), 1000)).resolves.toBe("me");
-    await expect(within(Promise.reject(new Error("no")), 1000)).rejects.toThrow("no");
-    expect(vi.getTimerCount()).toBe(0);
   });
 });

@@ -51,7 +51,7 @@ function RootLayout() {
 
 /** Sends people to the right screen, by the same rules as the web app (see lib/gate.ts). */
 function Gate({ fontsReady }: { fontsReady: boolean }) {
-  const { state, refreshProfile } = useAuth();
+  const { state, tryAgain } = useAuth();
   const [retrying, setRetrying] = useState(false);
   const pathname = usePathname();
   const router = useRouter();
@@ -88,7 +88,7 @@ function Gate({ fontsReady }: { fontsReady: boolean }) {
           retrying={retrying}
           onRetry={() => {
             setRetrying(true);
-            void refreshProfile().finally(() => setRetrying(false));
+            void tryAgain().finally(() => setRetrying(false));
           }}
         />
       ) : null}
