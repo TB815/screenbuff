@@ -101,7 +101,8 @@ is busy for good reasons.
 Cloudflare Turnstile runs when someone asks for a sign-in code. Most people see nothing or one
 checkbox.
 
-- **Website:** on the sign-in form. "Continue with Google" is unaffected (confirmed, see below).
+- **Website:** on the sign-in form. "Continue with Google" should be unaffected (see below; to
+  confirm with a real Google sign-in when the switch goes on).
 - **Phone:** Turnstile can't run inside an app, so the app shows a small page from our own site for
   that step.
 - **Order matters:** once Supabase's CAPTCHA switch is on, sign-in without Turnstile fails. So both
@@ -117,7 +118,7 @@ with Cloudflare's published test secret; its documentation doesn't say):
 | Sign in or sign up with a password (only our tests do this) | Yes: refused with `captcha_failed` |
 | Enter the code | No |
 | Refresh a session, or ask who is signed in | No |
-| Continue with Google: start, return from Google, and swapping the one-time code | No |
+| Continue with Google: start, return from Google, and swapping the one-time code | No, going by Supabase's source. A full Google sign-in hasn't been tried |
 | Change email (the app has no screen for it) | No |
 | Delete account | No |
 | Admin requests with the service key | No |
@@ -125,8 +126,9 @@ with Cloudflare's published test secret; its documentation doesn't say):
 So only sending a code carries a token. The browser and integration tests sign in seeded accounts with
 a password, so they only work with the switch off, as it is in `supabase/config.toml`.
 
-If the check can't run at all (an ad blocker, Cloudflare down), the website asks for the code without a
-token. Supabase decides: refused while the switch is on, sent while it is off.
+**The browser never blocks anyone by itself.** If the check isn't passed, or can't run (an ad blocker,
+Cloudflare down), the website asks for the code without a token. Supabase decides: refused while the
+switch is on, and the person sees "We couldn't check you're human. Try again."; sent while it is off.
 
 ## Cost
 
@@ -177,8 +179,9 @@ token. Supabase decides: refused while the switch is on, sent while it is off.
 - Use Anthropic's smallest current model (Claude Haiku 5.5), and measure it on a test set of ordinary,
   nasty, spammy and spoiler-filled reviews before going live. Move up only if it does badly.
 - Cut-off values and review-bombing numbers live in one place, so they can be tuned.
-- Supabase's CAPTCHA switch covers only sending a code and password sign-in, not entering the code or
-  Google (confirmed on a local copy; see "Bots").
+- Supabase's CAPTCHA switch covers only sending a code and password sign-in, not entering the code
+  (confirmed on a local copy). Google should not be covered either, but still needs a real sign-in to
+  confirm (see "Bots").
 
 ## Not in this piece
 

@@ -5,10 +5,11 @@
 // What it tells the app, each as a JSON string through window.ReactNativeWebView.postMessage:
 //   {"type":"token","token":"..."}          passed. Works once, for five minutes.
 //   {"type":"interactive"}                  the person has something to do on the page
-//   {"type":"expired"}                      the token wasn't used in time
-//   {"type":"failed","reason":"blocked"}       the check ran and wasn't passed
-//   {"type":"failed","reason":"unavailable"}   the check couldn't run (network, Cloudflare, settings)
-//   {"type":"failed","reason":"off"}           no site key: the check isn't in use
+//   {"type":"expired"}                      drop the last token: it wasn't used in time. Not a
+//                                           failure: a new check has started, and its answer follows
+//   {"type":"failed","reason":"unavailable"}  no token: not passed, couldn't run, or no answer
+//   {"type":"failed","reason":"off"}          no site key: the check isn't in use
+// "Try again" on the page starts a new check, so a token can follow a failure.
 // The token goes nowhere else: not to a parent or opener, the address, storage or the console.
 import { themes } from "@screenbuff/ui/tokens";
 import { jsonLdText } from "./seo";
@@ -66,13 +67,11 @@ else {
           show("", false);
           tell({ type: "token", token: token });
         },
-        "error-callback": function (code) {
-          fail(/^[36]\\d{5}$/.test(String(code)) ? "blocked" : "unavailable");
-          return true;
-        },
+        "error-callback": function () { fail("unavailable"); return true; },
         "expired-callback": function () {
-          show(settings.failed, true);
           tell({ type: "expired" });
+          begin();
+          window.turnstile.reset(widget);
         },
         "before-interactive-callback": function () {
           clearTimeout(timer);

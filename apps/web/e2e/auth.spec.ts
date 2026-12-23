@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { claim, newEmail, newUserAtHome, requestCode, signInWithCode, waitForApp } from "./helpers";
 import {
+  CAPTCHA_REFUSED,
   catchCodeRequests,
   checksStarted,
   fakeCloudflare,
@@ -98,7 +99,8 @@ test("sends_token_with_code_request", async ({ page }) => {
 
 test("failed_check_shows_message", async ({ page }) => {
   await fakeCloudflare(page, "block", "block", "pass");
-  const tokens = await catchCodeRequests(page);
+  // Supabase's setting is on: it refuses a request that has no token.
+  const tokens = await catchCodeRequests(page, (token) => (token ? null : CAPTCHA_REFUSED));
   await page.goto(`${WITH_KEY}/sign-in`);
   await waitForApp(page);
   const email = page.getByRole("textbox", { name: "Email" });
@@ -110,13 +112,13 @@ test("failed_check_shows_message", async ({ page }) => {
   await expect(page.getByRole("alert").filter({ hasText: "human" })).toHaveText(
     "We couldn't check you're human. Try again.",
   );
-  expect(tokens).toEqual([]);
+  expect(tokens).toEqual([null]);
   await expect(email).toHaveValue("someone@example.test");
   // Pressing the same button is how to try again.
   await expect(send).toBeEnabled();
   await send.click();
   await expect(page.getByRole("textbox", { name: "6-digit code" })).toBeVisible();
-  expect(tokens).toEqual(["fake-token-3"]);
+  expect(tokens).toEqual([null, "fake-token-3"]);
 });
 
 test("resend_gets_new_token", async ({ page }) => {

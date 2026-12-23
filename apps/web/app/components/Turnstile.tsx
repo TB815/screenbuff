@@ -1,13 +1,8 @@
 "use client";
 
 import { Body } from "@screenbuff/ui";
-import { useEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
-import {
-  CHECK_FAILED_COPY,
-  CHECK_WAIT_MS,
-  checkWasRefused,
-  TURNSTILE_SCRIPT,
-} from "../../lib/turnstile";
+import { useEffect, useEffectEvent, useImperativeHandle, useRef, useState, type Ref } from "react";
+import { CHECK_FAILED_COPY, CHECK_WAIT_MS, TURNSTILE_SCRIPT } from "../../lib/turnstile";
 
 /** The parts of Cloudflare's browser API used here. */
 interface TurnstileApi {
@@ -48,9 +43,7 @@ function loadTurnstile(): Promise<TurnstileApi> {
 
 export type CheckResult =
   | { kind: "token"; token: string }
-  /** The check ran and Cloudflare said no. */
-  | { kind: "refused" }
-  /** The check couldn't run: script blocked, no network, Cloudflare down, or a wrong setting. */
+  /** No token: the check wasn't passed, or couldn't run (script blocked, Cloudflare down...). */
   | { kind: "unavailable" }
   /** The person left the page or step meanwhile. */
   | { kind: "cancelled" };
@@ -67,12 +60,20 @@ const TOKEN_LIFE_MS = 4.5 * 60_000;
 // How long someone with a box to tick gets before the button is handed back.
 const INTERACTIVE_WAIT_MS = 2 * 60_000;
 
+// Room for the words and the widget: 65 pixels tall, or 140 on a screen too narrow for the normal one
+// (under 300 pixels between the page's 16-pixel margins), where the words also wrap.
+const SPACE = `
+[data-human-check]{min-height:132px}
+@media (max-width:331px){[data-human-check]{min-height:248px}}`;
+
 interface Props {
   siteKey: string;
   /** Start checking right away, so a token is usually ready before the button is pressed. */
   startNow: boolean;
   /** Show the failure words: the last attempt didn't get through. */
   failed: boolean;
+  /** The person ticked Cloudflare's box and passed, so the failure words no longer apply. */
+  onTicked: () => void;
   ref: Ref<HumanCheckHandle>;
 }
 
@@ -81,17 +82,19 @@ interface Props {
  * when Cloudflare needs them to do something. Put it below the buttons: its space is kept free, so
  * nothing moves when it or its words appear.
  */
-export function HumanCheck({ siteKey, startNow, failed, ref }: Props) {
+export function HumanCheck({ siteKey, startNow, failed, onTicked, ref }: Props) {
   const container = useRef<HTMLDivElement>(null);
   // "waiting": someone pressed the button and the check is still running.
   const [waiting, setWaiting] = useState(false);
   const [interactive, setInteractive] = useState(false);
   const check = useRef<HumanCheckHandle>(null);
+  const ticked = useEffectEvent(onTicked);
 
   useEffect(() => {
     let widget: string | undefined;
     let running = false;
     let needsPerson = false;
+    let hadBox = false;
     let gone = false;
     let token: { value: string; at: number } | undefined;
     let waiter: ((result: CheckResult) => void) | undefined;
@@ -127,6 +130,7 @@ export function HumanCheck({ siteKey, startNow, failed, ref }: Props) {
     function finish(result: CheckResult) {
       running = false;
       setNeedsPerson(false);
+      if (result.kind === "token" && hadBox && !gone) ticked();
       if (result.kind === "token" && !waiter) token = { value: result.token, at: Date.now() };
       answer(result);
     }
@@ -134,7 +138,10 @@ export function HumanCheck({ siteKey, startNow, failed, ref }: Props) {
     function start() {
       if (running || gone) return;
       running = true;
+      hadBox = false;
       token = undefined;
+      // A box left from the last check is gone.
+      if (needsPerson) setNeedsPerson(false);
       loadTurnstile().then(
         (turnstile) => {
           if (gone || !container.current) return;
@@ -152,12 +159,15 @@ export function HumanCheck({ siteKey, startNow, failed, ref }: Props) {
               "refresh-timeout": "never",
               "response-field": false,
               callback: (value: string) => finish({ kind: "token", token: value }),
-              "error-callback": (code: unknown) => {
-                finish({ kind: checkWasRefused(code) ? "refused" : "unavailable" });
+              "error-callback": () => {
+                finish({ kind: "unavailable" });
                 return true; // Handled here: nothing for Cloudflare to log.
               },
               "expired-callback": () => (token = undefined),
-              "before-interactive-callback": () => setNeedsPerson(true),
+              "before-interactive-callback": () => {
+                hadBox = true;
+                setNeedsPerson(true);
+              },
               "after-interactive-callback": () => setNeedsPerson(false),
               "timeout-callback": () => finish({ kind: "unavailable" }),
               "unsupported-callback": () => {
@@ -209,7 +219,8 @@ export function HumanCheck({ siteKey, startNow, failed, ref }: Props) {
   );
 
   return (
-    <div data-human-check="" style={{ minHeight: 124 }}>
+    <div data-human-check="">
+      <style>{SPACE}</style>
       <div role="status">
         {interactive ? (
           <Body color="$textSoft">
@@ -221,7 +232,7 @@ export function HumanCheck({ siteKey, startNow, failed, ref }: Props) {
           <Body color="$textSoft">Checking you&apos;re human…</Body>
         ) : null}
       </div>
-      {failed && !waiting && !interactive ? (
+      {failed && !waiting ? (
         <Body role="alert" color="$danger">
           {CHECK_FAILED_COPY}
         </Body>

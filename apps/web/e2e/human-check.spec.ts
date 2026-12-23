@@ -96,6 +96,88 @@ test("a check that never answers does not hold the button for ever", async ({ pa
   expect(tokens).toEqual([null]);
 });
 
+test("check refused, setting off: the code is still sent", async ({ page }) => {
+  await fakeCloudflare(page, "block");
+  const tokens = await catchCodeRequests(page);
+  await openSignIn(page);
+  await sendButton(page).click();
+  await expect(codeField(page)).toBeVisible();
+  expect(tokens).toEqual([null]);
+});
+
+test("a box ticked late clears the failure words and is used next time", async ({ page }) => {
+  await page.clock.install();
+  await fakeCloudflare(page, "interactive");
+  const tokens = await catchCodeRequests(page, (token) => (token ? null : CAPTCHA_REFUSED));
+  await openSignIn(page);
+  await page.clock.runFor(1000);
+  await sendButton(page).click();
+  await page.clock.runFor(121_000);
+  // Told that it failed, even though the box is still there to tick.
+  await expect(page.getByText(FAILED)).toBeVisible();
+  await page.getByRole("button", { name: "Verify you are human" }).click();
+  await expect(page.getByText(FAILED)).toHaveCount(0);
+  await sendButton(page).click();
+  await expect(codeField(page)).toBeVisible();
+  expect(tokens).toEqual([null, "fake-token-1"]);
+});
+
+test("a new check after an ignored box gets the usual short wait", async ({ page }) => {
+  await page.clock.install();
+  await fakeCloudflare(page, "interactive", "hang");
+  const tokens = await catchCodeRequests(page, () => CAPTCHA_REFUSED);
+  await openSignIn(page);
+  await page.clock.runFor(1000);
+  await sendButton(page).click();
+  await page.clock.runFor(121_000);
+  await expect(page.getByText(FAILED)).toBeVisible();
+  await sendButton(page).click();
+  await expect(page.getByRole("status")).toContainText("Checking you're human…");
+  await page.clock.runFor(16_000);
+  await expect(page.getByText(FAILED)).toBeVisible();
+  expect(tokens).toEqual([null, null]);
+});
+
+test("Enter in the code field waits while a new code is being asked for", async ({ page }) => {
+  await fakeCloudflare(page, "pass", "interactive");
+  await catchCodeRequests(page);
+  let verified = 0;
+  await page.route("**/auth/v1/verify*", (route) => {
+    verified++;
+    return route.abort();
+  });
+  await openSignIn(page);
+  await sendButton(page).click();
+  await page.getByRole("button", { name: "Send a new code" }).click();
+  await expect(page.getByRole("status")).toContainText("Finish the check below");
+  await codeField(page).fill("123456");
+  await codeField(page).press("Enter");
+  await page.waitForTimeout(300);
+  expect(verified).toBe(0);
+  await page.getByRole("button", { name: "Verify you are human" }).click();
+  await expect(page.getByText("We sent a new code.", { exact: false })).toBeVisible();
+});
+
+test("on a very narrow phone the taller widget moves nothing", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 800 });
+  await fakeCloudflare(page, "hang", "interactive");
+  await catchCodeRequests(page);
+  await openSignIn(page);
+  const before = await sendButton(page).boundingBox();
+  const slot = page.locator("[data-human-check]");
+  const height = (await slot.boundingBox())?.height;
+  // The first check never answers; the next one draws the widget.
+  await page.clock.install();
+  await sendButton(page).click();
+  await page.clock.runFor(16_000);
+  await expect(codeField(page)).toBeVisible();
+  await page.getByRole("button", { name: "Use a different email" }).click();
+  await page.clock.runFor(1000);
+  await expect(page.getByRole("button", { name: "Verify you are human" })).toBeVisible();
+  expect((await slot.boundingBox())?.height).toBe(height);
+  expect(await sendButton(page).boundingBox()).toEqual(before);
+});
+
 test("script blocked, setting off: the code is still sent", async ({ page }) => {
   await page.route(CLOUDFLARE, (route) => route.abort());
   const tokens = await catchCodeRequests(page);
@@ -187,29 +269,53 @@ test("app-check: the token goes to the app and nowhere else", async ({ page, con
   const headers = response?.headers() ?? {};
   expect(headers["x-robots-tag"]).toContain("noindex");
   expect(headers["x-frame-options"]).toBe("DENY");
-  expect(headers["content-security-policy"]).toContain("frame-ancestors 'none'");
+  // One policy, and it is the page's own: only its script and Cloudflare's may run.
+  const policies = (await response!.headersArray()).filter(
+    (header) => header.name.toLowerCase() === "content-security-policy",
+  );
+  expect(policies).toHaveLength(1);
+  const policy = policies[0]?.value ?? "";
+  const nonce = /<script nonce="([^"]+)">/.exec(await response!.text())?.[1];
+  expect(nonce).toBeTruthy();
+  expect(policy).toContain("default-src 'none'");
+  expect(policy).toContain(`script-src 'nonce-${nonce}' https://challenges.cloudflare.com`);
+  expect(policy).toContain("frame-src https://challenges.cloudflare.com");
+  expect(policy).toContain("frame-ancestors 'none'");
   expect(headers["set-cookie"]).toBeUndefined();
   await expect(page.getByRole("navigation")).toHaveCount(0);
   await expect(page.getByRole("link")).toHaveCount(0);
 });
 
+test("every other page keeps its framing headers", async ({ request }) => {
+  for (const path of ["/", "/sign-in", "/guidelines", "/api/health", "/app-check-not"]) {
+    const headers = (await request.get(`${WITH_KEY}${path}`)).headersArray();
+    const values = (name: string) =>
+      headers.filter((header) => header.name.toLowerCase() === name).map((header) => header.value);
+    expect(values("content-security-policy"), path).toEqual(["frame-ancestors 'none'"]);
+    expect(values("x-frame-options"), path).toEqual(["DENY"]);
+  }
+});
+
 test("app-check: says when the check fails, expires or needs the person", async ({ page }) => {
-  await fakeCloudflare(page, "block", "interactive");
+  await fakeCloudflare(page, "block", "interactive", "pass");
   await openAppCheck(page);
   await expect(page.getByText(FAILED)).toBeVisible();
-  expect(await posted(page)).toEqual([{ type: "failed", reason: "blocked" }]);
+  expect(await posted(page)).toEqual([{ type: "failed", reason: "unavailable" }]);
   await page.getByRole("button", { name: "Try again" }).click();
   await page.getByRole("button", { name: "Verify you are human" }).click();
   await expect
     .poll(() => posted(page))
     .toEqual([
-      { type: "failed", reason: "blocked" },
+      { type: "failed", reason: "unavailable" },
       { type: "interactive" },
       { type: "token", token: "fake-token-2" },
     ]);
   await expireToken(page);
-  await expect.poll(async () => (await posted(page)).at(-1)).toEqual({ type: "expired" });
-  await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
+  // A new check starts by itself: running out of time isn't a failure.
+  await expect
+    .poll(async () => (await posted(page)).slice(-2))
+    .toEqual([{ type: "expired" }, { type: "token", token: "fake-token-3" }]);
+  await expect(page.getByText(FAILED)).toHaveCount(0);
 });
 
 test("app-check: script blocked", async ({ page }) => {

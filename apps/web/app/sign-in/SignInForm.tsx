@@ -65,14 +65,9 @@ export function SignInForm({ googleEnabled, appleEnabled, oauthFailed, siteKey }
     if (siteKey) {
       const result = (await check.current?.getToken()) ?? { kind: "unavailable" };
       if (result.kind === "cancelled") return;
-      if (result.kind === "refused") {
-        setBusy(false);
-        setCheckFailed(true);
-        return;
-      }
-      // When the check couldn't run at all (an ad blocker, Cloudflare down), ask anyway, without a
-      // token. Supabase is what enforces the check: with its setting on it refuses, and with it off
-      // nobody is locked out for nothing.
+      // No token (the check wasn't passed, or an ad blocker stopped it): ask anyway. Supabase is what
+      // enforces the check: with its setting on it refuses, and with it off nobody is locked out for
+      // nothing.
       if (result.kind === "token") captchaToken = result.token;
     }
     const { error: sendError } = await createClient().auth.signInWithOtp({
@@ -98,6 +93,7 @@ export function SignInForm({ googleEnabled, appleEnabled, oauthFailed, siteKey }
   }
 
   async function verifyCode() {
+    if (siteKey && busy) return; // As in sendCode: a new code may be on its way.
     const token = code.replace(/\s/g, "");
     if (!/^\d{6}$/.test(token)) {
       setError(copy.badCode);
@@ -166,7 +162,14 @@ export function SignInForm({ googleEnabled, appleEnabled, oauthFailed, siteKey }
             />
           ) : null}
           {siteKey ? (
-            <HumanCheck key="email" ref={check} siteKey={siteKey} startNow failed={checkFailed} />
+            <HumanCheck
+              key="email"
+              ref={check}
+              siteKey={siteKey}
+              startNow
+              failed={checkFailed}
+              onTicked={() => setCheckFailed(false)}
+            />
           ) : null}
         </>
       ) : (
@@ -215,6 +218,7 @@ export function SignInForm({ googleEnabled, appleEnabled, oauthFailed, siteKey }
               siteKey={siteKey}
               startNow={false}
               failed={checkFailed}
+              onTicked={() => setCheckFailed(false)}
             />
           ) : null}
         </>

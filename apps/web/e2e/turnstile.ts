@@ -51,6 +51,9 @@ function fakeTurnstile() {
         call(widget, "before-interactive-callback");
         const box = document.createElement("button");
         box.textContent = "Verify you are human";
+        // Cloudflare's documented heights.
+        box.style.height = widget.options.size === "compact" ? "140px" : "65px";
+        box.style.display = "block";
         box.onclick = () => {
           call(widget, "after-interactive-callback");
           pass();

@@ -21,11 +21,3 @@ export function turnstileSiteKey(
   const name = "NEXT_PUBLIC_TURNSTILE_SITE_KEY";
   return source[name]?.trim() || undefined;
 }
-
-/**
- * Cloudflare's 300xxx and 600xxx codes mean the check ran and wasn't passed. Every other code (a bad
- * key, a blocked frame, a time-out) means it couldn't run.
- */
-export function checkWasRefused(code: unknown): boolean {
-  return /^[36]\d{5}$/.test(String(code));
-}

@@ -51,10 +51,13 @@ const nextConfig: NextConfig = {
     return [
       {
         source: "/:path*",
-        headers: [
-          { key: "X-Frame-Options", value: "DENY" },
-          { key: "Content-Security-Policy", value: "frame-ancestors 'none'" },
-        ],
+        headers: [{ key: "X-Frame-Options", value: "DENY" }],
+      },
+      // Not /app-check: a header set here silently replaces a route's own, and that page has a
+      // stricter policy (which also forbids framing). See app/app-check/route.ts.
+      {
+        source: "/((?!app-check$).*)",
+        headers: [{ key: "Content-Security-Policy", value: "frame-ancestors 'none'" }],
       },
       // The sitemap files and their list are read from the database when asked for (never at
       // build time), so let Vercel and crawlers keep a copy. The files get 10 minutes, not an

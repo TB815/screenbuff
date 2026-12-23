@@ -14,7 +14,7 @@ export function GET() {
       "Cache-Control": "no-store",
       "X-Robots-Tag": "noindex, nofollow",
       "Referrer-Policy": "strict-origin-when-cross-origin",
-      "X-Frame-Options": "DENY",
+      // next.config.ts leaves this header to us here, and adds X-Frame-Options.
       // Only our own script and Cloudflare's may run, and no site may show this page in a frame.
       "Content-Security-Policy": [
         "default-src 'none'",
