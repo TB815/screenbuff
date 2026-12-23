@@ -94,6 +94,14 @@ export function isBannedAuthError(error: { code?: string; message: string }): bo
   return error.code === "user_banned" || /banned/i.test(error.message);
 }
 
+/**
+ * Supabase's CAPTCHA setting refused the request: the bot check's token was missing, used or refused,
+ * or Supabase couldn't reach Cloudflare to ask. Anything else (rate limits, bans) isn't this.
+ */
+export function isCaptchaError(error: { code?: string; message: string }): boolean {
+  return error.code === "captcha_failed" || /captcha/i.test(error.message);
+}
+
 /** What to say when sending a report fails. */
 export function reportErrorCopy(error: unknown): string {
   if (error instanceof SafetyError) {

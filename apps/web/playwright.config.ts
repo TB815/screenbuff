@@ -5,6 +5,10 @@ import { defineConfig, devices } from "@playwright/test";
 // trace files inside apps/web makes the dev server reload the page mid-test.)
 const isCI = !!process.env.CI;
 const PORT = 3100;
+// The same build again, with a site key for the bot check at sign-in: one of Cloudflare's published
+// test keys (not secret). The key is read when a page is asked for, so one build serves both.
+const HUMAN_CHECK_PORT = 3101;
+const TURNSTILE_TEST_KEY = "1x00000000000000000000AA";
 
 export default defineConfig({
   testDir: "./e2e",
@@ -41,10 +45,22 @@ export default defineConfig({
     },
     { name: "checks off", testMatch: /checks\.teardown\.ts$/ },
   ],
-  webServer: {
-    command: `pnpm build && pnpm exec next start --port ${PORT}`,
-    url: `http://127.0.0.1:${PORT}/api/health`,
-    reuseExistingServer: !isCI,
-    timeout: 300_000,
-  },
+  // Started in this order: the second one uses the build made by the first.
+  webServer: [
+    {
+      command: `pnpm build && pnpm exec next start --port ${PORT}`,
+      url: `http://127.0.0.1:${PORT}/api/health`,
+      // Blank even when .env.local has a key: the other tests expect no bot check.
+      env: { NEXT_PUBLIC_TURNSTILE_SITE_KEY: "" },
+      reuseExistingServer: !isCI,
+      timeout: 300_000,
+    },
+    {
+      command: `pnpm exec next start --port ${HUMAN_CHECK_PORT}`,
+      url: `http://127.0.0.1:${HUMAN_CHECK_PORT}/api/health`,
+      env: { NEXT_PUBLIC_TURNSTILE_SITE_KEY: TURNSTILE_TEST_KEY },
+      reuseExistingServer: !isCI,
+      timeout: 60_000,
+    },
+  ],
 });
