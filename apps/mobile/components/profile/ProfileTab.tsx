@@ -1,5 +1,12 @@
 import { imageUrl } from "@screenbuff/catalog";
-import { mutedMatch, watchedLabel, type DiaryEntry, type TitleCard } from "@screenbuff/db";
+import {
+  heldNotes,
+  isHeld,
+  mutedMatch,
+  watchedLabel,
+  type DiaryEntry,
+  type TitleCard,
+} from "@screenbuff/db";
 import { Body, Button, EmptyState, Heading, Poster, ReviewCard } from "@screenbuff/ui";
 import { useRouter } from "expo-router";
 import { useState } from "react";
@@ -123,11 +130,12 @@ export function ProfileTab({
                 text={r.review ?? ""}
                 spoiler={r.contains_spoilers}
                 imported={r.source === "import"}
-                href={`/review/${r.id}`}
+                href={isHeld(r.held) ? undefined : `/review/${r.id}`}
                 onOpen={() => router.push(`/review/${r.id}`)}
                 likes={0}
                 canLike={false}
                 mutedPhrase={mutedMatch(r.review ?? "", mutedWords)}
+                notes={heldNotes(r.held)}
                 onReport={
                   signedIn && !isSelf
                     ? () =>

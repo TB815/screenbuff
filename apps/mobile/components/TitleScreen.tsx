@@ -7,15 +7,20 @@ import {
   getMoreLikeThis,
   getWhereToWatch,
   getMyLogsForTitle,
+  getMyProfile,
   getTop5,
+  heldNotes,
+  isHeld,
   likeReview,
   mutedMatch,
+  myMarkedReviews,
   myTitleLogs,
   seasonLogFor,
   showsTop5Coach,
   top5EditorPicks,
   unlikeReview,
   withLike,
+  withMyReviews,
   getRatingSummary,
   getTitleReviews,
   isOnWatchlist,
@@ -34,6 +39,7 @@ import {
   type TitleDetail,
   type TitleReview,
   type TitleRow,
+  type UserRow,
   type Top5Row,
   type WhereToWatchRow,
   whereToWatchGroups,
@@ -54,7 +60,6 @@ import {
   Tabs,
   textLineHeight,
   Top5List,
-  type Top5EditorEpisode,
   WhereToWatch,
 } from "@screenbuff/ui";
 import { useFocusEffect, useRouter, type Href } from "expo-router";
@@ -63,6 +68,7 @@ import { Linking } from "react-native";
 import { XStack, YStack } from "tamagui";
 import { useAuth } from "../lib/auth";
 import { coachSeen, markCoachSeen } from "../lib/coach";
+import { withSavedLog } from "../lib/saved-edits";
 import { supabase } from "../lib/supabase";
 import { EpisodesTab } from "./EpisodesTab";
 import { ListActions } from "./ListActions";
@@ -83,6 +89,8 @@ interface TitleData {
   bestEpisodes: BestEpisode[];
   /** The signed-in person's logs of this title (and its seasons), newest first. */
   myLogs: Log[];
+  /** They, beside a review of theirs that is being checked. Null when it isn't needed or didn't load. */
+  me: UserRow | null;
   /** Their Top 5 for this show, in rank order. */
   myTop5: Top5Row[];
   /** Episodes of this show they've checked off. */
@@ -99,9 +107,10 @@ interface TitleData {
 async function loadTitleScreen(
   mediaType: MediaType,
   param: string | string[] | undefined,
-  signedIn: boolean,
+  viewerId: string | null,
 ): Promise<Loaded<TitleData>> {
   const client = supabase();
+  const signedIn = viewerId !== null;
   const loaded = await loadTitle(client, mediaType, param);
   if (loaded.status !== "ok") return loaded;
   const title = loaded.data;
@@ -113,7 +122,7 @@ async function loadTitleScreen(
       signedIn ? getMyLogsForTitle(client, title.id) : Promise.resolve<Log[]>([]),
     ]);
     const { showLog } = myTitleLogs(myLogs, mediaType === "tv");
-    const [myTop5, watched, onWatchlist, moreLikeThis, whereToWatch] = await Promise.all([
+    const [myTop5, watched, onWatchlist, moreLikeThis, whereToWatch, me] = await Promise.all([
       showLog ? getTop5(client, showLog.id) : Promise.resolve<Top5Row[]>([]),
       signedIn && mediaType === "tv"
         ? getMyEpisodeWatches(client, title.id)
@@ -123,6 +132,8 @@ async function loadTitleScreen(
       getMoreLikeThis(client, title.id).catch((): TitleCard[] => []),
       // Where to watch is extra too: failing shows "Not streaming right now.".
       getWhereToWatch(client, title.id).catch((): WhereToWatchRow[] => []),
+      // Only for the name on a review others can't see yet; without it, it says @username.
+      myLogs.some((log) => log.held) ? getMyProfile(client).catch(() => null) : null,
     ]);
     return {
       status: "ok",
@@ -132,6 +143,7 @@ async function loadTitleScreen(
         reviews,
         bestEpisodes,
         myLogs,
+        me,
         myTop5,
         watchedEpisodeIds: [...watched],
         onWatchlist,
@@ -154,7 +166,8 @@ export function TitleScreen({
   param: string | string[] | undefined;
 }) {
   const { state } = useAuth();
-  const signedIn = state.status === "ready" && state.signedIn;
+  const viewerId = state.status === "ready" ? state.userId : null;
+  const username = state.status === "ready" ? state.username : null;
   const [loaded, setLoaded] = useState<Loaded<TitleData> | null>(null);
   // Bumped by "Try again" to load once more.
   const [attempt, setAttempt] = useState(0);
@@ -166,27 +179,42 @@ export function TitleScreen({
 
   useEffect(() => {
     if (!authKnown) return;
-    // Signing in loads it again, for "You rated it".
+    // Signing in loads it again, for "You rated it". Loaded per person: it has their own words.
     const mine = ++run.current;
     setLoaded(null);
-    void loadTitleScreen(mediaType, param, signedIn).then((next) => {
+    void loadTitleScreen(mediaType, param, viewerId).then((next) => {
       if (mine === run.current) setLoaded(next);
     });
     return () => {
       run.current++;
     };
-  }, [authKnown, mediaType, param, signedIn, attempt]);
+  }, [authKnown, mediaType, param, viewerId, attempt]);
 
   // After logging, or coming back from the Top 5 editor: load again without the skeleton, so
   // the screen (and the tab you were on) stays put while it refreshes.
   const reload = useCallback(() => {
     const mine = ++run.current;
-    void loadTitleScreen(mediaType, param, signedIn).then((next) => {
+    void loadTitleScreen(mediaType, param, viewerId).then((next) => {
       if (mine !== run.current) return;
       // Keep what's showing if this fails.
       setLoaded((current) => (next.status === "ok" || !current ? next : current));
     });
-  }, [mediaType, param, signedIn]);
+  }, [mediaType, param, viewerId]);
+  // What was just saved shows at once, so its form opens with it even if loading again fails.
+  const onLogged = useCallback(
+    (log: Log) => {
+      setLoaded((current) =>
+        current?.status === "ok"
+          ? {
+              status: "ok",
+              data: { ...current.data, myLogs: withSavedLog(current.data.myLogs, log) },
+            }
+          : current,
+      );
+      reload();
+    },
+    [reload],
+  );
   const focused = useRef(false);
   useFocusEffect(
     useCallback(() => {
@@ -215,9 +243,10 @@ export function TitleScreen({
       {loaded?.status === "ok" ? (
         <TitleBody
           data={loaded.data}
-          signedIn={signedIn}
-          viewerId={state.status === "ready" ? state.userId : null}
+          viewerId={viewerId}
+          username={username}
           onChanged={reload}
+          onLogged={onLogged}
         />
       ) : null}
     </Scroller>
@@ -228,18 +257,22 @@ type Logging = { kind: "movie" | "show" } | { kind: "season"; season: SeasonWith
 
 function TitleBody({
   data,
-  signedIn,
   viewerId,
+  username,
   onChanged,
+  onLogged,
 }: {
   data: TitleData;
-  signedIn: boolean;
   /** The signed-in person, or null. */
   viewerId: string | null;
+  username: string | null;
   /** Something was saved here: load the screen again. */
   onChanged(): void;
+  /** A log was saved: show it, and load the screen again. */
+  onLogged(log: Log): void;
 }) {
   const router = useRouter();
+  const signedIn = viewerId !== null;
   const { title, rating, bestEpisodes, myLogs } = data;
   const tv = title.media_type === "tv";
   const tabs = tv ? ["Reviews", "Episodes", "Cast"] : ["Reviews", "Cast", "Details"];
@@ -249,7 +282,7 @@ function TitleBody({
 
   // "You rated it 4.5" shows your latest rating of the whole title (not a single season).
   const { latest, myRating, showLog } = myTitleLogs(myLogs, tv);
-  const top5: Top5EditorEpisode[] = top5EditorPicks(title.seasons, data.myTop5, episodeCode);
+  const top5 = top5EditorPicks(title.seasons, data.myTop5, episodeCode);
 
   function openLog() {
     // Signed-out visitors sign in first.
@@ -259,9 +292,9 @@ function TitleBody({
 
   async function onSaved(log: Log, created: boolean) {
     setLogging(null);
+    onLogged(log);
     // Right after your first rating of a show, point at the Top 5.
     if (showsTop5Coach(log, created, top5.length, await coachSeen())) setCoach(true);
-    onChanged();
   }
 
   function editTop5() {
@@ -273,6 +306,10 @@ function TitleBody({
     const path = titlePath({ media_type: "tv", tmdb_id: title.tmdb_id, name: title.name });
     router.push(path.replace(/^\/tv\//, "/top5/") as Href);
   }
+
+  // A name of theirs that is being checked isn't in `me`, so like to anyone else they are @username.
+  const me = data.me ?? { id: viewerId ?? "", username, display_name: null, avatar_url: null };
+  const mine = myMarkedReviews(myLogs, me);
 
   const meta = titleMetaLine(title);
   const average = rating ? Number(rating.average) : null;
@@ -331,7 +368,12 @@ function TitleBody({
           {top5.length > 0 ? (
             <Top5List
               show={title.name}
-              episodes={top5.map((p) => ({ title: p.title, code: p.code, note: p.note }))}
+              episodes={top5.map((p) => ({
+                title: p.title,
+                code: p.code,
+                note: p.note,
+                notes: heldNotes(p.held),
+              }))}
             />
           ) : null}
           {top5.length > 0 ? (
@@ -385,6 +427,7 @@ function TitleBody({
           <ReviewsTab
             titleId={title.id}
             initial={data.reviews}
+            mine={mine}
             viewerId={viewerId}
             onChanged={onChanged}
           />
@@ -443,16 +486,19 @@ function TitleBody({
 
 /**
  * Reviews, most liked first, 20 at a time. You can like other people's reviews (signed out,
- * the heart goes to sign-in, as on the web); your own have no like button.
+ * the heart goes to sign-in, as on the web); your own have no like button. A review of yours that is
+ * still being checked comes first: only you can see it.
  */
 function ReviewsTab({
   titleId,
   initial,
+  mine,
   viewerId,
   onChanged,
 }: {
   titleId: number;
   initial: TitleReview[];
+  mine: ReturnType<typeof myMarkedReviews>;
   viewerId: string | null;
   /** Someone was muted or blocked: load the screen again. */
   onChanged: () => void;
@@ -514,12 +560,13 @@ function ReviewsTab({
     }
   }
 
-  if (reviews.length === 0) {
+  const shown = withMyReviews(reviews, mine);
+  if (shown.length === 0) {
     return <EmptyState title="No reviews yet">Be the first to say what you thought.</EmptyState>;
   }
   return (
     <YStack gap={16}>
-      {reviews.map((r) => (
+      {shown.map((r) => (
         <ReviewCard
           key={r.log_id}
           author={r.display_name || `@${r.username}`}
@@ -530,13 +577,15 @@ function ReviewsTab({
           text={r.review}
           spoiler={r.contains_spoilers}
           imported={r.source === "import"}
-          href={`/review/${r.log_id}`}
+          // Nobody can comment on it until it's checked.
+          href={isHeld(r.held) ? undefined : `/review/${r.log_id}`}
           onOpen={() => router.push(`/review/${r.log_id}`)}
           likes={r.like_count}
           liked={r.liked_by_me}
           canLike={r.user_id !== viewerId}
           onLike={() => void toggleLike(r)}
           mutedPhrase={mutedMatch(r.review, mutedWords)}
+          notes={heldNotes(r.held)}
           onReport={
             viewerId && r.user_id !== viewerId
               ? () =>

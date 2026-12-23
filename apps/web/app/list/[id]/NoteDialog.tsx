@@ -1,6 +1,6 @@
 "use client";
 
-import { LIST_ERROR_COPY, LIST_NOTE_MAX, listErrorCopy } from "@screenbuff/db";
+import { type HeldNotes, LIST_ERROR_COPY, LIST_NOTE_MAX, listErrorCopy } from "@screenbuff/db";
 import { Body, Button, CountedTextArea, HeldNote, Sheet } from "@screenbuff/ui";
 import { useState } from "react";
 import { YStack } from "tamagui";
@@ -17,7 +17,7 @@ export function NoteDialog({
   /** The note as it is, including one of yours that others can't see. */
   initial: string;
   /** What to say about it while it is unchanged (heldFormNotes). */
-  notes: string[];
+  notes: HeldNotes;
   /** Reject to keep the dialog open with an error. */
   onSave: (note: string | null) => Promise<void>;
   onClose: () => void;
@@ -55,7 +55,7 @@ export function NoteDialog({
           maxLength={LIST_NOTE_MAX}
           limitCopy={LIST_ERROR_COPY.note_too_long}
         />
-        {text === initial ? <HeldNote lines={notes} /> : null}
+        {text === initial ? <HeldNote notes={notes} /> : null}
         {error ? (
           <Body role="alert" color="$danger">
             {error}

@@ -2,7 +2,7 @@
 // (LogDialog, Top5Dialog, EpisodesTab, TitlePage) and the app (LogSheet, Top5Screen,
 // EpisodesTab, TitleScreen). Only the layout differs per platform.
 import type { SeasonWithEpisodes, TitleReview } from "./catalog";
-import { heldFormText, type HeldText, isHeld } from "./checks";
+import { HELD_REMOVED_COPY, heldFormText, type HeldNotes, type HeldText, isHeld } from "./checks";
 import type { UserRow } from "./current-user";
 import { formatRating } from "./rating";
 import { watchedLabel } from "./format";
@@ -270,6 +270,20 @@ export function top5EditorDraft<T extends Pick<Top5EditorPick, "note" | "held">>
   picks: readonly T[],
 ): T[] {
   return picks.map((p) => ({ ...p, note: heldFormText(p.note, p.held) || null }));
+}
+
+/** Which removed notes are still in their fields as they were. `draft` is what the editor opened with. */
+export function removedTop5Notes(
+  draft: readonly Pick<Top5EditorPick, "id" | "title" | "note" | "held">[],
+  picks: readonly Pick<Top5EditorPick, "id" | "note">[],
+): HeldNotes {
+  const removed = draft.filter(
+    (d) => d.held?.state === "removed" && picks.some((p) => p.id === d.id && p.note === d.note),
+  );
+  return {
+    lines: removed.map((d) => `Your note on ${d.title}: ${HELD_REMOVED_COPY}`),
+    hidden: true,
+  };
 }
 
 /** What saveTop5 takes: a blank note is no note. */

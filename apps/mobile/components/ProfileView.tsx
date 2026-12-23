@@ -8,13 +8,14 @@ import {
   getSharedLists,
   getUserLists,
   getWatchlist,
+  heldProfileNotes,
   PROFILE_TABS,
   WATCHLIST_PAGE_SIZE,
   type DiaryEntry,
   type FollowCounts,
   type ListSummary,
   type Loaded,
-  type Profile,
+  type ProfileAccess,
   type ProfileRelationship,
   type ProfileTabName,
   type SharedList,
@@ -22,7 +23,7 @@ import {
   type WatchlistCard,
   usernameRedirect,
 } from "@screenbuff/db";
-import { Button, EmptyState, ProfileHeader, Tabs } from "@screenbuff/ui";
+import { Button, EmptyState, HeldNote, ProfileHeader, Tabs } from "@screenbuff/ui";
 import { useRouter } from "expo-router";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { XStack, YStack } from "tamagui";
@@ -40,7 +41,8 @@ import { BlockedProfile, ProfileMenu, UnavailableProfile } from "./profile/Profi
 import { UnfollowSheet } from "./UnfollowSheet";
 
 interface ProfileData {
-  profile: Profile;
+  /** On your own, with a name or bio that is still being checked. */
+  profile: ProfileAccess["profile"];
   username: string;
   isSelf: boolean;
   /** "blocked_by_me" and "unavailable" show their own screens. */
@@ -228,6 +230,7 @@ function Header({
         onOpenFollowers={() => router.push(`/u/${username}/followers`)}
         onOpenFollowing={() => router.push(`/u/${username}/following`)}
       />
+      <HeldNote notes={heldProfileNotes(profile.held)} />
       {signedIn && !data.isSelf ? (
         <ProfileMenu username={username} name={nameOf(data)} onChanged={onChanged} />
       ) : null}

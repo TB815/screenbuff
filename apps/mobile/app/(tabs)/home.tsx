@@ -7,6 +7,7 @@ import {
   markNoticesSeen,
   type AccountNotice,
   type DiaryEntry,
+  type Loaded,
   type TitleCard,
   diaryDay,
 } from "@screenbuff/db";
@@ -19,8 +20,8 @@ import {
   PosterRow,
   textLineHeight,
 } from "@screenbuff/ui";
-import { useFocusEffect, useRouter } from "expo-router";
-import { useCallback, useRef, useState } from "react";
+import { useRouter } from "expo-router";
+import { useCallback, useState } from "react";
 import { XStack, YStack } from "tamagui";
 import { Bell } from "../../components/Bell";
 import { FriendsFeed, loadFeed } from "../../components/home/FriendsFeed";
@@ -47,10 +48,8 @@ function asTitle(t: TitleCard) {
   return { media_type: t.media_type as "movie" | "tv", tmdb_id: t.tmdb_id, name: t.name };
 }
 
-async function loadHome(): Promise<HomeData> {
+async function loadHome(userId: string | null): Promise<Loaded<HomeData>> {
   const client = supabase();
-  const { data } = await client.auth.getSession();
-  const userId = data.session?.user.id;
   const [rows, recent, notices] = await Promise.all([
     Promise.all(
       ROWS.map(async (row): Promise<HomeRow> => ({
@@ -66,43 +65,22 @@ async function loadHome(): Promise<HomeData> {
           .catch((): AccountNotice[] => [])
       : Promise.resolve<AccountNotice[]>([]),
   ]);
-  return { rows, recent, notices };
+  return { status: "ok", data: { rows, recent, notices } };
 }
 
 /** Home: your latest logs, the friends feed, then the trending and new-release rows (the same as the web). */
 export default function Home() {
   const router = useRouter();
   const { state } = useAuth();
-  // Loaded per person, so one account's feed never shows for the next.
+  // Loaded per person, so one account's feed and logs never show for the next. A refresh that fails
+  // keeps what's already showing; only an empty screen turns into the error.
   const userId = state.status === "ready" ? state.userId : null;
   const feed = useLoaded(useCallback(() => loadFeed(userId), [userId]));
+  const home = useLoaded(useCallback(() => loadHome(userId), [userId]));
   const bell = useUnread(userId);
-  const [data, setData] = useState<HomeData | null>(null);
-  const [failed, setFailed] = useState(false);
+  const data = home.loaded?.status === "ok" ? home.loaded.data : null;
   const [dismissed, setDismissed] = useState<number[]>([]);
   const [refreshing, setRefreshing] = useState(false);
-  // Only the newest load may update the screen, if an older one answers late.
-  const latest = useRef(0);
-
-  const load = useCallback(async () => {
-    const run = ++latest.current;
-    try {
-      const next = await loadHome();
-      if (run !== latest.current) return;
-      setData(next);
-      setFailed(false);
-    } catch {
-      // Keep what's already showing; only an empty screen turns into the error.
-      if (run === latest.current) setFailed(true);
-    }
-  }, []);
-
-  // Each time Home comes back into view, so something you just logged shows up.
-  useFocusEffect(
-    useCallback(() => {
-      void load();
-    }, [load]),
-  );
 
   // The gate already keeps people without a username out; checking here too means Home
   // never shows without one, even for a moment.
@@ -123,7 +101,7 @@ export default function Home() {
       refreshing={refreshing}
       onRefresh={() => {
         setRefreshing(true);
-        void Promise.all([load(), feed.reload(), bell.reload()]).finally(() =>
+        void Promise.all([home.reload(), feed.reload(), bell.reload()]).finally(() =>
           setRefreshing(false),
         );
       }}
@@ -154,15 +132,8 @@ export default function Home() {
         <Bell unread={bell.unread} />
       </XStack>
 
-      {!data && failed ? (
-        <Unavailable
-          onRetry={() => {
-            setFailed(false);
-            void load();
-          }}
-        />
-      ) : null}
-      {!data && !failed ? <Loading /> : null}
+      {home.loaded === null ? <Loading /> : null}
+      {home.loaded && !data ? <Unavailable onRetry={home.retry} /> : null}
 
       {/* A failure here hides only this row, never the rest of Home. */}
       <PicksSection />
@@ -197,7 +168,7 @@ export default function Home() {
       <FriendsFeed
         loaded={feed.loaded}
         onRetry={feed.retry}
-        onChanged={() => void Promise.all([feed.reload(), load()])}
+        onChanged={() => void Promise.all([feed.reload(), home.reload()])}
       />
 
       {filled.map((row) => (

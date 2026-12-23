@@ -130,7 +130,7 @@ export function IdeaView({
             {idea.body}
           </Body>
         ) : null}
-        <HeldNote lines={ideaHeldNotes(idea)} />
+        <HeldNote notes={ideaHeldNotes(idea)} />
         {isStaff ? (
           <StaffTools
             idea={{ id: idea.id, status }}

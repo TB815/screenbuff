@@ -1,6 +1,9 @@
 import { imageUrl } from "@screenbuff/catalog";
 import {
   addSearchResultToList,
+  heldFormNotes,
+  heldFormText,
+  heldNotes,
   listErrorCopy,
   moveEntry,
   removeFromList,
@@ -32,6 +35,7 @@ export function ListEditor({
   ranked,
   collaborative,
   canEdit,
+  onNoteSaved,
   reload,
 }: {
   listId: number;
@@ -39,6 +43,8 @@ export function ListEditor({
   ranked: boolean;
   collaborative: boolean;
   canEdit: boolean;
+  /** Shows a note that was just saved (null: cleared), before the reload. */
+  onNoteSaved: (titleId: number, note: string | null) => void;
   reload: () => Promise<void>;
 }) {
   const router = useRouter();
@@ -135,6 +141,7 @@ export function ListEditor({
                   href={titleLink(title)}
                   onPressTitle={() => router.push(titleLink(title))}
                   note={e.note}
+                  notes={heldNotes(e.held)}
                   addedBy={collaborative ? e.addedBy : null}
                   editable={canEdit}
                   onMoveUp={i > 0 ? () => move(i, i - 1) : undefined}
@@ -156,11 +163,13 @@ export function ListEditor({
       {noteFor ? (
         <NoteSheet
           title={noteFor.title.name}
-          initial={noteFor.note}
+          initial={heldFormText(noteFor.note, noteFor.held)}
+          notes={heldFormNotes(noteFor.held)}
           onClose={() => setNoteFor(null)}
           onSave={async (note) => {
             await setListNote(supabase(), listId, noteFor.title.id, note);
             setNoteFor(null);
+            onNoteSaved(noteFor.title.id, note);
             void reload();
           }}
         />

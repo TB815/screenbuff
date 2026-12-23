@@ -1,9 +1,17 @@
 import { track } from "@screenbuff/analytics";
 import {
   act,
+  caseAfterRefusal,
   caseContentLines,
+  caseHeading,
+  CheckChangedError,
+  checkReasonLabel,
+  decideCheck,
   dismiss,
   getCase,
+  hiddenByCheckLines,
+  isCaseGone,
+  isCheckCase,
   isStaff,
   mostSeriousReason,
   REASON_LABELS,
@@ -36,11 +44,15 @@ function decode(param: string | string[] | undefined): string {
 
 async function loadCase(key: string): Promise<Loaded<CaseData>> {
   const client = supabase();
-  if (!(await isStaff(client).catch(() => false))) {
+  // Failing to find out isn't "no": that shows "Try again" instead of sending staff away.
+  if (!(await isStaff(client))) {
     return { status: "ok", data: { staff: false, data: null } };
   }
   // A case someone else already closed is gone from the queue.
-  const data = await getCase(client, key).catch(() => null);
+  const data = await getCase(client, key).catch((error: unknown) => {
+    if (isCaseGone(error)) return null;
+    throw error;
+  });
   return data ? { status: "ok", data: { staff: true, data } } : { status: "not_found" };
 }
 
@@ -48,7 +60,7 @@ async function loadCase(key: string): Promise<Loaded<CaseData>> {
 export default function CaseScreen() {
   const router = useRouter();
   const key = decode(useLocalSearchParams<{ caseKey: string }>().caseKey);
-  const { loaded, retry } = useLoaded(useCallback(() => loadCase(key), [key]));
+  const { loaded, retry, change } = useLoaded(useCallback(() => loadCase(key), [key]));
   const notStaff = loaded?.status === "ok" && !loaded.data.staff;
   useEffect(() => {
     if (!notStaff) return;
@@ -62,7 +74,12 @@ export default function CaseScreen() {
       {loaded?.status === "not_found" ? <NotFound /> : null}
       {loaded?.status === "unavailable" ? <Unavailable onRetry={retry} /> : null}
       {loaded?.status === "ok" && loaded.data.data ? (
-        <CaseBody caseKey={key} data={loaded.data.data} />
+        <CaseBody
+          key={key}
+          caseKey={key}
+          data={loaded.data.data}
+          onLatest={(latest) => change(() => ({ staff: true, data: latest }))}
+        />
       ) : null}
     </Scroller>
   );
@@ -83,20 +100,37 @@ function Block({ title, text }: { title: string; text: string[] }) {
   );
 }
 
-function CaseBody({ caseKey, data }: { caseKey: string; data: ModCase }) {
+function CaseBody({
+  caseKey,
+  data,
+  onLatest,
+}: {
+  caseKey: string;
+  data: ModCase;
+  /** The case changed while staff were reading it: show it as it is now. */
+  onLatest: (latest: ModCase) => void;
+}) {
   const router = useRouter();
+  const [closed, setClosed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const { target, author } = data;
   const username = author.username ?? "unknown";
+  // An automatic check, which is decided for exactly the words shown here.
+  const check = isCheckCase(data) ? data.check : null;
 
   async function finish(job: () => Promise<void>, action: string) {
     setBusy(true);
     setError(null);
     try {
       await job();
-    } catch {
-      setError(STAFF_FAILED);
+    } catch (e) {
+      if (check && e instanceof CheckChangedError) {
+        const now = await caseAfterRefusal(supabase(), caseKey, check);
+        if (now.latest) onLatest(now.latest);
+        setClosed(now.gone);
+        setError(now.message);
+      } else setError(STAFF_FAILED);
       setBusy(false);
       return;
     }
@@ -107,32 +141,53 @@ function CaseBody({ caseKey, data }: { caseKey: string; data: ModCase }) {
   const decide = ({ remove, strike }: ModDecision) =>
     finish(
       () =>
-        act(supabase(), caseKey, {
-          remove,
-          strike,
-          reason: mostSeriousReason(data.reports.map((r) => r.reason)),
-        }),
+        check
+          ? decideCheck(supabase(), check, { approve: false, strike })
+          : act(supabase(), caseKey, {
+              remove,
+              strike,
+              reason: mostSeriousReason(data.reports.map((r) => r.reason)),
+            }),
       strike ?? "remove",
     );
 
   return (
     <YStack gap={24}>
-      <Heading fontSize={26}>{`Reported ${target.kind} by @${username}`}</Heading>
-      <Block title="As reported" text={caseContentLines(target.kind, data.snapshot)} />
-      <Block title="As it is now" text={caseContentLines(target.kind, data.currentContent)} />
-      <YStack gap={8} role="group" aria-label="Reports">
-        <Body color="$textMuted" fontWeight="600">
-          {data.reports.length === 1 ? "1 report" : `${data.reports.length} reports`}
+      <Heading fontSize={26}>{caseHeading(data)}</Heading>
+      {check ? null : (
+        <Block title="As reported" text={caseContentLines(target.kind, data.snapshot)} />
+      )}
+      <Block
+        title={check ? "What they wrote" : "As it is now"}
+        text={caseContentLines(target.kind, data.currentContent)}
+      />
+      {check ? (
+        <Body color="$textSoft">
+          {check.status === "rejected"
+            ? "You can add a strike, or undo it from Recent actions."
+            : `Why it's here: ${checkReasonLabel(check.reason)}`}
         </Body>
-        {data.reports.map((r, i) => (
-          <YStack key={i} gap={2}>
-            <Body>
-              {`${REASON_LABELS[r.reason] ?? r.reason}, from @${r.reporterUsername ?? "someone who left"} ${timeAgo(r.createdAt)}`}
-            </Body>
-            {r.note ? <Body color="$textSoft">{r.note}</Body> : null}
-          </YStack>
-        ))}
-      </YStack>
+      ) : null}
+      {hiddenByCheckLines(data).map((line) => (
+        <Body key={line} color="$warning">
+          {line}
+        </Body>
+      ))}
+      {check && data.reports.length === 0 ? null : (
+        <YStack gap={8} role="group" aria-label="Reports">
+          <Body color="$textMuted" fontWeight="600">
+            {data.reports.length === 1 ? "1 report" : `${data.reports.length} reports`}
+          </Body>
+          {data.reports.map((r, i) => (
+            <YStack key={i} gap={2}>
+              <Body>
+                {`${REASON_LABELS[r.reason] ?? r.reason}, from @${r.reporterUsername ?? "someone who left"} ${timeAgo(r.createdAt)}`}
+              </Body>
+              {r.note ? <Body color="$textSoft">{r.note}</Body> : null}
+            </YStack>
+          ))}
+        </YStack>
+      )}
       <YStack gap={2} role="group" aria-label="Author">
         <Body color="$textMuted" fontWeight="600">{`@${username}`}</Body>
         <Body color="$textSoft">
@@ -140,14 +195,27 @@ function CaseBody({ caseKey, data }: { caseKey: string; data: ModCase }) {
         </Body>
       </YStack>
       <ErrorText>{error}</ErrorText>
-      <ModActionBar
-        key={caseKey}
-        username={username}
-        suggested={data.suggestedAction}
-        busy={busy}
-        onAction={(d) => void decide(d)}
-        onDismiss={() => void finish(() => dismiss(supabase(), caseKey), "dismiss")}
-      />
+      {closed ? null : (
+        <ModActionBar
+          // A fresh bar for new words, so a question that was open ("Remove this and ban...?") closes.
+          key={check?.version ?? 0}
+          kind={check ? (check.status === "rejected" ? "removed" : "check") : "report"}
+          username={username}
+          // The check wasn't sure, so it suggests nothing (least of all for someone who may be at risk).
+          suggested={check?.status === "needs_staff" ? null : data.suggestedAction}
+          busy={busy}
+          onAction={(d) => void decide(d)}
+          onDismiss={() =>
+            void finish(
+              () =>
+                check
+                  ? decideCheck(supabase(), check, { approve: true })
+                  : dismiss(supabase(), caseKey),
+              "dismiss",
+            )
+          }
+        />
+      )}
     </YStack>
   );
 }

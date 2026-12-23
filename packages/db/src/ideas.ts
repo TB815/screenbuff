@@ -1,4 +1,4 @@
-import { heldNotes, type HeldText, kickChecks } from "./checks";
+import { type HeldNotes, heldNotes, type HeldText, kickChecks } from "./checks";
 import type { ScreenbuffClient } from "./client";
 import { SAFETY_ERROR_COPY } from "./safety";
 
@@ -67,9 +67,9 @@ export function ideaHasSupporterBadge(
 }
 
 /** The lines on your own idea that is being checked or was removed. An idea can't be edited after it's sent. */
-export function ideaHeldNotes(idea: Pick<Idea, "held">): string[] {
+export function ideaHeldNotes(idea: Pick<Idea, "held">): HeldNotes {
   return idea.held?.state === "removed"
-    ? ["This idea was removed, so only you can see it."]
+    ? { lines: ["This idea was removed, so only you can see it."], hidden: true }
     : heldNotes(idea.held);
 }
 

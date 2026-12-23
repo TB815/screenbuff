@@ -1,6 +1,8 @@
 import { track } from "@screenbuff/analytics";
 import { imageUrl } from "@screenbuff/catalog";
 import {
+  heldFormNotes,
+  heldFormText,
   localToday,
   logBeingEdited,
   logFromForm,
@@ -20,6 +22,7 @@ import {
   Body,
   Button,
   Chip,
+  HeldNote,
   IconButton,
   Poster,
   RatingInput,
@@ -105,14 +108,19 @@ function LogForm({
   title,
   kind,
   season,
-  existing,
+  existing: current,
   rewatchDefault: rewatchStart,
   onSaved,
 }: LogSheetProps & { existing: Log | null; rewatchDefault: boolean }) {
   const today = localToday();
+  // The screen behind can load again while this is open. The form stays with the log it opened with,
+  // so it never saves over a different log, or over words that changed meanwhile.
+  const [existing] = useState(current);
+  // Words that are still being checked, or were removed, are theirs too: a blank form would erase them.
+  const opened = heldFormText(existing?.review, existing?.held);
   const [rating, setRating] = useState<number | null>(existing?.rating ?? null);
   const [watchedOn, setWatchedOn] = useState(existing?.watched_on ?? today);
-  const [review, setReview] = useState(existing?.review ?? "");
+  const [review, setReview] = useState(opened);
   const [spoilers, setSpoilers] = useState(existing?.contains_spoilers ?? false);
   const [rewatch, setRewatch] = useState(existing?.is_rewatch ?? rewatchStart);
   const [liked, setLiked] = useState(existing?.liked ?? false);
@@ -144,6 +152,7 @@ function LogForm({
         through,
       },
       !existing,
+      opened,
     );
     try {
       const log = await saveLog(supabase(), input, existing?.id);
@@ -195,6 +204,7 @@ function LogForm({
         onChange={setReview}
         testID="review"
       />
+      {review === opened ? <HeldNote notes={heldFormNotes(existing?.held)} /> : null}
       {hasText ? (
         <Switch label="Contains spoilers" checked={spoilers} onChange={setSpoilers} />
       ) : null}

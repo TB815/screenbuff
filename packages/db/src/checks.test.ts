@@ -8,6 +8,7 @@ import {
   heldFormText,
   heldMark,
   heldNotes,
+  heldProfileNotes,
   isHeld,
   kickChecks,
   readWithHeld,
@@ -79,7 +80,7 @@ describe("withMyHeldText", () => {
     const shown = withMyHeldText({ review: "Old post" }, "review", rows);
     expect(shown.review).toBe("Old post");
     expect(heldFormText(shown.review, shown.held)).toBe("Old post");
-    expect(heldNotes(shown.held)).toEqual([CRISIS_LINE_COPY]);
+    expect(heldNotes(shown.held)).toEqual({ lines: [CRISIS_LINE_COPY], hidden: false });
   });
 
   it("ignores an approved row", () => {
@@ -104,8 +105,8 @@ describe("heldMark", () => {
     const held = heldMark("list", rows, false);
     expect(held).toEqual({ state: "public", text: null, needsSupport: true });
     expect(isHeld(held)).toBe(false);
-    expect(heldNotes(held)).toEqual([CRISIS_LINE_COPY]);
-    expect(heldFormNotes(held)).toEqual([CRISIS_LINE_COPY]);
+    expect(heldNotes(held)).toEqual({ lines: [CRISIS_LINE_COPY], hidden: false });
+    expect(heldFormNotes(held)).toEqual({ lines: [CRISIS_LINE_COPY], hidden: false });
     expect(isHeld(heldMark("list", rows, true))).toBe(true);
     expect(isHeld(null)).toBe(false);
     expect(isHeld(undefined)).toBe(false);
@@ -116,22 +117,25 @@ describe("heldNotes", () => {
   const mark = (status: string, needs_support = false) =>
     heldMark("review", [row({ status, needs_support })], true);
   it("says nothing while the quick check runs", () => {
-    expect(heldNotes(mark("pending"))).toEqual([]);
-    expect(heldNotes(mark("needs_claude"))).toEqual([]);
-    expect(heldNotes(null)).toEqual([]);
-    expect(heldNotes(undefined)).toEqual([]);
+    expect(heldNotes(mark("pending")).lines).toEqual([]);
+    expect(heldNotes(mark("needs_claude")).lines).toEqual([]);
+    expect(heldNotes(null)).toEqual({ lines: [], hidden: false });
+    expect(heldNotes(undefined)).toEqual({ lines: [], hidden: false });
   });
   it("explains the wait once a person has to look", () => {
     expect(HELD_NOTE_COPY).toBe("Only you can see this while we check it.");
-    expect(heldNotes(mark("needs_staff"))).toEqual([HELD_NOTE_COPY]);
+    expect(heldNotes(mark("needs_staff"))).toEqual({ lines: [HELD_NOTE_COPY], hidden: true });
   });
   it("adds the 988 line when someone may be at risk", () => {
-    expect(heldNotes(mark("needs_staff", true))).toEqual([HELD_NOTE_COPY, CRISIS_LINE_COPY]);
+    expect(heldNotes(mark("needs_staff", true)).lines).toEqual([HELD_NOTE_COPY, CRISIS_LINE_COPY]);
   });
   it("says removed words were removed only where those words show (the form)", () => {
-    expect(heldNotes(mark("rejected"))).toEqual([]);
-    expect(heldFormNotes(mark("rejected"))).toEqual([HELD_REMOVED_COPY]);
-    expect(heldFormNotes(mark("needs_staff"))).toEqual([HELD_NOTE_COPY]);
+    expect(heldNotes(mark("rejected")).lines).toEqual([]);
+    expect(heldFormNotes(mark("rejected"))).toEqual({
+      lines: [HELD_REMOVED_COPY],
+      hidden: true,
+    });
+    expect(heldFormNotes(mark("needs_staff")).lines).toEqual([HELD_NOTE_COPY]);
   });
 });
 
@@ -226,7 +230,7 @@ describe("withMyHeldProfile", () => {
     const { client } = clientWith({ data: [row({ kind: "bio", ...risk })] });
     const shown = await withMyHeldProfile(client, profile);
     expect(shown.bio).toBe("Public bio");
-    expect(heldNotes(shown.held.bio)).toEqual([CRISIS_LINE_COPY]);
+    expect(heldNotes(shown.held.bio)).toEqual({ lines: [CRISIS_LINE_COPY], hidden: false });
     expect(isHeld(shown.held.bio)).toBe(false);
   });
   it("shows a waiting name and keeps a removed bio out of sight", async () => {
@@ -252,6 +256,28 @@ describe("withMyHeldProfile", () => {
   });
 });
 
+describe("heldProfileNotes", () => {
+  const name = { state: "staff", text: "Ann", needsSupport: false } as const;
+  const bio = { state: "public", text: null, needsSupport: true } as const;
+  it("says each line once for a name and a bio", () => {
+    expect(heldProfileNotes({ displayName: name, bio: { ...name, text: "Hi" } })).toEqual({
+      lines: [HELD_NOTE_COPY],
+      hidden: true,
+    });
+    expect(heldProfileNotes({ displayName: name, bio })).toEqual({
+      lines: [HELD_NOTE_COPY, CRISIS_LINE_COPY],
+      hidden: true,
+    });
+  });
+  it("hides nothing when only a public bio has a line, and is empty for others", () => {
+    expect(heldProfileNotes({ displayName: null, bio })).toEqual({
+      lines: [CRISIS_LINE_COPY],
+      hidden: false,
+    });
+    expect(heldProfileNotes(undefined)).toEqual({ lines: [], hidden: false });
+  });
+});
+
 describe("withMyHeldIdeas", () => {
   const idea = (id: number, authorUsername: string | null, hidden = false) => ({
     id,
@@ -262,10 +288,10 @@ describe("withMyHeldIdeas", () => {
     const check = { ...row({ kind: "idea", held_body: null, status: "needs_staff" }), idea_id: 1 };
     const plain = clientWith({ data: [check] });
     const [calm] = await withMyHeldIdeas(plain.client, [idea(1, "ann")], "ann");
-    expect(heldNotes(calm?.held)).toEqual([]);
+    expect(heldNotes(calm?.held).lines).toEqual([]);
     const risk = clientWith({ data: [{ ...check, needs_support: true }] });
     const [worried] = await withMyHeldIdeas(risk.client, [idea(1, "ann")], "ann");
-    expect(heldNotes(worried?.held)).toEqual([CRISIS_LINE_COPY]);
+    expect(heldNotes(worried?.held)).toEqual({ lines: [CRISIS_LINE_COPY], hidden: false });
   });
   it("marks only your own ideas, and asks nothing when none are yours", async () => {
     const mine = { ...row({ kind: "idea", held_body: null, status: "needs_staff" }), idea_id: 1 };

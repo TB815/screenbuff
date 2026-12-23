@@ -94,21 +94,40 @@ export function heldFormText(
   return shown ?? held?.text ?? "";
 }
 
+/** Lines for the author under their words (the shape HeldNote in @screenbuff/ui takes). */
+export type HeldNotes = {
+  lines: string[];
+  /** Whether others can't see the words. False for the 988 line on something public. */
+  hidden: boolean;
+};
+
 /**
  * The lines to show the author, and only them, under their words: none while the quick check runs, and
  * none for removed words, which aren't shown.
  */
-export function heldNotes(held: HeldText | null | undefined): string[] {
-  if (held?.state !== "staff" && held?.state !== "public") return [];
-  return [
-    ...(held.state === "staff" ? [HELD_NOTE_COPY] : []),
-    ...(held.needsSupport ? [CRISIS_LINE_COPY] : []),
-  ];
+export function heldNotes(held: HeldText | null | undefined): HeldNotes {
+  const lines =
+    held?.state === "staff" || held?.state === "public"
+      ? [
+          ...(held.state === "staff" ? [HELD_NOTE_COPY] : []),
+          ...(held.needsSupport ? [CRISIS_LINE_COPY] : []),
+        ]
+      : [];
+  return { lines, hidden: isHeld(held) };
 }
 
 /** The same where removed words do show: in their form, and on the author's own list. */
-export function heldFormNotes(held: HeldText | null | undefined): string[] {
-  return held?.state === "removed" ? [HELD_REMOVED_COPY] : heldNotes(held);
+export function heldFormNotes(held: HeldText | null | undefined): HeldNotes {
+  return held?.state === "removed" ? { lines: [HELD_REMOVED_COPY], hidden: true } : heldNotes(held);
+}
+
+/** One set of lines for the name and bio at the top of your own profile. */
+export function heldProfileNotes(held: MyProfile["held"] | undefined): HeldNotes {
+  const parts = [heldNotes(held?.displayName), heldNotes(held?.bio)];
+  return {
+    lines: [...new Set(parts.flatMap((p) => p.lines))],
+    hidden: parts.some((p) => p.hidden && p.lines.length > 0),
+  };
 }
 
 // ---------------------------------------------------------------- reading
@@ -139,7 +158,7 @@ async function hasSession(client: ScreenbuffClient): Promise<boolean> {
 }
 
 /** For forms: throws unless there is a sign-in, because without one held words look like none. */
-async function requireSession(client: ScreenbuffClient): Promise<void> {
+export async function requireSession(client: ScreenbuffClient): Promise<void> {
   const { data, error } = await client.auth.getSession();
   if (error) throw error;
   if (!data.session) throw new Error("not_authenticated");

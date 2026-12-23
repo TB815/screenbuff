@@ -73,7 +73,7 @@ export function ListEntryRowNative({
           </YStack>
         </Pressable>
       </XStack>
-      {note || notes?.length || addedBy ? (
+      {note || notes?.lines.length || addedBy ? (
         <YStack gap={2} paddingTop={6} paddingLeft={draggable ? 10 : 0}>
           <EntryNotes note={note} notes={notes} addedBy={addedBy} />
         </YStack>

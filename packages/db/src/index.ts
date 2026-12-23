@@ -42,6 +42,7 @@ export {
   usernameRedirect,
 } from "./profile";
 export {
+  changedProfileDetails,
   cleanProfileDetails,
   USERNAME_COOLDOWN_DAYS,
   usernameCooldownErrorCopy,

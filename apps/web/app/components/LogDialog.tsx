@@ -231,7 +231,7 @@ function LogForm({
         value={review}
         onChange={setReview}
       />
-      {review === opened ? <HeldNote lines={heldFormNotes(existing?.held)} /> : null}
+      {review === opened ? <HeldNote notes={heldFormNotes(existing?.held)} /> : null}
       {hasText ? (
         <Switch label="Contains spoilers" checked={spoilers} onChange={setSpoilers} />
       ) : null}

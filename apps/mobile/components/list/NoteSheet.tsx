@@ -1,5 +1,5 @@
-import { LIST_ERROR_COPY, LIST_NOTE_MAX, listErrorCopy } from "@screenbuff/db";
-import { Button, CountedTextArea, Sheet } from "@screenbuff/ui";
+import { type HeldNotes, LIST_ERROR_COPY, LIST_NOTE_MAX, listErrorCopy } from "@screenbuff/db";
+import { Button, CountedTextArea, HeldNote, Sheet } from "@screenbuff/ui";
 import { useState } from "react";
 import { YStack } from "tamagui";
 import { ErrorText } from "../ErrorText";
@@ -8,20 +8,30 @@ import { ErrorText } from "../ErrorText";
 export function NoteSheet({
   title,
   initial,
+  notes,
   onSave,
   onClose,
 }: {
   title: string;
-  initial: string | null;
+  /** The note as it is, including one of yours that others can't see. */
+  initial: string;
+  /** What to say about it while it is unchanged (heldFormNotes). */
+  notes: HeldNotes;
   /** Reject to keep the sheet open with an error. */
   onSave: (note: string | null) => Promise<void>;
   onClose: () => void;
 }) {
-  const [text, setText] = useState(initial ?? "");
+  const [text, setText] = useState(initial);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   async function save() {
+    // Nothing to save. Saving a blank anyway would erase a friend's note that is being checked, which
+    // only they can see.
+    if (text.trim() === initial.trim()) {
+      onClose();
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
@@ -44,6 +54,7 @@ export function NoteSheet({
           maxLength={LIST_NOTE_MAX}
           limitCopy={LIST_ERROR_COPY.note_too_long}
         />
+        {text === initial ? <HeldNote notes={notes} /> : null}
         <ErrorText>{error}</ErrorText>
         <Button label="Save note" loading={busy} onPress={() => void save()} />
         <Button label="Cancel" variant="secondary" onPress={onClose} />

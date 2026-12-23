@@ -6,7 +6,7 @@ import { fontSize, fontWeight, layout, radius } from "../tokens";
 import { ActionMenu, type ActionMenuItem } from "./ActionMenu";
 import { Badge } from "./Badge";
 import { focusRing } from "./focus";
-import { HeldNote } from "./HeldNote";
+import { HeldNote, type HeldNotes } from "./HeldNote";
 import { MutedCollapse } from "./MutedCollapse";
 import { TextLink } from "./TextLink";
 
@@ -30,7 +30,7 @@ export interface CommentListItem {
   /** Removed by Screenbuff (only its author sees it): the body is replaced by a notice. */
   removed?: boolean;
   /** For your own comment while others can't see it (heldNotes in @screenbuff/db). */
-  notes?: string[];
+  notes?: HeldNotes;
   /** The "⋯" menu items (Report, Hide comment). No menu when empty or left out. */
   menu?: ActionMenuItem[];
 }
@@ -188,7 +188,7 @@ export function CommentList({ comments, onDelete, onUnhide, onUserPress }: Comme
                 </Text>
               </MutedCollapse>
             )}
-            <HeldNote lines={c.notes ?? []} />
+            <HeldNote notes={c.notes} />
           </YStack>
           {c.menu && c.menu.length > 0 ? (
             <XStack alignSelf="flex-start" marginLeft={-10}>

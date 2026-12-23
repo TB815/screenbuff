@@ -3,6 +3,8 @@ import { imageUrl } from "@screenbuff/catalog";
 import {
   getComments,
   getReview,
+  heldNotes,
+  isHeld,
   likeReview,
   mutedMatch,
   parseReviewParam,
@@ -48,7 +50,12 @@ async function loadReview(
   const review = await getReview(client, logId);
   if (!review) return { status: "not_found" };
   const comments = await getComments(client, { logId });
-  return { status: "ok", data: { review: withoutSpoilers(review), comments, viewerId } };
+  // Your own words come along even under a spoiler cover, so showing them never needs a connection.
+  const mine = review.author.id === viewerId;
+  return {
+    status: "ok",
+    data: { review: mine ? review : withoutSpoilers(review), comments, viewerId },
+  };
 }
 
 /** One review: the title it's of, the review with its likes, then comments. */
@@ -171,6 +178,7 @@ function ReviewBody({
         canLike={author.id !== viewerId}
         onLike={like.toggle}
         mutedPhrase={mutedMatch(text, mutedWords)}
+        notes={heldNotes(review.held)}
         onReport={viewerId && author.id !== viewerId ? () => setReporting(true) : undefined}
       />
       <XStack>
@@ -196,6 +204,7 @@ function ReviewBody({
         target={{ logId: review.logId }}
         comments={comments}
         signedIn={viewerId !== null}
+        canPost={!isHeld(review.held)}
         viewerId={viewerId}
         ownerName={authorName}
         onChanged={onChanged}

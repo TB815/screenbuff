@@ -1,7 +1,14 @@
 import { track } from "@screenbuff/analytics";
-import { ideaErrorCopy, listIdeas, voteIdea, type Idea } from "@screenbuff/db";
+import {
+  ideaErrorCopy,
+  listIdeas,
+  requireSession,
+  voteIdea,
+  withMyHeldIdeas,
+  type Idea,
+} from "@screenbuff/db";
 import { useFocusEffect, useRouter } from "expo-router";
-import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { useAuth } from "./auth";
 import { ideaBoardStore, ideaVotes } from "./idea-board";
 import { supabase } from "./supabase";
@@ -9,10 +16,24 @@ import { supabase } from "./supabase";
 /** One for the whole app, so the board and an idea's page agree. */
 export const votes = ideaVotes((id, on) => voteIdea(supabase(), id, on));
 
+/** Marks your own ideas that others can't see. If that fails they still show, without the mark. */
+export function markMyIdeas(ideas: Idea[], username: string | null): Promise<Idea[]> {
+  return withMyHeldIdeas(supabase(), ideas, username).catch(() => ideas);
+}
+
 /** The board: loads when it first shows, and looks again each time you come back to it. */
 export function useIdeaBoard() {
-  const [store] = useState(() =>
-    ideaBoardStore((tab, page) => listIdeas(supabase(), tab, page), votes),
+  const { state } = useAuth();
+  const username = state.status === "ready" ? state.username : null;
+  // A board per person, so one account's own ideas never show for the next.
+  const store = useMemo(
+    () =>
+      ideaBoardStore(async (tab, page) => {
+        // Without their sign-in, an idea of theirs that is being checked would be missing.
+        if (username !== null) await requireSession(supabase());
+        return markMyIdeas(await listIdeas(supabase(), tab, page), username);
+      }, votes),
+    [username],
   );
   useEffect(() => store.connect(), [store]);
   useFocusEffect(useCallback(() => store.focus(), [store]));

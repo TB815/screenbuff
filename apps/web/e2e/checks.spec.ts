@@ -303,10 +303,11 @@ test("rejected_shows_notice", async ({ page, browser }) => {
     await expect(strike).toHaveCount(0);
 
     const warn = late.getByRole("button", { name: /^(Warn|Limit)/ }).first();
-    await late.route("**/rest/v1/rpc/**", (route) => route.abort());
+    // The database refuses the strike, and then the case can't be read again to say why.
+    await late.route("**/rest/v1/rpc/mod_case", (route) => route.abort());
     await warn.click();
     await expect(late.getByText("That didn't work. Refresh and try again.")).toBeVisible();
-    await late.unroute("**/rest/v1/rpc/**");
+    await late.unroute("**/rest/v1/rpc/mod_case");
     await warn.click();
     await expect(late.getByText("This already has a strike, so nothing was added.")).toBeVisible();
     await expect(warn).toHaveCount(0);

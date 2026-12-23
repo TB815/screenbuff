@@ -379,7 +379,8 @@ export async function getList(
       };
     }),
     collaborators: (collaborators.data as unknown as { user: UserRow }[]).map((c) => c.user),
-    canEdit: canEdit.data === true,
+    // Never for someone whose sign-in wasn't there for the reads above: their held notes would look blank.
+    canEdit: me !== null && canEdit.data === true,
     likeCount: likeCount.data ?? 0,
     likedByMe: likedByMe.data !== null,
     held: heldList(row),
@@ -407,7 +408,7 @@ export function listSummaryLabel(
     [
       list.isRanked ? "Ranked" : null,
       list.isCollaborative ? "With friends" : null,
-      ...(list.held?.state === "removed" ? ["Removed by Screenbuff"] : heldNotes(list.held)),
+      ...(list.held?.state === "removed" ? ["Removed by Screenbuff"] : heldNotes(list.held).lines),
     ]
       .filter(Boolean)
       .join(" · ") || undefined

@@ -113,7 +113,7 @@ export type { RadioRowProps } from "./components/RadioRow";
 export { ReportSheet } from "./components/ReportSheet";
 export type { ReportReasonOption, ReportSheetProps } from "./components/ReportSheet";
 export { HeldNote } from "./components/HeldNote";
-export type { HeldNoteProps } from "./components/HeldNote";
+export type { HeldNoteProps, HeldNotes } from "./components/HeldNote";
 export { MutedCollapse } from "./components/MutedCollapse";
 export type { MutedCollapseProps } from "./components/MutedCollapse";
 export { ActionMenu } from "./components/ActionMenu";

@@ -13,14 +13,14 @@ export function EditListSheet({
 }: {
   listId: number;
   initial: ListInput;
-  /** Loads the list again. */
-  onSaved: () => void;
+  /** Shows what was saved and loads the list again. */
+  onSaved: (input: ListInput) => void;
   onClose: () => void;
 }) {
   async function save(input: ListInput) {
     await updateList(supabase(), listId, input);
     onClose();
-    onSaved();
+    onSaved(input);
   }
 
   return (

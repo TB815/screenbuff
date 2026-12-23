@@ -10,7 +10,7 @@ import {
   getUserLists,
   getWatchlist,
   getWrappedYears,
-  heldNotes,
+  heldProfileNotes,
   isHeld,
   tabFrom,
   usernameRedirect,
@@ -113,9 +113,7 @@ export default async function ProfilePage({ params, searchParams }: Params) {
     // Not just hidden: a private bio is never sent to someone who can't see the profile.
     bio: canSee ? profile.bio : null,
     // On your own page: whether your name or bio is waiting for a person to check it.
-    heldNotes: [
-      ...new Set([...heldNotes(profile.held?.displayName), ...heldNotes(profile.held?.bio)]),
-    ],
+    heldNotes: heldProfileNotes(profile.held),
     avatarUrl: profile.avatar_url,
     isPrivate: profile.is_private,
     supporter: profile.supporter ?? false,

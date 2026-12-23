@@ -2,6 +2,7 @@
 
 import { track } from "@screenbuff/analytics";
 import {
+  changedProfileDetails,
   changeUsername,
   cleanProfileDetails,
   heldFormNotes,
@@ -75,20 +76,15 @@ export function ProfileForm(props: Props) {
       }
       usernameValue = check.value;
     }
-    const nameChanged = (details.value.display_name ?? "") !== saved.displayName.trim();
-    const bioChanged = (details.value.bio ?? "") !== saved.bio.trim();
+    const changed = changedProfileDetails(details.value, saved);
 
     setBusy(true);
     setErrors({});
     const supabase = createClient();
     let nextSaved = saved;
     try {
-      if (nameChanged || bioChanged) {
-        // Only what changed, so words that are waiting to be checked keep their place.
-        await updateProfileDetails(supabase, {
-          ...(nameChanged ? { display_name: details.value.display_name } : {}),
-          ...(bioChanged ? { bio: details.value.bio } : {}),
-        });
+      if (Object.keys(changed).length > 0) {
+        await updateProfileDetails(supabase, changed);
         nextSaved = {
           ...nextSaved,
           displayName: details.value.display_name ?? "",
@@ -138,7 +134,7 @@ export function ProfileForm(props: Props) {
           autoComplete="name"
         />
         {displayName === props.displayName ? (
-          <HeldNote lines={heldFormNotes(props.held.displayName)} />
+          <HeldNote notes={heldFormNotes(props.held.displayName)} />
         ) : null}
         <YStack gap={6}>
           <Body color="$textSoft" fontSize={14} fontWeight="500">
@@ -152,7 +148,7 @@ export function ProfileForm(props: Props) {
             maxLength={BIO_MAX}
             limitCopy="Bios can be up to 300 characters."
           />
-          {bio === props.bio ? <HeldNote lines={heldFormNotes(props.held.bio)} /> : null}
+          {bio === props.bio ? <HeldNote notes={heldFormNotes(props.held.bio)} /> : null}
           {errors.bio ? (
             <Body role="alert" color="$danger">
               {errors.bio}

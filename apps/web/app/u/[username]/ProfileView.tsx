@@ -7,6 +7,7 @@ import {
   WATCHLIST_PAGE_SIZE,
   type DiaryEntry,
   type FollowCounts,
+  type HeldNotes,
   type ListSummary,
   type ProfileStats,
   type ProfileTabName,
@@ -34,7 +35,7 @@ export type ProfilePerson = {
   displayName: string | null;
   bio: string | null;
   /** Your own, while your name or bio waits for a person to check it. */
-  heldNotes: string[];
+  heldNotes: HeldNotes;
   avatarUrl: string | null;
   isPrivate: boolean;
   supporter: boolean;
@@ -106,7 +107,7 @@ export function ProfileView(props: Props) {
             onOpenFollowers={() => router.push(`${base}/followers`)}
             onOpenFollowing={() => router.push(`${base}/following`)}
           />
-          <HeldNote lines={person.heldNotes} />
+          <HeldNote notes={person.heldNotes} />
           {props.signedIn && !isSelf ? (
             <ProfileMenu username={person.username} name={name} />
           ) : null}

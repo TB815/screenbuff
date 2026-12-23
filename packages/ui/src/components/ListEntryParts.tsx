@@ -61,7 +61,7 @@ export function EntryYear({ year }: Pick<ListEntryRowProps, "year">) {
 /** The note (and whether only you can see it) and who added it, when there are any. */
 export function EntryNotes({
   note,
-  notes = [],
+  notes,
   addedBy,
 }: Pick<ListEntryRowProps, "note" | "notes" | "addedBy">) {
   return (
@@ -77,7 +77,7 @@ export function EntryNotes({
           {note}
         </Text>
       ) : null}
-      <HeldNote lines={notes} />
+      <HeldNote notes={notes} />
       {addedBy ? (
         <Text
           color="$textMuted"

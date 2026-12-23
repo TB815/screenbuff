@@ -67,7 +67,7 @@ export function ListView({
           signedIn={!!viewer}
           onReport={viewer && !isOwner ? () => setReporting(true) : undefined}
         />
-        <HeldNote lines={heldFormNotes(list.held)} />
+        <HeldNote notes={heldFormNotes(list.held)} />
         {reporting ? (
           <ReportFlow
             subject={{

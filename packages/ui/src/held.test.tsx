@@ -15,35 +15,48 @@ import {
 afterEach(cleanup);
 const wrap = (ui: React.ReactElement) => render(<UIProvider>{ui}</UIProvider>);
 const NOTE = "Only you can see this while we check it.";
+const held = { lines: [NOTE], hidden: true };
 
 describe("HeldNote", () => {
   it("shows every line, and nothing at all without any", () => {
-    const { rerender } = wrap(<HeldNote lines={[NOTE, "Call or text 988."]} />);
+    const { rerender } = wrap(
+      <HeldNote notes={{ lines: [NOTE, "Call or text 988."], hidden: true }} />,
+    );
     expect(screen.getByRole("note")).toBeTruthy();
     expect(screen.getByText(NOTE)).toBeTruthy();
     expect(screen.getByText("Call or text 988.")).toBeTruthy();
     rerender(
       <UIProvider>
-        <HeldNote lines={[]} />
+        <HeldNote notes={{ lines: [], hidden: true }} />
       </UIProvider>,
     );
     expect(screen.queryByRole("note")).toBeNull();
   });
 
+  it("draws the crossed-out eye only for words that are hidden", () => {
+    const { rerender } = wrap(<HeldNote notes={held} />);
+    expect(screen.getByRole("note").querySelector("svg")).toBeTruthy();
+    rerender(
+      <UIProvider>
+        <HeldNote notes={{ lines: ["Call or text 988."], hidden: false }} />
+      </UIProvider>,
+    );
+    expect(screen.getByRole("note").querySelector("svg")).toBeNull();
+    expect(screen.getByText("Call or text 988.")).toBeTruthy();
+  });
+
   it("is part of reviews, comments, list titles and Top 5s", () => {
     wrap(
       <>
-        <ReviewCard author="A" date="d" rating={3} text="Text" likes={0} notes={[NOTE]} />
+        <ReviewCard author="A" date="d" rating={3} text="Text" likes={0} notes={held} />
         <CommentList
-          comments={[
-            { id: 1, author: "B", body: "Hi", time: "1h", canDelete: true, notes: [NOTE] },
-          ]}
+          comments={[{ id: 1, author: "B", body: "Hi", time: "1h", canDelete: true, notes: held }]}
           onDelete={() => {}}
         />
-        <ListEntryRow title="Heat" kind="film" note="Great" editable={false} notes={[NOTE]} />
+        <ListEntryRow title="Heat" kind="film" note="Great" editable={false} notes={held} />
         <Top5List
           show="Show"
-          episodes={[{ title: "Pilot", code: "S1 E1", note: "Nice", notes: [NOTE] }]}
+          episodes={[{ title: "Pilot", code: "S1 E1", note: "Nice", notes: held }]}
         />
       </>,
     );

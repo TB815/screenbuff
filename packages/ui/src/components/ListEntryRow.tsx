@@ -1,6 +1,7 @@
 import { Platform } from "react-native";
 import { XStack, YStack } from "tamagui";
 import { radius } from "../tokens";
+import type { HeldNotes } from "./HeldNote";
 import { EditNoteButton, EntryControls, EntryNotes, EntryTitle, EntryYear } from "./ListEntryParts";
 import { ListEntryRowNative } from "./ListEntryRowNative";
 import { MiniPoster } from "./MiniPoster";
@@ -17,7 +18,7 @@ export interface ListEntryRowProps {
   /** The list owner's note on this title. */
   note: string | null;
   /** For a note of your own that others can't see (heldNotes in @screenbuff/db). */
-  notes?: string[];
+  notes?: HeldNotes;
   /** Who added it, without the @ (collaborative lists show "added by @name"). */
   addedBy?: string | null;
   /** The title's page: makes the title a link on the web. */

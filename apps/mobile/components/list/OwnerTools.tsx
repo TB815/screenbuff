@@ -26,6 +26,7 @@ export function OwnerTools({
   collaborators,
   pendingInvites,
   onChanged,
+  onEdited,
   onDeleted,
 }: {
   listId: number;
@@ -35,6 +36,8 @@ export function OwnerTools({
   pendingInvites: Person[];
   /** Loads the list again. */
   onChanged: () => void;
+  /** The name, description or switches were saved. */
+  onEdited: (input: ListInput) => void;
   onDeleted: () => void;
 }) {
   const router = useRouter();
@@ -124,7 +127,7 @@ export function OwnerTools({
         <EditListSheet
           listId={listId}
           initial={settings}
-          onSaved={onChanged}
+          onSaved={onEdited}
           onClose={() => setEditing(false)}
         />
       ) : null}

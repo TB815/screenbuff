@@ -1,5 +1,11 @@
 import { track } from "@screenbuff/analytics";
 import {
+  AUTOMATIC_CHECK_LABEL,
+  caseKindLabel,
+  checkReasonLabel,
+  CHECKS_DELAYED_COPY,
+  checksUsageLine,
+  getChecksStatus,
   getQueue,
   getRecent,
   getRecsStats,
@@ -11,6 +17,7 @@ import {
   timeAgo,
   undo,
   winRateText,
+  type ChecksStatus,
   type Loaded,
   type QueueCase,
   type RecentAction,
@@ -41,20 +48,27 @@ type AdminData = {
   recent: RecentAction[];
   /** Null when they couldn't be loaded: the lines are left out. */
   counts: { supporters: number; ideasUnderReview: number } | null;
+  /** How the automatic checks are doing. Null when there are none yet, or it couldn't be loaded. */
+  checks: ChecksStatus | null;
 };
 
 async function loadAdmin(): Promise<Loaded<AdminData>> {
   const client = supabase();
-  if (!(await isStaff(client).catch(() => false))) {
-    return { status: "ok", data: { staff: false, queue: [], recent: [], counts: null } };
+  // Failing to find out isn't "no": that shows "Try again" instead of sending staff away.
+  if (!(await isStaff(client))) {
+    return {
+      status: "ok",
+      data: { staff: false, queue: [], recent: [], counts: null, checks: null },
+    };
   }
-  const [queue, recent, counts] = await Promise.all([
+  const [queue, recent, counts, checks] = await Promise.all([
     getQueue(client),
     getRecent(client),
     // Two lines of totals aren't worth losing the queue over.
     getSupporterCounts(client).catch(() => null),
+    getChecksStatus(client).catch(() => null),
   ]);
-  return { status: "ok", data: { staff: true, queue, recent, counts } };
+  return { status: "ok", data: { staff: true, queue, recent, counts, checks } };
 }
 
 const TABS = ["Queue", "Recent actions", "Recommendations"];
@@ -116,19 +130,30 @@ function AdminBody({ data, onChanged }: { data: AdminData; onChanged: () => void
           <Body color="$textSoft">{`Ideas under review: ${data.counts.ideasUnderReview}`}</Body>
         </YStack>
       ) : null}
+      {data.checks ? (
+        <YStack gap={4}>
+          <Body color="$textSoft">{checksUsageLine(data.checks)}</Body>
+          {data.checks.delayed ? (
+            <Body role="status" color="$warning">
+              {CHECKS_DELAYED_COPY}
+            </Body>
+          ) : null}
+        </YStack>
+      ) : null}
       <Tabs items={TABS} value={tab} onChange={setTab} />
       <ErrorText>{error}</ErrorText>
       {tab === "Queue" ? (
         <YStack gap={12} role="region" aria-label="Open cases">
           {data.queue.length === 0 ? (
-            <EmptyState title="Nothing to review">No open reports right now.</EmptyState>
+            <EmptyState title="Nothing to review">Nothing is waiting for you right now.</EmptyState>
           ) : null}
           {data.queue.map((c) => (
             <ModCaseCard
               key={c.key}
-              preview={c.preview || `(a ${c.kind} with no text)`}
+              preview={c.preview || `(a ${caseKindLabel(c.kind)} with no text)`}
               topReason={REASON_LABELS[c.topReason] ?? c.topReason}
               reportCount={c.reportCount}
+              source={c.automatic ? AUTOMATIC_CHECK_LABEL : undefined}
               username={c.authorUsername ?? "unknown"}
               onPress={() => router.push(`/admin/${encodeURIComponent(c.key)}`)}
             />
@@ -152,11 +177,33 @@ function AdminBody({ data, onChanged }: { data: AdminData; onChanged: () => void
                 borderBottomColor="$border"
               >
                 <Body fontWeight="600">
-                  {`${label} @${a.username ?? "unknown"}${a.targetKind ? ` (${a.targetKind})` : ""}`}
+                  {`${label} @${a.username ?? "unknown"}${a.targetKind ? ` (${caseKindLabel(a.targetKind)})` : ""}`}
                 </Body>
+                {a.preview ? (
+                  <Body color="$textSoft" numberOfLines={3}>
+                    {a.preview}
+                  </Body>
+                ) : null}
                 <Body color="$textMuted" fontSize={13}>
-                  {`${a.reason ? `${a.reason} · ` : ""}${timeAgo(a.createdAt)}`}
+                  {[
+                    a.automatic ? AUTOMATIC_CHECK_LABEL : null,
+                    a.reason ? checkReasonLabel(a.reason) : null,
+                    timeAgo(a.createdAt),
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
                 </Body>
+                {a.checkId !== null ? (
+                  <XStack>
+                    <Button
+                      label="Open to add a strike"
+                      variant="ghost"
+                      onPress={() =>
+                        router.push(`/admin/${encodeURIComponent(`check:${a.checkId}`)}`)
+                      }
+                    />
+                  </XStack>
+                ) : null}
                 {a.undoneAt ? (
                   <Body color="$textMuted">Undone</Body>
                 ) : canUndo ? (

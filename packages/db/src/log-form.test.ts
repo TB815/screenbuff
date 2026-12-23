@@ -7,6 +7,7 @@ import {
   myMarkedReviews,
   myTitleLogs,
   previousLogSummary,
+  removedTop5Notes,
   rewatchDefault,
   seasonLogFor,
   seasonName,
@@ -44,6 +45,24 @@ function log(over: Partial<Log>): Log {
     ...over,
   } as Log;
 }
+
+describe("removedTop5Notes", () => {
+  const removed = { state: "removed", text: "Bad", needsSupport: false } as const;
+  const draft = [
+    { id: 1, title: "Pilot", note: "Bad", held: removed },
+    { id: 2, title: "Finale", note: "Fine", held: null },
+  ];
+  it("names each removed note that is still as it was", () => {
+    const notes = removedTop5Notes(draft, draft);
+    expect(notes.lines).toHaveLength(1);
+    expect(notes.lines[0]).toMatch(/^Your note on Pilot: This was removed/);
+    expect(notes.hidden).toBe(true);
+  });
+  it("says nothing once the note is changed or its episode is gone", () => {
+    expect(removedTop5Notes(draft, [{ id: 1, note: "Better" }]).lines).toEqual([]);
+    expect(removedTop5Notes(draft, [{ id: 2, note: "Fine" }]).lines).toEqual([]);
+  });
+});
 
 describe("myTitleLogs", () => {
   it("takes the newest whole-title log, skipping season reviews", () => {

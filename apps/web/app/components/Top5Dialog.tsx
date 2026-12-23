@@ -3,7 +3,7 @@
 import { track } from "@screenbuff/analytics";
 import {
   episodeName,
-  HELD_REMOVED_COPY,
+  removedTop5Notes,
   SAVE_FAILED_COPY,
   safetyErrorCopy,
   saveTop5,
@@ -44,10 +44,6 @@ export interface Top5DialogProps {
 export function Top5Dialog({ show, seasons, initial, onClose, onSaved }: Top5DialogProps) {
   const [draft] = useState(() => top5EditorDraft(initial));
   const [picks, setPicks] = useState<Top5EditorEpisode[]>(draft);
-  // A note that was removed is still in its field, as it was.
-  const removedNotes = draft.filter(
-    (d) => d.held?.state === "removed" && picks.some((p) => p.id === d.id && p.note === d.note),
-  );
   const [picking, setPicking] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | undefined>();
@@ -105,9 +101,7 @@ export function Top5Dialog({ show, seasons, initial, onClose, onSaved }: Top5Dia
             }}
             onAdd={() => setPicking(true)}
           />
-          <HeldNote
-            lines={removedNotes.map((d) => `Your note on ${d.title}: ${HELD_REMOVED_COPY}`)}
-          />
+          <HeldNote notes={removedTop5Notes(draft, picks)} />
           {error ? (
             <Body role="alert" color="$danger">
               {error}
