@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AUTH_WAIT_MS } from "./auth-state";
+import { appRouteFor } from "./gate";
 import { type AuthSources, createAuthStore, type SessionAnswer } from "./auth-store";
 
 /** Something that answers, or fails, when told to. */
@@ -217,5 +218,153 @@ describe("someone else signing in", () => {
     store.session(null);
     await refresh;
     expect(store.get()).toMatchObject({ status: "ready", signedIn: false });
+  });
+});
+
+// The store with the real gate rules, moving between screens the way app/_layout.tsx does.
+describe("setup when the connection drops", () => {
+  const withGate = (path: string) => {
+    const all = setUp();
+    const { store } = all;
+    const visited = [path];
+    const go = (next: string) => {
+      if (visited.at(-1) !== next) visited.push(next);
+      follow();
+    };
+    const follow = () => {
+      const state = store.get();
+      if (state.status !== "ready") return;
+      const gate = {
+        signedIn: state.signedIn,
+        hasUsername: state.username !== null,
+        hasOnboarded: state.onboarded,
+      };
+      const target = appRouteFor(gate, visited.at(-1) ?? "");
+      if (target) go(target);
+    };
+    store.subscribe(follow);
+    return { ...all, visited, go };
+  };
+  const noUsername: Row = { username: null, onboarded_at: null };
+  const named: Row = { username: "ann", onboarded_at: null };
+  const offline = new Error("no connection");
+
+  /** Right after "Save username": the screen loads the profile again, then moves on. */
+  async function savedUsername() {
+    const app = withGate("/welcome/username");
+    app.store.session("ann");
+    app.profiles[0]?.answer(noUsername);
+    await settle();
+    void app.store.refreshProfile().then(() => app.go("/welcome/favorites"));
+    return app;
+  }
+
+  it("goes on to favorites after a failure and Try again, never back to the username", async () => {
+    const { store, profiles, visited } = await savedUsername();
+    profiles[1]?.fail(offline);
+    await settle();
+    expect(store.get().status).toBe("offline");
+    void store.tryAgain();
+    expect(store.get().status).toBe("loading");
+    profiles[2]?.answer(named);
+    await settle();
+    expect(store.get()).toMatchObject({ status: "ready", username: "ann" });
+    expect(visited).toEqual(["/welcome/username", "/welcome/favorites"]);
+  });
+
+  it("does the same after a second failure, with the button busy until each answer", async () => {
+    const { store, profiles, visited } = await savedUsername();
+    profiles[1]?.fail(offline);
+    await settle();
+    for (const [run, end] of [
+      [2, "fail"],
+      [3, "answer"],
+    ] as const) {
+      let busy = true;
+      void store.tryAgain().then(() => (busy = false));
+      await settle();
+      expect([busy, store.get().status]).toEqual([true, "loading"]);
+      if (end === "fail") profiles[run]?.fail(offline);
+      else profiles[run]?.answer(named);
+      await settle();
+      expect([busy, store.get().status]).toEqual([false, end === "fail" ? "offline" : "ready"]);
+    }
+    expect(visited).toEqual(["/welcome/username", "/welcome/favorites"]);
+  });
+
+  it("does the same when it is slow, not failing, and slow again after Try again", async () => {
+    const { store, profiles, visited } = await savedUsername();
+    await tooLong();
+    expect(store.get().status).toBe("offline");
+    void store.tryAgain();
+    expect(store.get().status).toBe("loading");
+    await tooLong();
+    expect(store.get().status).toBe("offline");
+    profiles[1]?.answer(named);
+    await settle();
+    expect(store.get()).toMatchObject({ status: "ready", username: "ann" });
+    expect(visited).toEqual(["/welcome/username", "/welcome/favorites"]);
+  });
+
+  it("doesn't trust the old profile in any later refresh either, until an answer comes", async () => {
+    const { store, profiles } = await savedUsername();
+    profiles[1]?.fail(offline);
+    await settle();
+    void store.refreshProfile();
+    expect(store.get().status).toBe("loading");
+    // Their session being renewed, as on coming back from the background, changes nothing.
+    store.session("ann");
+    expect(store.get().status).toBe("loading");
+    profiles[2]?.answer(named);
+    await settle();
+    expect(store.get()).toMatchObject({ status: "ready", username: "ann" });
+    // And an ordinary refresh after that keeps the screen as it is.
+    void store.refreshProfile();
+    expect(store.get()).toMatchObject({ status: "ready", username: "ann" });
+  });
+
+  it("still asks for a username once the answer says there is none", async () => {
+    const { store, profiles, visited } = await savedUsername();
+    profiles[1]?.fail(offline);
+    await settle();
+    void store.tryAgain();
+    profiles[2]?.answer(noUsername);
+    await settle();
+    expect(store.get()).toMatchObject({ status: "ready", username: null });
+    expect(visited.at(-1)).toBe("/welcome/username");
+  });
+
+  it("keeps someone partway through setup on the step they were on", async () => {
+    const { store, profiles, visited, go } = withGate("/welcome/services");
+    store.session("ann");
+    profiles[0]?.answer(named);
+    await settle();
+    void store.refreshProfile().then(() => go("/welcome/import"));
+    profiles[1]?.fail(offline);
+    await settle();
+    void store.tryAgain();
+    profiles[2]?.answer(done("ann"));
+    await settle();
+    expect(store.get()).toMatchObject({ status: "ready", onboarded: true });
+    expect(visited).toEqual(["/welcome/services", "/welcome/import"]);
+  });
+
+  it("never interrupts someone who is all set up", async () => {
+    const { store, profiles, visited } = withGate("/settings/services");
+    store.session("ann");
+    profiles[0]?.answer(done("ann"));
+    await settle();
+    const seen = new Set<string>();
+    store.subscribe(() => void seen.add(store.get().status));
+    void store.refreshProfile();
+    profiles[1]?.fail(offline);
+    await settle();
+    void store.refreshProfile();
+    await tooLong();
+    void store.tryAgain();
+    profiles[3]?.answer(done("ann"));
+    await settle();
+    expect([...seen]).toEqual(["ready"]);
+    expect(visited).toEqual(["/settings/services"]);
   });
 });

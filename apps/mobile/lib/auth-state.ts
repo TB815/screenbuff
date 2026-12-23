@@ -27,6 +27,8 @@ export interface AuthInputs {
   failedUserId: string | undefined;
   /** The session, or the profile, is taking too long. It is still used if it comes. */
   late?: boolean;
+  /** A load since `profile` failed or was late, and none has answered yet: it may be old. */
+  stale?: boolean;
 }
 
 /**
@@ -38,6 +40,7 @@ export function authStateFrom({
   profile,
   failedUserId,
   late = false,
+  stale = false,
 }: AuthInputs): AuthState {
   if (userId === undefined) return { status: late ? "offline" : "loading" };
   if (userId === null) {
@@ -45,8 +48,10 @@ export function authStateFrom({
   }
   const stuck = late || failedUserId === userId;
   // Only trust a profile loaded for this same person. While they are still setting up it may be old
-  // (they just saved a username), so when it can't be loaded again, don't send them back a step.
-  if (profile?.userId === userId && (!stuck || (profile.username !== null && profile.onboarded))) {
+  // (they just saved a username), so once a load has gone wrong, wait for an answer, also while trying
+  // again: the old one would send them back a step.
+  const setUp = !!profile?.username && profile.onboarded;
+  if (profile?.userId === userId && (setUp || (!stuck && !stale))) {
     return {
       status: "ready",
       signedIn: true,

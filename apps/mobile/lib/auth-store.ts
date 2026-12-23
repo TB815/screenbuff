@@ -23,6 +23,7 @@ export function createAuthStore({ readSession, readProfile, onPerson }: AuthSour
     profile: undefined,
     failedUserId: undefined,
     late: false,
+    stale: false,
   };
   let state: AuthState = authStateFrom(inputs);
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -54,7 +55,7 @@ export function createAuthStore({ readSession, readProfile, onPerson }: AuthSour
     stopWait();
     timer = setTimeout(() => {
       timer = undefined;
-      set({ late: true });
+      set({ late: true, stale: true });
       // They can carry on with what we know.
       if (state.status === "ready") endRefresh();
     }, AUTH_WAIT_MS);
@@ -68,7 +69,7 @@ export function createAuthStore({ readSession, readProfile, onPerson }: AuthSour
   async function loadProfile(userId: string) {
     const mine = ++run;
     startWait();
-    // "Loading" again while we retry.
+    // "Loading" again while we retry (`stale` stays until there is an answer).
     set({ failedUserId: undefined, late: false });
     try {
       const loaded = await readProfile();
@@ -84,12 +85,13 @@ export function createAuthStore({ readSession, readProfile, onPerson }: AuthSour
         },
         failedUserId: undefined,
         late: false,
+        stale: false,
       });
     } catch {
       // Only the newest load can say it failed: a newer one may still work.
       if (inputs.userId !== userId || mine !== run) return;
       stopWait();
-      set({ failedUserId: userId, late: false });
+      set({ failedUserId: userId, late: false, stale: true });
     }
     endRefresh();
   }
@@ -100,7 +102,7 @@ export function createAuthStore({ readSession, readProfile, onPerson }: AuthSour
     run++;
     stopWait();
     endRefresh();
-    set({ userId, failedUserId: undefined, late: false });
+    set({ userId, failedUserId: undefined, late: false, stale: false });
     if (userId) {
       onPerson(userId);
       void loadProfile(userId);
