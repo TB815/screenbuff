@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   CommentList,
@@ -11,6 +11,9 @@ import {
   Top5List,
   UIProvider,
 } from "./index";
+
+// jsdom has no animations; the loading button spins.
+Element.prototype.animate ??= () => ({ cancel() {}, finish() {} }) as unknown as Animation;
 
 afterEach(cleanup);
 const wrap = (ui: React.ReactElement) => render(<UIProvider>{ui}</UIProvider>);
@@ -64,7 +67,59 @@ describe("HeldNote", () => {
   });
 });
 
+describe("a review that we blurred", () => {
+  const WHY = "We blurred this because it may give something away.";
+  const card = (onNotSpoiler?: () => Promise<void>) => (
+    <ReviewCard
+      author="A"
+      date="d"
+      rating={3}
+      text="T"
+      likes={0}
+      spoiler
+      onNotSpoiler={onNotSpoiler}
+    />
+  );
+  it("says why to its author, with a button; nobody else gets either", () => {
+    const { rerender } = wrap(card(async () => {}));
+    expect(screen.getByText(WHY)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Not a spoiler" })).toBeTruthy();
+    rerender(<UIProvider>{card()}</UIProvider>);
+    expect(screen.queryByText(WHY)).toBeNull();
+    expect(screen.queryByRole("button", { name: "Not a spoiler" })).toBeNull();
+  });
+  it("saves once, and says so when that fails", async () => {
+    let fail = () => {};
+    const save = vi.fn(() => new Promise<void>((_, no) => (fail = () => no(new Error("offline")))));
+    wrap(card(save));
+    const button = () => screen.getByRole("button", { name: "Not a spoiler" });
+    fireEvent.click(button());
+    fireEvent.click(button());
+    expect(save).toHaveBeenCalledTimes(1);
+    fail();
+    await waitFor(() => expect(screen.getByRole("alert")).toBeTruthy());
+    fireEvent.click(button());
+    expect(save).toHaveBeenCalledTimes(2);
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+});
+
 describe("ModCaseCard for an automatic check", () => {
+  it("shows Claude's note, also to a screen reader", () => {
+    const note = "Claude thinks: Looks like an ad.";
+    wrap(
+      <ModCaseCard
+        preview="Buy now"
+        topReason="Spam"
+        reportCount={1}
+        note={note}
+        username="ann"
+        onPress={() => {}}
+      />,
+    );
+    expect(screen.getByText(note)).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Claude thinks: Looks like an ad\./ })).toBeTruthy();
+  });
   it("says so in place of the number of reports", () => {
     wrap(
       <ModCaseCard

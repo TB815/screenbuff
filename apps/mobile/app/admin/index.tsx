@@ -2,6 +2,7 @@ import { track } from "@screenbuff/analytics";
 import {
   AUTOMATIC_CHECK_LABEL,
   caseKindLabel,
+  claudeNoteLine,
   checkReasonLabel,
   CHECKS_DELAYED_COPY,
   checksUsageLine,
@@ -154,6 +155,7 @@ function AdminBody({ data, onChanged }: { data: AdminData; onChanged: () => void
               topReason={REASON_LABELS[c.topReason] ?? c.topReason}
               reportCount={c.reportCount}
               source={c.automatic ? AUTOMATIC_CHECK_LABEL : undefined}
+              note={claudeNoteLine(c.claudeNote)}
               username={c.authorUsername ?? "unknown"}
               onPress={() => router.push(`/admin/${encodeURIComponent(c.key)}`)}
             />

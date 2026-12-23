@@ -3,6 +3,7 @@
 import { track } from "@screenbuff/analytics";
 import { imageUrl, titlePath } from "@screenbuff/catalog";
 import {
+  clearAutoSpoiler,
   heldNotes,
   isHeld,
   likeReview,
@@ -115,6 +116,14 @@ export function ReviewView({
           rating={review.rating}
           text={text}
           spoiler={review.containsSpoilers}
+          onNotSpoiler={
+            review.autoBlurred && author.id === viewerId
+              ? async () => {
+                  await clearAutoSpoiler(createClient(), review.logId);
+                  router.refresh();
+                }
+              : undefined
+          }
           onReveal={onReveal}
           imported={review.source === "import"}
           likes={likes}

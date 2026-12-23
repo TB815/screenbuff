@@ -8,6 +8,7 @@ import {
   CHECKS_DELAYED_COPY,
   checksUsageLine,
   type ChecksStatus,
+  claudeNoteLine,
   MOD_ACTION_LABELS,
   REASON_LABELS,
   STAFF_FAILED,
@@ -102,6 +103,7 @@ export function AdminView({
                   topReason={REASON_LABELS[c.topReason] ?? c.topReason}
                   reportCount={c.reportCount}
                   source={c.automatic ? AUTOMATIC_CHECK_LABEL : undefined}
+                  note={claudeNoteLine(c.claudeNote)}
                   username={c.authorUsername ?? "unknown"}
                   onPress={() => router.push(`/admin/${encodeURIComponent(c.key)}`)}
                 />

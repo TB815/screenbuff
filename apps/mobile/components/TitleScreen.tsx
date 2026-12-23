@@ -1,6 +1,7 @@
 import { track } from "@screenbuff/analytics";
 import { imageUrl, personPath, titlePath } from "@screenbuff/catalog";
 import {
+  clearAutoSpoiler,
   formatRating,
   getBestEpisodes,
   getMyEpisodeWatches,
@@ -576,6 +577,14 @@ function ReviewsTab({
           rating={r.rating}
           text={r.review}
           spoiler={r.contains_spoilers}
+          onNotSpoiler={
+            r.auto_blurred
+              ? async () => {
+                  await clearAutoSpoiler(supabase(), r.log_id);
+                  onChanged();
+                }
+              : undefined
+          }
           imported={r.source === "import"}
           // Nobody can comment on it until it's checked.
           href={isHeld(r.held) ? undefined : `/review/${r.log_id}`}

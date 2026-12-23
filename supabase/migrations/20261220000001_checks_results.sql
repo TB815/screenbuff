@@ -442,9 +442,10 @@ as $$
   select p_check.attempts >= 5 or p_check.busy_retries >= 20
 $$;
 
--- Hands out up to p_limit waiting checks: most important first, then those never handed out (so texts
--- that keep coming back can't hold up the rest), then oldest. Nobody else gets the same ones for
--- p_lease_seconds.
+-- Hands out up to p_limit waiting checks: most important first, then those never handed out, then those
+-- that have waited longest since their last try, then oldest. So texts that keep coming back can't hold
+-- up the rest, also after an outage, when everything has been handed out before. Nobody else gets the
+-- same ones for p_lease_seconds.
 -- A hand-out that is never answered means the service crashed on it:
 --   pending       handed out again, up to five times (the free check costs nothing), then staff
 --   needs_claude  straight to staff, because Claude may already have been asked
@@ -497,7 +498,7 @@ begin
     where (k.status = 'pending' and not public.check_tries_used(k) and (k.lease_until is null or k.lease_until <= now()))
        or (k.status = 'needs_claude' and k.lease_until is null)
     -- lease_until stays set after a retry; new text clears it.
-    order by k.priority, k.lease_until is not null, k.created_at, k.id
+    order by k.priority, k.lease_until nulls first, k.created_at, k.id
     limit greatest(coalesce(p_limit, 0), 0)
     for update skip locked
   ), taken as (

@@ -31,6 +31,7 @@ export * from "./feed";
 export * from "./home-empty";
 export * from "./reviews";
 export * from "./search-status";
+export * from "./spoilers";
 export {
   ActiveMembershipError,
   changeUsername,

@@ -15,7 +15,7 @@ import {
   seedWindow,
   titleId,
 } from "./api";
-import { answerCheck, setChecks, staffLookAt } from "./checks-db";
+import { answerCheck, blurReview, noteOnReview, setChecks, staffLookAt } from "./checks-db";
 import {
   AMELIE,
   cleanUpAccounts,
@@ -422,4 +422,84 @@ test("forms_keep_held_words", async ({ page, browser }) => {
     await db.from("content_checks").select("held_body").eq("log_id", logId).eq("kind", "top5_note"),
   );
   expect(held).toEqual([{ held_body: `Pick ${id}` }]);
+});
+
+test("auto_blur_shows_author_button", async ({ page, browser }) => {
+  const { username } = await accounts.userOn(page);
+  const words = `He was the courier ${random()}`;
+  const WHY = "We blurred this because it may give something away.";
+  await reviewAmelie(page, words);
+  blurReview(username);
+  const review = `/review/${await myReviewId(page)}`;
+  const button = page.getByRole("button", { name: "Not a spoiler" });
+
+  // Its author sees why, in all three places. Their own "Contains spoilers" stays as it was.
+  for (const path of [AMELIE, `/u/${username}`, review]) {
+    await open(page, path);
+    await expect(page.getByText(WHY)).toBeVisible();
+    await expect(page.getByText(words)).toHaveCount(0);
+    await expect(button).toBeVisible();
+    expect((await button.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+  }
+  expect(await page.content()).not.toContain(words);
+
+  // Everyone else sees the cover, and nothing that explains it.
+  await asSomeoneElse(browser, async (other) => {
+    for (const path of [AMELIE, `/u/${username}`, review]) {
+      await open(other, path);
+      await expect(other.getByRole("button", { name: /^Contains spoilers/ }).first()).toBeVisible();
+      await expect(other.getByText(words)).toHaveCount(0);
+      await expect(other.getByText(WHY)).toHaveCount(0);
+      await expect(other.getByRole("button", { name: "Not a spoiler" })).toHaveCount(0);
+    }
+  });
+
+  await button.click();
+  await expect(page.getByText(words)).toBeVisible();
+  await expect(button).toHaveCount(0);
+  for (const path of [AMELIE, `/u/${username}`]) {
+    await open(page, path);
+    await expect(page.getByText(words)).toBeVisible();
+    await expect(page.getByText(WHY)).toHaveCount(0);
+  }
+  await asSomeoneElse(browser, async (other) => {
+    await open(other, review);
+    await expect(other.getByText(words)).toBeVisible();
+  });
+});
+
+test("staff see Claude's note on a reported review", async ({ page, browser }) => {
+  const { username } = await accounts.userOn(page);
+  const words = `Reported words ${random()}`;
+  await reviewAmelie(page, words);
+  answerCheck(username, "review", "approve");
+  const id = await myReviewId(page);
+  const reporter = await seedDb(SEED_VETERAN);
+  must(
+    await reporter.rpc("report_content", {
+      p_kind: "review",
+      p_id: String(id),
+      p_reason: "spam",
+      p_note: null,
+    }),
+  );
+  noteOnReview(id, "Looks like an ad.");
+
+  const staff = await seedWindow(browser, SEED_STAFF);
+  try {
+    await open(staff.page, "/admin");
+    await staff.page
+      .getByRole("button", { name: new RegExp(`${words}. Claude thinks: Looks like an ad.`) })
+      .click();
+    const note = staff.page.getByRole("group", { name: "Automatic check" });
+    await expect(note.getByText("Claude thinks: Looks like an ad.")).toBeVisible();
+    // It is only a note: the review is still there, and staff decide.
+    await expect(staff.page.getByRole("button", { name: "Dismiss" })).toBeVisible();
+    await staff.page.getByRole("button", { name: "Dismiss" }).click();
+    await expect(staff.page).toHaveURL(/\/admin$/);
+  } finally {
+    await staff.context.close();
+  }
+  await open(page, AMELIE);
+  await expect(page.getByText(words)).toBeVisible();
 });

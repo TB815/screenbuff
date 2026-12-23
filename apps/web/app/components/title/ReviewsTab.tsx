@@ -2,6 +2,7 @@
 
 import { track } from "@screenbuff/analytics";
 import {
+  clearAutoSpoiler,
   getTitleReviews,
   heldNotes,
   isHeld,
@@ -114,6 +115,14 @@ export function ReviewsTab({
             rating={r.rating}
             text={r.review}
             spoiler={r.contains_spoilers}
+            onNotSpoiler={
+              r.auto_blurred
+                ? async () => {
+                    await clearAutoSpoiler(createClient(), r.log_id);
+                    router.refresh();
+                  }
+                : undefined
+            }
             imported={r.source === "import"}
             // Nobody can comment on it until it's checked.
             href={isHeld(r.held) ? undefined : `/review/${r.log_id}`}

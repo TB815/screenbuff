@@ -2,20 +2,25 @@
 
 import { imageUrl, titlePath } from "@screenbuff/catalog";
 import {
+  autoBlurred,
+  clearAutoSpoiler,
   type DiaryEntry,
   heldNotes,
+  isBlurred,
   isHeld,
   mutedMatch,
   type TitleCard,
   watchedLabel,
 } from "@screenbuff/db";
 import { Body, EmptyState, Heading, Poster, ReviewCard } from "@screenbuff/ui";
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { XStack, YStack } from "tamagui";
 import { Grid } from "../../components/Content";
 import { ShareButton } from "../../components/ShareButton";
 import { ReportFlow, useMutedWords, type ReportSubject } from "../../components/safety";
 import { BlockLink, TextLink } from "../../components/TextLink";
+import { createClient } from "../../../lib/supabase/browser";
 
 const asTitle = (t: TitleCard) => ({
   media_type: t.media_type as "movie" | "tv",
@@ -90,6 +95,7 @@ export function ProfileTab({
   favorites: { movie: TitleCard[]; tv: TitleCard[] };
   reviews: DiaryEntry[];
 }) {
+  const router = useRouter();
   const mutedWords = useMutedWords(signedIn);
   const [reporting, setReporting] = useState<ReportSubject | null>(null);
   return (
@@ -134,7 +140,15 @@ export function ProfileTab({
                     date={watchedLabel(r.watched_on)}
                     rating={r.rating}
                     text={r.review ?? ""}
-                    spoiler={r.contains_spoilers}
+                    spoiler={isBlurred(r)}
+                    onNotSpoiler={
+                      isSelf && autoBlurred(r)
+                        ? async () => {
+                            await clearAutoSpoiler(createClient(), r.id);
+                            router.refresh();
+                          }
+                        : undefined
+                    }
                     imported={r.source === "import"}
                     href={isHeld(r.held) ? undefined : `/review/${r.id}`}
                     likes={0}

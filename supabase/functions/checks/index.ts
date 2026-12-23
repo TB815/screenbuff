@@ -3,9 +3,10 @@
 //   - by a regular GitHub Actions sweep, with the CATALOG_CRON_SECRET secret in the x-cron-secret header;
 //   - by the app with a signed-in person's own token, right after they post. That only wakes the queue.
 // Both get the same 202 { state: "accepted" } at once, which says nothing about what is waiting, and the
-// work goes on in the background (EdgeRuntime.waitUntil). New work is started for up to 60 seconds for
-// the sweep, 20 for a person; finishing can take about 50 more, which stays under Supabase's
-// 150-second limit. Work cut off anyway is handed out again by the database when its lease runs out.
+// work goes on in the background (EdgeRuntime.waitUntil). New work is started for up to 40 seconds for
+// the sweep, 20 for a person; finishing can take about 80 more (20 for the free check, 30 for each of
+// two questions to Claude), so 120 in all, which stays under Supabase's 150-second limit. Work cut off
+// anyway is handed out again by the database when its lease runs out. Only the sweep sorts reports.
 // Without OPENAI_API_KEY, or with the checks switched off in the database, nothing is done and nobody is
 // called. Without ANTHROPIC_API_KEY, Claude is never asked. Logs hold counts and status codes only.
 // The logic lives in packages/catalog/src/handlers/checks.ts.
@@ -23,7 +24,7 @@ import { serviceClientFromEnv, userIdFromToken } from "../_shared/import-db.ts";
 
 declare const EdgeRuntime: { waitUntil(promise: Promise<unknown>): void } | undefined;
 
-const SWEEP_BUDGET_MS = 60_000;
+const SWEEP_BUDGET_MS = 40_000;
 const WAKE_BUDGET_MS = 20_000;
 
 const openaiKey = env("OPENAI_API_KEY");
@@ -37,10 +38,10 @@ const deps: ChecksDeps = {
 };
 
 /** One run. Never throws: it goes on after the answer is sent. */
-async function run(budgetMs: number): Promise<void> {
+async function run(budgetMs: number, sweep: boolean): Promise<void> {
   try {
-    const done = await handleChecks(deps, budgetMs);
-    if (done.claimed > 0) console.log("checks: run done", JSON.stringify(done));
+    const done = await handleChecks(deps, budgetMs, { triage: sweep });
+    if (done.claimed + done.claudeCalls > 0) console.log("checks: run done", JSON.stringify(done));
   } catch (err) {
     // checks-db.ts puts only a function name and an error code in its messages.
     console.error(`checks: run failed (${err instanceof Error ? err.message : "error"})`);
@@ -64,7 +65,8 @@ Deno.serve(async (req) => {
       if (!token || !(await userIdFromToken(sb, token)))
         return json({ error: "unauthorized" }, 401, CORS_HEADERS);
     }
-    const work = wake(providedSecret !== null ? SWEEP_BUDGET_MS : WAKE_BUDGET_MS);
+    const sweep = providedSecret !== null;
+    const work = wake(sweep ? SWEEP_BUDGET_MS : WAKE_BUDGET_MS, sweep);
     if (typeof EdgeRuntime !== "undefined") EdgeRuntime.waitUntil(work);
     else await work; // only outside Supabase's runtime
     return json({ state: "accepted" }, 202, CORS_HEADERS);

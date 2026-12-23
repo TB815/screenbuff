@@ -5,10 +5,14 @@
 //    decide, the answer is `claude`, and the database hands the check out a second time.
 // 2. Handed out as `needs_claude`: the free check reads it again (it costs nothing, and its scores
 //    aren't stored), one Claude call is reserved, Claude is asked once, and the check is settled.
-// The database allows one `needs_claude` turn per text, so no text can be paid for twice.
+// 3. A review that passed either way may be read by Claude once more, for spoilers, before the answer.
+//    The answer lets it through and blurs it in one go. Whatever goes wrong, it is shown as it is.
+// On the regular sweep, Claude then reads report cases nobody has sorted yet, while there is time.
+// The database writes every question down before it is asked (checks_ask_claude, checks_triage_next), so
+// the same words are never paid for twice, however often a check comes back.
 //
 // Logs hold counts and status codes only: never text, ids, notes or error messages.
-import type { Judge, JudgeInput, Judgement } from "../claude.ts";
+import type { Judge, JudgeInput, Judgement, TriageInput } from "../claude.ts";
 import type { ModerationResult, Moderator } from "../moderation.ts";
 
 /** Every cut-off in one place, so they can be tuned. Scores go from 0 to 1. */
@@ -153,25 +157,47 @@ export type ClaimedCheck = {
 };
 export type CheckOutcome = Decision["outcome"] | "claude" | "retry" | "busy" | "failed";
 
+/** Whether Claude may be asked. If so the call is already counted: make it, once. */
+export type ClaudeTurn =
+  | { ask: true }
+  | {
+      ask: false;
+      /** stale: the text changed. used: asked before, see answer. skip: no need. limit: off or used up. */
+      why: "stale" | "used" | "skip" | "limit";
+      /** For "used": {outcome, reason} for unclear, {spoiler} for spoiler, null if nothing came back. */
+      answer: unknown;
+    };
+
+/** A report case to read, already counted. The key and hash are for the answer, not for Claude. */
+export type TriageCase = TriageInput & { caseKey: string; hash: string };
+
 /** What the run needs from the database (the checks_* SQL functions). */
 export type ChecksDb = {
   /** One cheap look: are the checks on, and is there anything to hand out? */
   anyWaiting(): Promise<boolean>;
   /** public.checks_claim */
   claim(max: number, leaseSeconds: number): Promise<ClaimedCheck[]>;
-  /** public.checks_finish; false when the text has changed since, or was already answered. */
+  /**
+   * public.checks_finish; false when the text has changed since, or was already answered. spoiler:
+   * Claude's answer, with an approval.
+   */
   finish(
     id: number,
     version: number,
     outcome: CheckOutcome,
     reason: string | null,
+    spoiler?: boolean,
   ): Promise<boolean>;
   /** public.checks_free_ok */
   freeOk(): Promise<void>;
   /** public.checks_release_overdue; how many posts were shown early. */
   releaseOverdue(): Promise<number>;
-  /** public.claude_reserve; false when Claude is off or a limit is reached. */
-  reserveClaude(purpose: "unclear"): Promise<boolean>;
+  /** public.checks_ask_claude */
+  askClaude(id: number, version: number, purpose: "unclear" | "spoiler"): Promise<ClaudeTurn>;
+  /** public.checks_triage_next; null when there is no case, or no allowance. */
+  triageNext(): Promise<TriageCase | null>;
+  /** public.checks_triage_save */
+  triageSave(caseKey: string, hash: string, severity: number, note: string): Promise<boolean>;
 };
 
 export type ChecksDeps = {
@@ -185,7 +211,7 @@ export type ChecksDeps = {
 
 /** Small, and worked on side by side, so no check waits long enough for its lease to run out. */
 export const BATCH_SIZE = 5;
-/** One check takes at most 20 s (free check) + 30 s (Claude), plus the database. */
+/** One check takes at most 20 s (free check) + 30 s (Claude) + 30 s (spoilers), plus the database. */
 export const LEASE_SECONDS = 120;
 /** Tells an outage from one difficult text. */
 export const PROBE_TEXT = "I liked this film.";
@@ -216,6 +242,15 @@ function judgeInput(check: ClaimedCheck): JudgeInput {
   return input;
 }
 
+/** An answer Claude gave about these same words before, if it can be read. */
+function earlierDecision(answer: unknown): Decision | null {
+  const { outcome, reason } = (answer ?? {}) as { outcome?: unknown; reason?: unknown };
+  if (outcome === "approve") return { outcome, reason: null };
+  const known = ["harassment", "sexual", "spam", "risk", "illegal", "other"] as const;
+  const why = known.find((r) => r === reason);
+  return (outcome === "reject" || outcome === "staff") && why ? { outcome, reason: why } : null;
+}
+
 const noCounts = () => ({
   claimed: 0,
   approve: 0,
@@ -233,6 +268,8 @@ const noCounts = () => ({
   /** The database took no answer; the lease runs out and the check comes back. */
   unanswered: 0,
   claudeCalls: 0,
+  /** Report cases that got a note. */
+  triaged: 0,
   /** Shown early because the free check has been down too long. */
   released: 0,
 });
@@ -240,27 +277,40 @@ export type ChecksDone = ReturnType<typeof noCounts>;
 
 /**
  * Works through the waiting checks until none are left or `budgetMs` is used up. No batch is started
- * after that, but the last one may take another 50 s: the free check (20 s), then either Claude (30 s)
- * or, when no text got through, the test of the free check (20 s). Keep budgetMs at a minute or less:
- * a text that failed is handed out again after one.
+ * after that, but the last one may take another 80 s: the free check (20 s), then either Claude (30 s) and
+ * the spoiler check (30 s) or, when no text got through, the test of the free check (20 s). Reading a
+ * report case takes 30 s at most. Keep budgetMs at a minute or less: a text that failed is handed out
+ * again after one.
  */
-export async function handleChecks(deps: ChecksDeps, budgetMs: number): Promise<ChecksDone> {
+export async function handleChecks(
+  deps: ChecksDeps,
+  budgetMs: number,
+  { triage = false }: { triage?: boolean } = {},
+): Promise<ChecksDone> {
   const { db, moderator, judge, now } = deps;
   const done = noCounts();
-  if (!moderator || !(await db.anyWaiting())) return done;
+  if (!moderator) return done;
+  const waiting = await db.anyWaiting();
+  if (!waiting && !(triage && judge)) return done;
 
   const deadline = now() + budgetMs;
+  /** Off after any failed call, or a no for the first question: then nobody asks for anything. */
   let claudeMayAnswer = judge !== null;
+  /** Off when only the calls kept for the first question are left. */
+  let callsToSpare = true;
 
   async function finish(
     check: ClaimedCheck,
     outcome: CheckOutcome,
     reason: string | null,
+    spoiler?: boolean,
   ): Promise<void> {
     // Answering twice is safe, so a database hiccup (a deadlock, say) gets one more try.
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
-        done[(await db.finish(check.id, check.version, outcome, reason)) ? outcome : "stale"]++;
+        const more: [boolean?] = spoiler === undefined ? [] : [spoiler];
+        const counted = await db.finish(check.id, check.version, outcome, reason, ...more);
+        done[counted ? outcome : "stale"]++;
         return;
       } catch {
         // Not logged with its message, which could quote the text.
@@ -270,20 +320,34 @@ export async function handleChecks(deps: ChecksDeps, budgetMs: number): Promise<
     console.warn("checks: the database took no answer");
   }
 
-  /** Reserves one call, then makes it. Once Claude says no or fails, nobody asks again in this run. */
-  async function askClaude(check: ClaimedCheck): Promise<Judgement | "unavailable"> {
+  /** Even a 400 may be about every call (a refused format, no credit left), and each costs a reserved one. */
+  function claudeFailed(err: unknown): null {
+    claudeMayAnswer = false;
+    console.warn(`checks: Claude gave no answer (${statusOf(err) ?? "no status"})`);
+    return null;
+  }
+
+  /** Reserves one call, then makes it. Null when there is no answer, now or from before. */
+  async function askClaude<T>(
+    check: ClaimedCheck,
+    purpose: "unclear" | "spoiler",
+    call: () => Promise<T>,
+  ): Promise<{ said: T } | { earlier: unknown } | null> {
     try {
-      if (!judge || !(await db.reserveClaude("unclear"))) {
-        claudeMayAnswer = false;
-        return "unavailable";
+      const turn = await db.askClaude(check.id, check.version, purpose);
+      if (!turn.ask) {
+        if (turn.why === "limit") {
+          callsToSpare = false;
+          if (purpose === "unclear") claudeMayAnswer = false;
+        }
+        return turn.why === "used" ? { earlier: turn.answer } : null;
       }
+      // Another call may have failed in the meantime.
+      if (!claudeMayAnswer) return null;
       done.claudeCalls++;
-      return await judge.judge(judgeInput(check));
+      return { said: await call() };
     } catch (err) {
-      // Even a 400 may be about every call (a refused format, no credit left), and each costs a reserved one.
-      claudeMayAnswer = false;
-      console.warn(`checks: Claude gave no answer (${statusOf(err) ?? "no status"})`);
-      return "unavailable";
+      return claudeFailed(err);
     }
   }
 
@@ -295,14 +359,33 @@ export async function handleChecks(deps: ChecksDeps, budgetMs: number): Promise<
       repeated: check.repeated,
       promotional: check.newAccount && looksPromotional(check.body),
     };
+    const input = judgeInput(check);
     let claude: Judgement | "unavailable" = "unavailable";
-    if (claudeMayAnswer && !settledByFreeCheck(result.scores, flags)) {
+    let earlier: Decision | null = null;
+    if (judge && claudeMayAnswer && !settledByFreeCheck(result.scores, flags)) {
       if (check.status === "pending")
         return finish(check, "claude", freeReason(result.scores, flags));
-      claude = await askClaude(check);
+      const answer = await askClaude(check, "unclear", () => judge.judge(input));
+      if (answer && "said" in answer) claude = answer.said;
+      else if (answer) earlier = earlierDecision(answer.earlier);
     }
-    const { outcome, reason } = decide(result.scores, flags, claude);
-    return finish(check, outcome, reason);
+    const { outcome, reason } = earlier ?? decide(result.scores, flags, claude);
+
+    let spoiler: boolean | undefined;
+    if (
+      judge &&
+      claudeMayAnswer &&
+      callsToSpare &&
+      outcome === "approve" &&
+      check.kind === "review"
+    ) {
+      const { text, titleName, year, titleType } = input;
+      const about = { text, titleName, year, titleType };
+      const answer = await askClaude(check, "spoiler", () => judge.spoiler(about));
+      // An earlier answer needs no passing on: the database remembers it.
+      if (answer && "said" in answer) spoiler = answer.said.spoiler;
+    }
+    return finish(check, outcome, reason, spoiler);
   }
 
   const read = (text: string): Promise<{ result: ModerationResult } | { error: unknown }> =>
@@ -317,7 +400,7 @@ export async function handleChecks(deps: ChecksDeps, budgetMs: number): Promise<
   let stamped = false;
   let outage = false;
   let slowDown = false;
-  while (now() < deadline && !outage && !slowDown && done.unanswered === 0) {
+  while (waiting && now() < deadline && !outage && !slowDown && done.unanswered === 0) {
     const batch = await db.claim(BATCH_SIZE, LEASE_SECONDS);
     if (batch.length === 0) break;
     done.claimed += batch.length;
@@ -354,35 +437,64 @@ export async function handleChecks(deps: ChecksDeps, budgetMs: number): Promise<
 
   // Only a real outage shows posts early.
   if (outage) done.released = await db.releaseOverdue();
+
+  // Posts come first: only on a sweep that got through them, one case at a time.
+  const postsDone = !outage && !slowDown && done.unanswered === 0;
+  while (triage && judge && postsDone && claudeMayAnswer && callsToSpare && now() < deadline) {
+    let found: TriageCase | null;
+    try {
+      found = await db.triageNext();
+    } catch {
+      console.warn("checks: no report case could be read");
+      break;
+    }
+    if (!found) break;
+    const { caseKey, hash, ...about } = found;
+    done.claudeCalls++;
+    const answer = await judge.triage(about).catch(claudeFailed);
+    if (!answer) continue;
+    try {
+      if (await db.triageSave(caseKey, hash, answer.severity, answer.note)) done.triaged++;
+    } catch {
+      console.warn("checks: a report note could not be saved");
+      break;
+    }
+  }
   return done;
 }
 
 /**
  * Keeps one server to one run at a time. Calls that arrive during a run don't start their own: they
  * cause one more run afterwards, because their post may have been saved too late for this one. No run
- * goes on past `limitMs` after the first one started; the regular sweep picks up the rest.
+ * goes on past `limitMs` after the first one started; the regular sweep picks up the rest. `sweep` says
+ * whether the regular sweep is behind a run, or only people who posted something.
  */
 export function createWaker(
-  run: (budgetMs: number) => Promise<void>,
+  run: (budgetMs: number, sweep: boolean) => Promise<void>,
   now: () => number,
   limitMs: number,
-): (budgetMs: number) => Promise<void> {
+): (budgetMs: number, sweep: boolean) => Promise<void> {
   let running = false;
   let next = 0;
-  return async (budgetMs) => {
+  let nextIsSweep = false;
+  return async (budgetMs, sweep) => {
     next = Math.max(next, budgetMs);
+    nextIsSweep ||= sweep;
     if (running) return;
     running = true;
     const end = now() + limitMs;
     try {
       while (next > 0 && now() < end) {
         const budget = Math.min(next, end - now());
+        const isSweep = nextIsSweep;
         next = 0;
-        await run(budget);
+        nextIsSweep = false;
+        await run(budget, isSweep);
       }
     } finally {
       running = false;
       next = 0;
+      nextIsSweep = false;
     }
   };
 }

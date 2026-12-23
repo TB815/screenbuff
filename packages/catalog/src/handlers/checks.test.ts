@@ -13,6 +13,7 @@ import {
   type CheckFlags,
   type ChecksDb,
   type ClaimedCheck,
+  type TriageCase,
 } from "./checks.ts";
 
 const logs = ["log", "info", "warn", "error", "debug"] as const;
@@ -193,13 +194,15 @@ function fakeDb(checks: ClaimedCheck[], over: Partial<ChecksDb> = {}) {
       calls.push("freeOk");
     }),
     releaseOverdue: vi.fn<ChecksDb["releaseOverdue"]>(async () => 2),
-    reserveClaude: vi.fn<ChecksDb["reserveClaude"]>(
-      over.reserveClaude ??
+    askClaude: vi.fn<ChecksDb["askClaude"]>(
+      over.askClaude ??
         (async () => {
           calls.push("reserve");
-          return true;
+          return { ask: true };
         }),
     ),
+    triageNext: vi.fn<ChecksDb["triageNext"]>(over.triageNext ?? (async () => null)),
+    triageSave: vi.fn<ChecksDb["triageSave"]>(over.triageSave ?? (async () => true)),
   };
   return { db, calls };
 }
@@ -211,13 +214,20 @@ const failing = (err: unknown) => ({
     throw err;
   }),
 });
+/** Claude's stand-in. Reviews aren't spoilers and cases get no opinion unless a test says so. */
+const claudeFake = (over: Partial<Judge> = {}) => ({
+  judge: vi.fn<Judge["judge"]>(over.judge ?? (async () => says("fine"))),
+  spoiler: vi.fn<Judge["spoiler"]>(over.spoiler ?? (async () => ({ spoiler: false }))),
+  triage: vi.fn<Judge["triage"]>(over.triage ?? (async () => null)),
+});
+const LIMIT = { ask: false, why: "limit", answer: null } as const;
 const now = () => 0;
 const BUDGET = 1000;
 
 describe("handleChecks", () => {
   it("does nothing at all without the free check", async () => {
     const { db } = fakeDb([claimed()]);
-    const judge = { judge: vi.fn() };
+    const judge = claudeFake();
     await handleChecks({ db, moderator: null, judge, now }, BUDGET);
     for (const fn of Object.values(db)) expect(fn).not.toHaveBeenCalled();
     expect(judge.judge).not.toHaveBeenCalled();
@@ -243,12 +253,12 @@ describe("handleChecks", () => {
 
   it("reserve_before_every_claude_call: handed out as pending, then again, reserved, judged once", async () => {
     const { db, calls } = fakeDb([claimed({ hasLink: true }), claimed({ id: 2, hasLink: true })]);
-    const judge = {
-      judge: vi.fn(async () => {
+    const judge = claudeFake({
+      judge: async () => {
         calls.push("judge");
         return says("breaks", "spam");
-      }),
-    };
+      },
+    });
     const done = await handleChecks({ db, moderator: moderator(), judge, now }, BUDGET);
     expect(db.finish.mock.calls.slice(0, 2)).toEqual([
       [1, 1, "claude", "spam"],
@@ -261,7 +271,10 @@ describe("handleChecks", () => {
       if (c === "reserve") reserved++;
       if (c === "judge") expect(--reserved).toBeGreaterThanOrEqual(0);
     }
-    expect(db.reserveClaude.mock.calls).toEqual([["unclear"], ["unclear"]]);
+    expect(db.askClaude.mock.calls).toEqual([
+      [1, 1, "unclear"],
+      [2, 1, "unclear"],
+    ]);
     expect(judge.judge).toHaveBeenCalledTimes(2);
     expect(done).toMatchObject({ claude: 2, reject: 2, claudeCalls: 2 });
   });
@@ -274,15 +287,15 @@ describe("handleChecks", () => {
     async (outcome, scores, reason) => {
       const checks = many(BATCH_SIZE + 2);
       checks[0]!.status = "needs_claude";
-      const { db } = fakeDb(checks, { reserveClaude: async () => false });
-      const judge = { judge: vi.fn() };
+      const { db } = fakeDb(checks, { askClaude: async () => LIMIT });
+      const judge = claudeFake();
       const free = moderator(true, scores as Record<string, number>);
       const done = await handleChecks({ db, moderator: free, judge, now }, BUDGET);
       expect(judge.judge).not.toHaveBeenCalled();
       expect(db.finish).toHaveBeenCalledWith(1, 1, outcome, reason);
       // Checks claimed after the "no" are decided straight away.
       expect(db.finish).toHaveBeenCalledWith(BATCH_SIZE + 2, 1, outcome, reason);
-      expect(db.reserveClaude).toHaveBeenCalledTimes(1);
+      expect(db.askClaude).toHaveBeenCalledTimes(1);
       expect(done.claudeCalls).toBe(0);
     },
   );
@@ -291,17 +304,18 @@ describe("handleChecks", () => {
     // The second one only comes up in the next batch.
     const checks = many(BATCH_SIZE + 1).map((c) => ({
       ...c,
+      kind: "comment", // so no spoiler checks are under way beside it
       hasLink: c.id === 1 || c.id > BATCH_SIZE,
     }));
     for (const c of checks) if (c.hasLink) c.status = "needs_claude";
     const { db } = fakeDb(checks);
-    const judge = {
-      judge: vi.fn(async (): Promise<Judgement> => {
+    const judge = claudeFake({
+      judge: async () => {
         throw Object.assign(new Error("x"), { status });
-      }),
-    };
+      },
+    });
     await handleChecks({ db, moderator: moderator(), judge, now }, BUDGET);
-    expect(db.reserveClaude).toHaveBeenCalledTimes(1);
+    expect(db.askClaude).toHaveBeenCalledTimes(1);
     expect(judge.judge).toHaveBeenCalledTimes(1);
     expect(db.finish).toHaveBeenCalledWith(BATCH_SIZE + 1, 1, "staff", "spam");
   });
@@ -312,7 +326,7 @@ describe("handleChecks", () => {
       claimed({ id: 2, status: "needs_claude", repeated: true }),
     ]);
     await handleChecks({ db, moderator: moderator(), judge: null, now }, BUDGET);
-    expect(db.reserveClaude).not.toHaveBeenCalled();
+    expect(db.askClaude).not.toHaveBeenCalled();
     expect(db.finish.mock.calls).toEqual([
       [1, 1, "staff", "spam"],
       [2, 1, "staff", "spam"],
@@ -324,11 +338,11 @@ describe("handleChecks", () => {
     [{ "harassment/threatening": 0.99 }, "reject", "harassment"],
   ])("claude_never_retried: one failed call ends it (%o)", async (scores, outcome, reason) => {
     const { db } = fakeDb([claimed({ status: "needs_claude" })]);
-    const judge = {
-      judge: vi.fn(async (): Promise<Judgement> => {
+    const judge = claudeFake({
+      judge: async () => {
         throw Object.assign(new Error("down"), { status: 529 });
-      }),
-    };
+      },
+    });
     await handleChecks(
       { db, moderator: moderator(true, scores as Record<string, number>), judge, now },
       BUDGET,
@@ -343,7 +357,7 @@ describe("handleChecks", () => {
   ])(
     "never shows Claude sexual/minors or self-harm, even on the second look (%o)",
     async (scores, reason) => {
-      const judge = { judge: vi.fn() };
+      const judge = claudeFake();
       const { db } = fakeDb([claimed(), claimed({ id: 2, status: "needs_claude" })]);
       await handleChecks(
         { db, moderator: moderator(true, scores as Record<string, number>), judge, now },
@@ -353,7 +367,7 @@ describe("handleChecks", () => {
         [1, 1, "staff", reason],
         [2, 1, "staff", reason],
       ]);
-      expect(db.reserveClaude).not.toHaveBeenCalled();
+      expect(db.askClaude).not.toHaveBeenCalled();
       expect(judge.judge).not.toHaveBeenCalled();
     },
   );
@@ -587,7 +601,7 @@ describe("handleChecks", () => {
 
   it("second free check failing: handed to staff by the database, keeping the first reason", async () => {
     const { db } = fakeDb([claimed({ status: "needs_claude" })]);
-    const judge = { judge: vi.fn() };
+    const judge = claudeFake();
     await handleChecks(
       { db, moderator: failing(new ModerationError(503, "x")), judge, now },
       BUDGET,
@@ -595,7 +609,7 @@ describe("handleChecks", () => {
     // checks_finish turns "retry" on a needs_claude check into staff with the stored reason.
     expect(db.finish.mock.calls).toEqual([[1, 1, "retry", null]]);
     expect(judge.judge).not.toHaveBeenCalled();
-    expect(db.reserveClaude).not.toHaveBeenCalled();
+    expect(db.askClaude).not.toHaveBeenCalled();
   });
 
   it("no_ids_or_names_sent", async () => {
@@ -612,7 +626,7 @@ describe("handleChecks", () => {
       claimed({ id: 987655, kind: "username", body: "some_name", hasLink: true, context }),
     ]);
     const free = moderator();
-    const judge = { judge: vi.fn<Judge["judge"]>(async () => says("fine")) };
+    const judge = claudeFake();
     await handleChecks({ db, moderator: free, judge, now }, BUDGET);
     expect(free.check.mock.calls).toEqual([
       ["see www.x.test"],
@@ -645,11 +659,11 @@ describe("handleChecks", () => {
         },
       },
     );
-    const judge = {
-      judge: vi.fn(async (): Promise<Judgement> => {
+    const judge = claudeFake({
+      judge: async () => {
         throw new Error(`claude: ${body} sk-ant-1`);
-      }),
-    };
+      },
+    });
     await handleChecks({ db: broken.db, moderator: moderator(), judge, now }, BUDGET);
     const down = fakeDb([claimed({ id: 424242, body })]);
     await handleChecks({ db: down.db, moderator: failing(new Error(body)), judge, now }, BUDGET);
@@ -704,7 +718,235 @@ describe("handleChecks", () => {
   });
 });
 
+describe("spoilers", () => {
+  const used = (answer: unknown) => ({ ask: false, why: "used", answer }) as const;
+
+  it("a review that passed is read once more, and shown with the answer in one go", async () => {
+    const context = {
+      title_name: "Heat",
+      year: 1995,
+      type: "movie",
+      author: "sam",
+      user_id: "u-1",
+    };
+    const { db } = fakeDb([claimed({ version: 4, context })]);
+    const judge = claudeFake({ spoiler: async () => ({ spoiler: true }) });
+    await handleChecks({ db, moderator: moderator(), judge, now }, BUDGET);
+    expect(db.askClaude.mock.calls).toEqual([[1, 4, "spoiler"]]);
+    expect(judge.spoiler.mock.calls).toEqual([
+      [{ text: "A quiet, lovely film", titleName: "Heat", year: 1995, titleType: "movie" }],
+    ]);
+    expect(db.finish.mock.calls).toEqual([[1, 4, "approve", null, true]]);
+  });
+
+  it("also after Claude let it through, but never for a text that isn't shown or isn't a review", async () => {
+    const { db } = fakeDb([
+      claimed({ hasLink: true, status: "needs_claude" }),
+      claimed({ id: 2, kind: "comment" }),
+      claimed({ id: 3, body: "bad", hasLink: true, status: "needs_claude" }),
+    ]);
+    const judge = claudeFake({
+      judge: async (input) => (input.text === "bad" ? says("breaks", "spam") : says("fine")),
+    });
+    await handleChecks({ db, moderator: moderator(), judge, now }, BUDGET);
+    expect(judge.spoiler).toHaveBeenCalledTimes(1);
+    expect(db.finish).toHaveBeenCalledWith(1, 1, "approve", null, false);
+    expect(db.finish).toHaveBeenCalledWith(2, 1, "approve", null);
+    expect(db.finish).toHaveBeenCalledWith(3, 1, "reject", "spam");
+  });
+
+  it.each([
+    ["used up", used(null)],
+    ["not needed", { ask: false, why: "skip", answer: null } as const],
+    ["at a limit", LIMIT],
+  ])("spoiler_check_down_shows_review: %s", async (_name, turn) => {
+    const { db } = fakeDb([claimed()], { askClaude: async () => turn });
+    const judge = claudeFake();
+    const done = await handleChecks({ db, moderator: moderator(), judge, now }, BUDGET);
+    expect(judge.spoiler).not.toHaveBeenCalled();
+    expect(db.finish.mock.calls).toEqual([[1, 1, "approve", null]]);
+    expect(done.claudeCalls).toBe(0);
+  });
+
+  it("spoiler_check_down_shows_review: a failed call shows it, and nobody asks again in the run", async () => {
+    const checks = many(BATCH_SIZE + 2);
+    checks[BATCH_SIZE]!.hasLink = true;
+    for (const c of checks.slice(1, BATCH_SIZE)) c.kind = "comment";
+    const { db } = fakeDb(checks, { triageNext: vi.fn() });
+    const judge = claudeFake({
+      spoiler: async () => {
+        throw Object.assign(new Error("x"), { status: 529 });
+      },
+    });
+    const run = { db, moderator: moderator(), judge, now };
+    await handleChecks(run, BUDGET, { triage: true });
+    expect(db.finish).toHaveBeenCalledWith(1, 1, "approve", null);
+    expect(db.finish).toHaveBeenCalledWith(BATCH_SIZE + 1, 1, "staff", "spam");
+    expect(db.askClaude).toHaveBeenCalledTimes(1);
+    expect(judge.judge).not.toHaveBeenCalled();
+    expect(db.triageNext).not.toHaveBeenCalled();
+  });
+
+  it("a failed first question means no second one for anybody", async () => {
+    const { db } = fakeDb([
+      claimed({ hasLink: true, status: "needs_claude" }),
+      ...many(BATCH_SIZE * 2).slice(BATCH_SIZE),
+    ]);
+    const free = moderator();
+    // The clean ones are read a moment later than the unclear one.
+    const judge = claudeFake({
+      judge: async () => {
+        throw new Error("x");
+      },
+    });
+    db.askClaude.mockImplementation(async (_id, _v, purpose) => {
+      if (purpose === "spoiler") await new Promise((done) => setTimeout(done, 5));
+      return { ask: true };
+    });
+    await handleChecks({ db, moderator: free, judge, now }, BUDGET);
+    expect(judge.judge).toHaveBeenCalledTimes(1);
+    expect(judge.spoiler).not.toHaveBeenCalled();
+  });
+
+  it("no allowance left for spoilers still leaves the first question", async () => {
+    const checks = many(BATCH_SIZE + 1);
+    checks[BATCH_SIZE]!.hasLink = true;
+    const { db } = fakeDb(checks, {
+      askClaude: async (_id, _version, purpose) => (purpose === "spoiler" ? LIMIT : { ask: true }),
+    });
+    const judge = claudeFake();
+    await handleChecks({ db, moderator: moderator(), judge, now }, BUDGET);
+    expect(judge.judge).toHaveBeenCalledTimes(1);
+    expect(db.askClaude.mock.calls.filter((c) => c[2] === "spoiler").length).toBeLessThanOrEqual(
+      BATCH_SIZE,
+    );
+  });
+
+  it.each([
+    [used({ outcome: "reject", reason: "spam" }), "reject", "spam"],
+    [used({ outcome: "approve", reason: null }), "approve", null],
+    [used({ outcome: "delete", reason: 7 }), "staff", "spam"],
+    [used(null), "staff", "spam"],
+  ])("an edit back gets the earlier answer, without a call (%o)", async (turn, outcome, reason) => {
+    const { db } = fakeDb([claimed({ kind: "comment", hasLink: true, status: "needs_claude" })], {
+      askClaude: async () => turn,
+    });
+    const judge = claudeFake();
+    await handleChecks({ db, moderator: moderator(), judge, now }, BUDGET);
+    expect(db.finish.mock.calls).toEqual([[1, 1, outcome, reason]]);
+    expect(judge.judge).not.toHaveBeenCalled();
+  });
+});
+
+describe("triage", () => {
+  const TRIAGE = { triage: true };
+  const reported = (n: number): TriageCase => ({
+    caseKey: `review:${n}`,
+    hash: `h${n}`,
+    kind: "review",
+    text: "words",
+    titleName: "Heat",
+    year: 1995,
+    titleType: "movie",
+    reasons: ["spam"],
+    notes: ["a comment"],
+  });
+  /** Hands out n cases, once each. */
+  const cases = (n: number) => {
+    const left = Array.from({ length: n }, (_, i) => reported(i + 1));
+    return async () => left.shift() ?? null;
+  };
+
+  it("runs on a sweep even when no text is waiting, without case keys in what Claude gets", async () => {
+    const { db } = fakeDb([], { triageNext: cases(2) });
+    const judge = claudeFake({ triage: async () => ({ severity: 40, note: "Looks like spam." }) });
+    const done = await handleChecks({ db, moderator: moderator(), judge, now }, BUDGET, TRIAGE);
+    expect(db.claim).not.toHaveBeenCalled();
+    expect(judge.triage).toHaveBeenCalledTimes(2);
+    const sent = judge.triage.mock.calls[0]![0];
+    expect(sent).not.toHaveProperty("caseKey");
+    expect(sent).not.toHaveProperty("hash");
+    expect({ ...sent, caseKey: "review:1", hash: "h1" }).toEqual(reported(1));
+    expect(db.triageSave.mock.calls).toEqual([
+      ["review:1", "h1", 40, "Looks like spam."],
+      ["review:2", "h2", 40, "Looks like spam."],
+    ]);
+    expect(done).toMatchObject({ triaged: 2, claudeCalls: 2 });
+  });
+
+  it("never for a person's wake-up, without Claude, or without the free check", async () => {
+    const { db } = fakeDb([claimed({ kind: "comment" })], { triageNext: cases(1) });
+    await handleChecks({ db, moderator: moderator(), judge: claudeFake(), now }, BUDGET);
+    await handleChecks({ db, moderator: moderator(), judge: null, now }, BUDGET, TRIAGE);
+    await handleChecks({ db, moderator: null, judge: claudeFake(), now }, BUDGET, TRIAGE);
+    expect(db.triageNext).not.toHaveBeenCalled();
+  });
+
+  it("comes after the posts, and only while there is time", async () => {
+    let t = 0;
+    const { db, calls } = fakeDb([claimed({ kind: "comment" })], { triageNext: cases(9) });
+    const judge = claudeFake({
+      triage: async () => {
+        calls.push("triage");
+        t += 600;
+        return null;
+      },
+    });
+    await handleChecks({ db, moderator: moderator(), judge, now: () => t }, BUDGET, TRIAGE);
+    expect(calls.filter((c) => c !== "freeOk")).toEqual(["finish:approve", "triage", "triage"]);
+    expect(db.triageSave).not.toHaveBeenCalled(); // no usable answer, nothing saved
+  });
+
+  it("stops at the first failed call", async () => {
+    const { db } = fakeDb([], { triageNext: cases(5) });
+    const judge = claudeFake({
+      triage: async () => {
+        throw new Error("secret words");
+      },
+    });
+    const done = await handleChecks({ db, moderator: moderator(), judge, now }, BUDGET, TRIAGE);
+    expect(judge.triage).toHaveBeenCalledTimes(1);
+    expect(done.triaged).toBe(0);
+    const written = logs.flatMap((m) => vi.mocked(console[m]).mock.calls.flat() as unknown[]);
+    expect(written.join()).not.toMatch(/secret|review:1/);
+  });
+
+  it("not during an outage of the free check, and a database error ends it quietly", async () => {
+    const down = fakeDb([claimed()], { triageNext: cases(1) });
+    const free = failing(new ModerationError(503, "x"));
+    await handleChecks({ db: down.db, moderator: free, judge: claudeFake(), now }, BUDGET, TRIAGE);
+    expect(down.db.triageNext).not.toHaveBeenCalled();
+    const broken = fakeDb([], {
+      triageNext: async () => {
+        throw new Error("checks_triage_next failed (40P01)");
+      },
+    });
+    const judge = claudeFake();
+    await handleChecks({ db: broken.db, moderator: moderator(), judge, now }, BUDGET, TRIAGE);
+    expect(judge.triage).not.toHaveBeenCalled();
+  });
+});
+
 describe("createWaker", () => {
+  it("a sweep that arrives during a person's run still counts as one", async () => {
+    const open: (() => void)[] = [];
+    const run = vi.fn<(ms: number, sweep: boolean) => Promise<void>>(
+      () => new Promise<void>((done) => open.push(done)),
+    );
+    const wake = createWaker(run, () => 0, 60);
+    const first = wake(20, false);
+    await wake(40, true);
+    await wake(20, false);
+    open[0]!();
+    await vi.waitFor(() => expect(run).toHaveBeenCalledTimes(2));
+    open[1]!();
+    await first;
+    expect(run.mock.calls).toEqual([
+      [20, false],
+      [40, true],
+    ]);
+  });
+
   it("runs once at a time, and once more for any number of calls meanwhile", async () => {
     const budgets: number[] = [];
     const open: (() => void)[] = [];
@@ -713,8 +955,8 @@ describe("createWaker", () => {
       return new Promise<void>((done) => open.push(done));
     });
     const wake = createWaker(run, () => 0, 60);
-    const first = wake(20);
-    await Promise.all([wake(20), wake(50), wake(20)]);
+    const first = wake(20, false);
+    await Promise.all([wake(20, false), wake(50, false), wake(20, false)]);
     expect(run).toHaveBeenCalledTimes(1);
     open[0]!();
     await vi.waitFor(() => expect(run).toHaveBeenCalledTimes(2));
@@ -725,15 +967,15 @@ describe("createWaker", () => {
 
   it("never goes past its limit, and works again after a failed run", async () => {
     let t = 0;
-    const run = vi.fn<(ms: number) => Promise<void>>(async () => {
+    const run = vi.fn<(ms: number, sweep: boolean) => Promise<void>>(async () => {
       t += 60;
-      void wake(20);
+      void wake(20, false);
       throw new Error("x");
     });
     const wake = createWaker(run, () => t, 60);
-    await expect(wake(60)).rejects.toThrow("x");
+    await expect(wake(60, false)).rejects.toThrow("x");
     expect(run).toHaveBeenCalledTimes(1);
-    await expect(wake(60)).rejects.toThrow("x");
+    await expect(wake(60, false)).rejects.toThrow("x");
     expect(run).toHaveBeenCalledTimes(2);
   });
 });

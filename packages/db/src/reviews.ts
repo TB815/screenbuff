@@ -9,6 +9,7 @@ import {
   type UserRow,
 } from "./current-user";
 import { TITLE_CARD_COLUMNS, type TitleCard } from "./logs";
+import { autoBlurred, isBlurred, readWithSpoilerAuto, type SpoilerMarks } from "./spoilers";
 
 export type ReviewDetail = {
   logId: number;
@@ -20,7 +21,10 @@ export type ReviewDetail = {
   review: string;
   /** Set on your own review while others can't see it. Nobody can like or comment on it yet. */
   held: HeldText | null;
+  /** Covered, whether its author marked it or we did. */
   containsSpoilers: boolean;
+  /** Only we covered it: its author gets to see why, with "Not a spoiler". */
+  autoBlurred: boolean;
   watchedOn: string;
   source: string;
   likeCount: number;
@@ -58,16 +62,18 @@ export async function getReview(
 ): Promise<ReviewDetail | null> {
   const read = (authorColumns: string) =>
     readWithHeld(client, (held) =>
-      client
-        .from("logs")
-        .select(
-          `id, rating, review, contains_spoilers, watched_on, source,
+      readWithSpoilerAuto((spoilerAuto) =>
+        client
+          .from("logs")
+          .select(
+            `id, rating, review, contains_spoilers${spoilerAuto}, watched_on, source,
        author:profiles!logs_user_id_fkey!inner(${authorColumns}),
        title:titles!inner(${TITLE_CARD_COLUMNS}),
        season:seasons(season_number, name)${held ? `, held:content_checks(${HELD_COLUMNS})` : ""}`,
-        )
-        .eq("id", logId)
-        .maybeSingle(),
+          )
+          .eq("id", logId)
+          .maybeSingle(),
+      ),
     );
   let result = await read(AUTHOR_COLUMNS);
   // Remove after piece 9 is live: the website goes live a few minutes before the database update
@@ -76,12 +82,11 @@ export async function getReview(
   const { data, error } = result;
   if (error) throw error;
   if (!data) return null;
-  const { held, ...log } = data as unknown as {
+  const { held, ...log } = data as unknown as SpoilerMarks & {
     id: number;
     rating: number | null;
     review: string | null;
     held?: HeldRow[];
-    contains_spoilers: boolean;
     watched_on: string;
     source: string;
     author: UserRow;
@@ -114,7 +119,8 @@ export async function getReview(
     rating: row.rating,
     review: row.review,
     held: row.held,
-    containsSpoilers: row.contains_spoilers,
+    containsSpoilers: isBlurred(row),
+    autoBlurred: autoBlurred(row),
     watchedOn: row.watched_on,
     source: row.source,
     likeCount: likes.data,

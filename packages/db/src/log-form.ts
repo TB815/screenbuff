@@ -7,6 +7,7 @@ import type { UserRow } from "./current-user";
 import { formatRating } from "./rating";
 import { watchedLabel } from "./format";
 import type { Log, LogInput } from "./logs";
+import { autoBlurred, isBlurred } from "./spoilers";
 import type { Top5Pick, Top5Reason, Top5Row, Top5Check } from "./top5";
 
 /** The words shown when a save fails for a reason we can't explain (usually the connection). */
@@ -34,16 +35,24 @@ export function myTitleLogs(myLogs: readonly Log[], tv: boolean): MyTitleLogs {
   };
 }
 
+/** One of your own reviews on a title page, with what there is to tell you about it. */
+export type MyReview = TitleReview & {
+  held: HeldText | null;
+  /** Only we covered it: say why, with "Not a spoiler". */
+  auto_blurred?: boolean;
+};
+
 /**
- * Your reviews of the whole title that have something to tell you (`held`), in the shape of the Reviews
+ * Your reviews of the whole title that have something to tell you (see MyReview), in the shape of the Reviews
  * tab. Likes an earlier version may have aren't counted here. Show them with withMyReviews.
  */
 export function myMarkedReviews(
   myLogs: readonly Log[],
   me: Pick<UserRow, "id" | "username" | "display_name" | "avatar_url" | "supporter">,
-): (TitleReview & { held: HeldText })[] {
+): MyReview[] {
   return myLogs.flatMap((log) => {
-    if (log.kind === "season" || log.review === null || !log.held) return [];
+    if (log.kind === "season" || log.review === null) return [];
+    if (!log.held && !autoBlurred(log)) return [];
     return [
       {
         log_id: log.id,
@@ -54,13 +63,14 @@ export function myMarkedReviews(
         supporter: me.supporter ?? false,
         rating: log.rating ?? 0,
         review: log.review,
-        contains_spoilers: log.contains_spoilers,
+        contains_spoilers: isBlurred(log),
         is_rewatch: log.is_rewatch,
         watched_on: log.watched_on,
         source: log.source,
         like_count: 0,
         liked_by_me: false,
-        held: log.held,
+        held: log.held ?? null,
+        auto_blurred: autoBlurred(log) || undefined,
       },
     ];
   });
@@ -252,13 +262,16 @@ export function top5EditorPicks(
  */
 export function withMyReviews<T extends TitleReview>(
   reviews: readonly T[],
-  mine: readonly (TitleReview & { held: HeldText })[],
-): (TitleReview & { held: HeldText | null })[] {
+  mine: readonly MyReview[],
+): MyReview[] {
   const listed = new Set(reviews.map((r) => r.log_id));
-  const marks = new Map(mine.filter((r) => !isHeld(r.held)).map((r) => [r.log_id, r.held]));
+  const marks = new Map(mine.filter((r) => !isHeld(r.held)).map((r) => [r.log_id, r]));
   return [
     ...mine.filter((r) => isHeld(r.held) && !listed.has(r.log_id)),
-    ...reviews.map((r) => ({ ...r, held: marks.get(r.log_id) ?? null })),
+    ...reviews.map((r) => {
+      const mark = marks.get(r.log_id);
+      return { ...r, held: mark?.held ?? null, auto_blurred: mark?.auto_blurred };
+    }),
   ];
 }
 

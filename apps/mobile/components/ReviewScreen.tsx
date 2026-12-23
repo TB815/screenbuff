@@ -1,6 +1,7 @@
 import { track } from "@screenbuff/analytics";
 import { imageUrl } from "@screenbuff/catalog";
 import {
+  clearAutoSpoiler,
   getComments,
   getReview,
   heldNotes,
@@ -171,6 +172,14 @@ function ReviewBody({
         rating={review.rating}
         text={text}
         spoiler={review.containsSpoilers}
+        onNotSpoiler={
+          review.autoBlurred && author.id === viewerId
+            ? async () => {
+                await clearAutoSpoiler(supabase(), review.logId);
+                onChanged();
+              }
+            : undefined
+        }
         onReveal={onReveal}
         imported={review.source === "import"}
         likes={like.likes}

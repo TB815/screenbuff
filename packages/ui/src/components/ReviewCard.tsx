@@ -1,9 +1,12 @@
+import { useState } from "react";
 import { Text, View, XStack, YStack } from "tamagui";
 import { fontFamilies } from "../fonts";
 import { textLineHeight } from "../textLineHeight";
 import { fontSize, fontWeight, radius } from "../tokens";
 import { Avatar } from "./Avatar";
 import { Badge } from "./Badge";
+import { Body } from "./Body";
+import { Button } from "./Button";
 import { HeldNote, type HeldNotes } from "./HeldNote";
 import { Icon } from "./Icon";
 import { IconButton } from "./IconButton";
@@ -26,6 +29,11 @@ export interface ReviewCardProps {
   spoiler?: boolean;
   /** Called when the spoiler cover is pressed (see ReviewText). */
   onReveal?: () => void | Promise<void>;
+  /**
+   * On your own review, when we covered it and you didn't: shows why, with a "Not a spoiler" button that
+   * calls this. If it fails, the card says so.
+   */
+  onNotSpoiler?: () => Promise<void>;
   /** Shows the dashed "Imported" badge. */
   imported?: boolean;
   likes: number;
@@ -47,6 +55,41 @@ export interface ReviewCardProps {
   sticker?: string;
 }
 
+/** Why we covered this review, for its author only, and the way out. */
+function AutoBlurNote({ onNotSpoiler }: { onNotSpoiler: () => Promise<void> }) {
+  const [saving, setSaving] = useState(false);
+  const [failed, setFailed] = useState(false);
+  async function clear() {
+    setSaving(true);
+    setFailed(false);
+    try {
+      await onNotSpoiler();
+    } catch {
+      setFailed(true);
+    } finally {
+      setSaving(false);
+    }
+  }
+  return (
+    <YStack gap={8} alignItems="flex-start">
+      <Body color="$textSoft" fontSize={fontSize.bodySm} lineHeight={textLineHeight(18)}>
+        We blurred this because it may give something away.
+      </Body>
+      <Button
+        label="Not a spoiler"
+        variant="secondary"
+        loading={saving}
+        onPress={() => void clear()}
+      />
+      {failed ? (
+        <Body role="alert" color="$danger">
+          We couldn&apos;t save that just now. Try again in a moment.
+        </Body>
+      ) : null}
+    </YStack>
+  );
+}
+
 /** A review in a feed or on a title page: author, rating, serif review text, like and report. */
 export function ReviewCard({
   author,
@@ -57,6 +100,7 @@ export function ReviewCard({
   text,
   spoiler = false,
   onReveal,
+  onNotSpoiler,
   imported = false,
   likes,
   liked = false,
@@ -107,6 +151,7 @@ export function ReviewCard({
       <MutedCollapse phrase={mutedPhrase}>
         <ReviewText text={text} spoiler={spoiler} onReveal={onReveal} />
       </MutedCollapse>
+      {onNotSpoiler ? <AutoBlurNote onNotSpoiler={onNotSpoiler} /> : null}
       <HeldNote notes={notes} />
       <XStack alignItems="center" gap={4} marginLeft={-10}>
         {canLike ? (

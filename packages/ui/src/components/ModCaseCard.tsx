@@ -12,6 +12,8 @@ export interface ModCaseCardProps {
   reportCount: number;
   /** Where the case came from when nobody reported it ("Automatic check"): shown in place of the count. */
   source?: string;
+  /** An automatic note about the case, e.g. "Claude thinks: ...". */
+  note?: string | null;
   /** The author's username, without the @. */
   username: string;
   /** Left out when the queue does not know it. */
@@ -27,6 +29,7 @@ export function ModCaseCard({
   topReason,
   reportCount,
   source,
+  note,
   username,
   strikes,
   onPress,
@@ -42,7 +45,7 @@ export function ModCaseCard({
   return (
     <TamaguiButton
       role="button"
-      aria-label={`${topReason}, ${reports}, @${username}${strikeText ? `, ${strikeText}` : ""}: ${preview}`}
+      aria-label={`${topReason}, ${reports}, @${username}${strikeText ? `, ${strikeText}` : ""}: ${preview}${note ? `. ${note}` : ""}`}
       onPress={onPress}
       width="100%"
       minHeight={layout.tapMin}
@@ -87,6 +90,11 @@ export function ModCaseCard({
         </XStack>
         <Text {...small}>{reports}</Text>
       </XStack>
+      {note ? (
+        <Text {...small} color="$textSoft">
+          {note}
+        </Text>
+      ) : null}
       <YStack>
         <XStack gap={10} flexWrap="wrap">
           <Text {...small} color="$textSoft" fontWeight={fontWeight.semibold}>

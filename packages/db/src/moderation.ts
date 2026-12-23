@@ -48,6 +48,8 @@ export type QueueCase = {
   score: number;
   reportCount: number;
   topReason: ReportReason;
+  /** Claude's note about a reported case, if it read it. See claudeNoteLine. */
+  claudeNote: string | null;
   preview: string | null;
   oldestAt: string;
 };
@@ -78,6 +80,8 @@ export type ModCase = {
   suggestedAction: Strike;
   /** For `check:` cases, the check itself. For a reported post, its check if it has one. */
   check: CaseCheck | null;
+  /** Claude's note about it, if it read it. See claudeNoteLine. */
+  claudeNote: string | null;
   /** Whether a check keeps it from everyone but its author. The words above are shown to staff anyway. */
   hidden: boolean;
   /** On a profile (or a check of its name or bio): the parts that are hidden. */
@@ -122,6 +126,8 @@ export async function getQueue(client: ScreenbuffClient): Promise<QueueCase[]> {
     score: r.score,
     reportCount: r.report_count,
     topReason: r.top_reason as ReportReason,
+    // Missing until the database update that adds the checks.
+    claudeNote: r.claude_note ?? null,
     preview: r.preview,
     oldestAt: r.oldest_at,
   }));
@@ -147,6 +153,7 @@ type CaseJson = {
   suggested_action: Strike;
   // Missing until the database update that adds the checks.
   check?: CaseCheck | null;
+  triage?: { note: string; severity: number } | null;
   hidden?: boolean;
   hidden_parts?: ProfilePart[];
   open_parts?: ProfilePart[];
@@ -181,6 +188,7 @@ export async function getCase(client: ScreenbuffClient, key: string): Promise<Mo
     },
     suggestedAction: c.suggested_action,
     check: c.check ?? null,
+    claudeNote: c.triage?.note ?? null,
     hidden: c.hidden ?? false,
     hiddenParts: c.hidden_parts ?? [],
     openParts: c.open_parts ?? [],
@@ -354,6 +362,11 @@ export const MOD_ACTION_LABELS: Record<string, string> = {
 };
 
 export const AUTOMATIC_CHECK_LABEL = "Automatic check";
+
+/** Claude's note for staff about a reported case, or null. It only moves the case up in the queue. */
+export function claudeNoteLine(note: string | null): string | null {
+  return note ? `Claude thinks: ${note}` : null;
+}
 export const CHECKS_DELAYED_COPY = "Checks are running late. New posts may take longer to appear.";
 export const CHECK_CHANGED_COPY =
   "This changed while you were reading it, so nothing was done. Here is how it is now.";

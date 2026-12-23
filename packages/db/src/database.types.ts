@@ -129,6 +129,26 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"case_triage": {
+                  Row: {
+                    "case_key": string,"note": string,"severity": number,"text_hash": string,"updated_at": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "case_key": string,"note": string,"severity": number,"text_hash": string,"updated_at"?: string,"user_id": string
+                  }
+                  Update: {
+                    "case_key"?: string,"note"?: string,"severity"?: number,"text_hash"?: string,"updated_at"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "case_triage_user_id_fkey"
+      columns: ["user_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"catalog_lists": {
                   Row: {
                     "list_key": string,"position": number,"title_id": number
@@ -162,6 +182,26 @@ isOneToOne: false
                   }
                   Relationships: [
                     
+                  ]
+                },"claude_asked": {
+                  Row: {
+                    "answer": Json | null,"asked_at": string,"purpose": string,"target_key": string,"text_hash": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "answer"?: Json | null,"asked_at"?: string,"purpose": string,"target_key": string,"text_hash": string,"user_id": string
+                  }
+                  Update: {
+                    "answer"?: Json | null,"asked_at"?: string,"purpose"?: string,"target_key"?: string,"text_hash"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "claude_asked_user_id_fkey"
+      columns: ["user_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
                   ]
                 },"claude_usage": {
                   Row: {
@@ -211,9 +251,9 @@ isOneToOne: false
                   ]
                 },"content_checks": {
                   Row: {
-                    "attempts": number,"busy_retries": number,"comment_id": number | null,"created_at": string,"episode_id": number | null,"held_body": string | null,"id": number,"idea_id": number | null,"kind": string,"lease_until": string | null,"list_id": number | null,"log_id": number | null,"needs_support": boolean,"priority": number,"reason": string | null,"shown_early": boolean,"status": string,"target_key": string,"title_id": number | null,"updated_at": string,"user_id": string,"version": number,"check_approve": undefined | null,"check_auto_removal": number | null,"check_body": string | null,"check_context": Json | null,"check_has_strike": boolean | null,"check_hidden": boolean | null,"check_hide": undefined | null,"check_show": undefined | null,"check_tries_used": boolean | null
+                    "attempts": number,"busy_retries": number,"comment_id": number | null,"created_at": string,"episode_id": number | null,"held_body": string | null,"id": number,"idea_id": number | null,"kind": string,"lease_until": string | null,"list_id": number | null,"log_id": number | null,"needs_support": boolean,"priority": number,"reason": string | null,"shown_early": boolean,"status": string,"target_key": string,"title_id": number | null,"updated_at": string,"user_id": string,"version": number,"check_approve": undefined | null,"check_auto_removal": number | null,"check_body": string | null,"check_context": Json | null,"check_has_strike": boolean | null,"check_hidden": boolean | null,"check_hide": undefined | null,"check_show": undefined | null,"check_tries_used": boolean | null,"spoiler_worth_asking": boolean | null
                   }
-                  ComputedFields: "check_approve" | "check_auto_removal" | "check_body" | "check_context" | "check_has_strike" | "check_hidden" | "check_hide" | "check_show" | "check_tries_used"
+                  ComputedFields: "check_approve" | "check_auto_removal" | "check_body" | "check_context" | "check_has_strike" | "check_hidden" | "check_hide" | "check_show" | "check_tries_used" | "spoiler_worth_asking"
                   Insert: {
                     "attempts"?: number,"busy_retries"?: number,"comment_id"?: number | null,"created_at"?: string,"episode_id"?: number | null,"held_body"?: string | null,"id"?: never,"idea_id"?: number | null,"kind": string,"lease_until"?: string | null,"list_id"?: number | null,"log_id"?: number | null,"needs_support"?: never,"priority"?: number,"reason"?: string | null,"shown_early"?: boolean,"status"?: string,"target_key"?: never,"title_id"?: number | null,"updated_at"?: string,"user_id": string,"version"?: number
                   }
@@ -693,14 +733,14 @@ isOneToOne: false
                   ]
                 },"logs": {
                   Row: {
-                    "contains_spoilers": boolean,"created_at": string,"id": number,"is_rewatch": boolean,"kind": string,"liked": boolean,"rating": number | null,"review": string | null,"season_id": number | null,"source": string,"title_id": number,"updated_at": string,"user_id": string,"watched_on": string,"watched_through_season": number | null
+                    "contains_spoilers": boolean,"created_at": string,"id": number,"is_rewatch": boolean,"kind": string,"liked": boolean,"rating": number | null,"review": string | null,"season_id": number | null,"source": string,"spoiler_auto": boolean,"title_id": number,"updated_at": string,"user_id": string,"watched_on": string,"watched_through_season": number | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "contains_spoilers"?: boolean,"created_at"?: string,"id"?: never,"is_rewatch"?: boolean,"kind": string,"liked"?: boolean,"rating"?: number | null,"review"?: string | null,"season_id"?: number | null,"source"?: string,"title_id": number,"updated_at"?: string,"user_id": string,"watched_on"?: string,"watched_through_season"?: number | null
+                    "contains_spoilers"?: boolean,"created_at"?: string,"id"?: never,"is_rewatch"?: boolean,"kind": string,"liked"?: boolean,"rating"?: number | null,"review"?: string | null,"season_id"?: number | null,"source"?: string,"spoiler_auto"?: boolean,"title_id": number,"updated_at"?: string,"user_id": string,"watched_on"?: string,"watched_through_season"?: number | null
                   }
                   Update: {
-                    "contains_spoilers"?: boolean,"created_at"?: string,"id"?: never,"is_rewatch"?: boolean,"kind"?: string,"liked"?: boolean,"rating"?: number | null,"review"?: string | null,"season_id"?: number | null,"source"?: string,"title_id"?: number,"updated_at"?: string,"user_id"?: string,"watched_on"?: string,"watched_through_season"?: number | null
+                    "contains_spoilers"?: boolean,"created_at"?: string,"id"?: never,"is_rewatch"?: boolean,"kind"?: string,"liked"?: boolean,"rating"?: number | null,"review"?: string | null,"season_id"?: number | null,"source"?: string,"spoiler_auto"?: boolean,"title_id"?: number,"updated_at"?: string,"user_id"?: string,"watched_on"?: string,"watched_through_season"?: number | null
                   }
                   Relationships: [
                     {
@@ -1395,6 +1435,9 @@ isOneToOne: false
 "cancel_import":
 { Args: { "p_job": number }; Returns: undefined
                            },
+"case_text":
+{ Args: { "p_kind": string,"p_snapshot": Json }; Returns: string
+                           },
 "catalog_replace_list":
 { Args: { "list_key": string,"title_ids": (number)[] }; Returns: undefined
                            },
@@ -1486,6 +1529,9 @@ isOneToOne: false
 "check_write":
 { Args: { "p_check": Omit<Database["public"]['Tables']["content_checks"]['Row'], Database["public"]['Tables']["content_checks"]['ComputedFields']>,"p_text": string }; Returns: undefined
                            },
+"checks_ask_claude":
+{ Args: { "p_id": number,"p_purpose": string,"p_version": number }; Returns: Json
+                           },
 "checks_backfill":
 { Args: { "p_limit": number }; Returns: number
                            },
@@ -1495,7 +1541,7 @@ isOneToOne: false
             }[]
                            },
 "checks_finish":
-{ Args: { "p_id": number,"p_outcome": string,"p_reason": string,"p_version": number }; Returns: boolean
+{ Args: { "p_id": number,"p_outcome": string,"p_reason": string,"p_spoiler"?: boolean,"p_version": number }; Returns: boolean
                            },
 "checks_free_ok":
 { Args: Record<PropertyKey, never>; Returns: undefined
@@ -1505,6 +1551,12 @@ isOneToOne: false
                            },
 "checks_release_overdue":
 { Args: Record<PropertyKey, never>; Returns: number
+                           },
+"checks_triage_next":
+{ Args: Record<PropertyKey, never>; Returns: Json
+                           },
+"checks_triage_save":
+{ Args: { "p_case_key": string,"p_hash": string,"p_note": string,"p_severity": number }; Returns: boolean
                            },
 "claim_import_job":
 { Args: { "p_job"?: number,"p_lease_seconds"?: number }; Returns: number
@@ -1535,6 +1587,9 @@ isOneToOne: false
       } },
 "claude_reserve":
 { Args: { "p_purpose": string }; Returns: boolean
+                           },
+"clear_auto_spoiler":
+{ Args: { "p_log_id": number }; Returns: undefined
                            },
 "comment_send_notifications":
 { Args: { "p_comment_id": number }; Returns: undefined
@@ -1717,7 +1772,7 @@ isOneToOne: false
                            },
 "mod_queue":
 { Args: Record<PropertyKey, never>; Returns: {
-              "case_key": string,"oldest_at": string,"preview": string,"report_count": number,"score": number,"target_kind": string,"target_user_id": string,"top_reason": string,"username": string
+              "case_key": string,"claude_note": string,"oldest_at": string,"preview": string,"report_count": number,"score": number,"target_kind": string,"target_user_id": string,"top_reason": string,"username": string
             }[]
                            },
 "mod_reason_label":
@@ -1929,6 +1984,12 @@ isOneToOne: false
 "skip_import_item":
 { Args: { "p_item": number }; Returns: undefined
                            },
+"spoiler_cleared":
+{ Args: { "p_log_id": number,"p_text": string,"p_user": string }; Returns: undefined
+                           },
+"spoiler_worth_asking":
+{ Args: { "p_check": Omit<Database["public"]['Tables']["content_checks"]['Row'], Database["public"]['Tables']["content_checks"]['ComputedFields']> }; Returns: boolean
+                           },
 "staff_merge_idea":
 { Args: { "p_from": number,"p_into": number }; Returns: undefined
                            },
@@ -1968,6 +2029,9 @@ isOneToOne: false
                            },
 "tap_pick":
 { Args: { "p_row": string,"p_title": number }; Returns: undefined
+                           },
+"text_hash":
+{ Args: { "p_text": string }; Returns: string
                            },
 "text_needs_check":
 { Args: { "p_user": string }; Returns: boolean

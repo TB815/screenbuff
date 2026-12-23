@@ -1,8 +1,8 @@
 // Connects the automatic checks (packages/catalog/src/handlers/checks.ts) to the database with a
-// service-role client, following recs-db.ts. The checks_* SQL functions and claude_reserve are only
-// runnable by the service role. Errors carry the database's code only: its message could quote a post.
+// service-role client, following recs-db.ts. The checks_* SQL functions are only runnable
+// by the service role. Errors carry the database's code only: its message could quote a post.
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { ChecksDb, ClaimedCheck } from "@screenbuff/catalog/checks";
+import type { ChecksDb, ClaimedCheck, ClaudeTurn } from "@screenbuff/catalog/checks";
 
 function check<T>(what: string, r: { data: T; error: { code?: string } | null }): T {
   if (r.error) throw new Error(`${what} failed (${r.error.code || "no code"})`);
@@ -19,6 +19,18 @@ type ClaimRow = {
   has_link: boolean;
   repeated: boolean;
   status: ClaimedCheck["status"];
+};
+
+type TriageRow = {
+  case_key: string;
+  hash: string;
+  kind: string;
+  text: string;
+  title_name?: string;
+  year?: number;
+  type?: "movie" | "tv";
+  reasons: string[];
+  notes: string[];
 };
 
 export function checksDb(sb: SupabaseClient): ChecksDb {
@@ -58,8 +70,14 @@ export function checksDb(sb: SupabaseClient): ChecksDb {
         status: r.status,
       }));
     },
-    async finish(id, version, outcome, reason) {
-      const args = { p_id: id, p_version: version, p_outcome: outcome, p_reason: reason };
+    async finish(id, version, outcome, reason, spoiler) {
+      const args = {
+        p_id: id,
+        p_version: version,
+        p_outcome: outcome,
+        p_reason: reason,
+        p_spoiler: spoiler ?? null,
+      };
       return check("checks_finish", await sb.rpc("checks_finish", args)) === true;
     },
     async freeOk() {
@@ -68,10 +86,31 @@ export function checksDb(sb: SupabaseClient): ChecksDb {
     async releaseOverdue() {
       return check("checks_release_overdue", await sb.rpc("checks_release_overdue")) ?? 0;
     },
-    async reserveClaude(purpose) {
-      return (
-        check("claude_reserve", await sb.rpc("claude_reserve", { p_purpose: purpose })) === true
-      );
+    async askClaude(id, version, purpose) {
+      const args = { p_id: id, p_version: version, p_purpose: purpose };
+      return check("checks_ask_claude", await sb.rpc("checks_ask_claude", args)) as ClaudeTurn;
+    },
+    async triageNext() {
+      const row = check(
+        "checks_triage_next",
+        await sb.rpc("checks_triage_next"),
+      ) as TriageRow | null;
+      if (!row) return null;
+      return {
+        caseKey: row.case_key,
+        hash: row.hash,
+        kind: row.kind,
+        text: row.text,
+        titleName: row.title_name,
+        year: row.year,
+        titleType: row.type,
+        reasons: row.reasons,
+        notes: row.notes,
+      };
+    },
+    async triageSave(caseKey, hash, severity, note) {
+      const args = { p_case_key: caseKey, p_hash: hash, p_severity: severity, p_note: note };
+      return check("checks_triage_save", await sb.rpc("checks_triage_save", args)) === true;
     },
   };
 }

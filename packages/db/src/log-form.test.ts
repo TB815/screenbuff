@@ -375,4 +375,14 @@ describe("your own reviews on a title page", () => {
     // On a page of the list that isn't loaded yet.
     expect(withMyReviews([listed(9)], mine)).toHaveLength(1);
   });
+  it("marks one that we blurred, only where it is listed, and not when you marked it yourself", () => {
+    const blurred = myMarkedReviews([log({ held: null, spoiler_auto: true })], me);
+    expect(withMyReviews([listed(9), listed(5)], blurred).map((r) => r.auto_blurred)).toEqual([
+      undefined,
+      true,
+    ]);
+    expect(withMyReviews([listed(9)], blurred)).toHaveLength(1);
+    const own = log({ held: null, spoiler_auto: true, contains_spoilers: true });
+    expect(myMarkedReviews([own], me)).toEqual([]);
+  });
 });

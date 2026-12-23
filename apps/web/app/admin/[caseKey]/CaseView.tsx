@@ -3,9 +3,11 @@
 import { track } from "@screenbuff/analytics";
 import {
   act,
+  AUTOMATIC_CHECK_LABEL,
   caseAfterRefusal,
   caseContentLines,
   caseHeading,
+  claudeNoteLine,
   CheckChangedError,
   decideCheck,
   dismiss,
@@ -49,6 +51,7 @@ export function CaseView({ caseKey, initial }: { caseKey: string; initial: ModCa
   const [error, setError] = useState<string | null>(null);
   const { target, author } = data;
   const username = author.username ?? "unknown";
+  const claudeNote = claudeNoteLine(data.claudeNote);
   // An automatic check, which is decided for exactly the words shown here.
   const check = isCheckCase(data) ? data.check : null;
 
@@ -115,6 +118,7 @@ export function CaseView({ caseKey, initial }: { caseKey: string; initial: ModCa
             {line}
           </Body>
         ))}
+        {claudeNote ? <Block title={AUTOMATIC_CHECK_LABEL} text={[claudeNote]} /> : null}
         {check && data.reports.length === 0 ? null : (
           <YStack gap={8} role="group" aria-label="Reports">
             <Body color="$textMuted" fontWeight="600">

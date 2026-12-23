@@ -284,6 +284,26 @@ update public.content_checks set lease_until = now() - interval '1 second' where
 select is((select count(*)::int from public.checks_claim(50, 60)), 0, 'busy: no more tries');
 select is((select row(status, reason)::text from public.content_checks where held_body = 'CR bigger'), row('needs_staff', 'failed')::text, 'busy: then staff');
 delete from public.logs where id in (public.cr_id('b1'), public.cr_id('b2'));
+-- After an outage, everything has been handed out once. Five older texts that always get 429 must not be
+-- the first ones back every time.
+select public.cr_review('q' || n, 1, 'CR always 429 ' || n) from generate_series(1, 5) n;
+select public.cr_review('g' || n, 1, 'CR good ' || n) from generate_series(1, 6) n;
+update public.content_checks set created_at = now() - interval '1 hour' where held_body like 'CR always 429%';
+do $$
+begin
+  perform public.checks_claim(50, 60);
+  perform public.checks_finish(id, version, 'retry', null) from public.content_checks where held_body ~ '^CR (always 429|good)';
+  -- One run a minute, five texts each: the good ones are let through.
+  for i in 1..3 loop
+    update public.content_checks set lease_until = lease_until - interval '61 seconds' where lease_until is not null;
+    perform public.checks_finish(c.id, c.version, case when c.body like 'CR good%' then 'approve' else 'busy' end, null)
+      from public.checks_claim(5, 60) c;
+  end loop;
+end;
+$$;
+select is((select count(*)::int from public.content_checks where held_body like 'CR good%'), 0, 'order: after an outage, older texts that always get 429 don''t hold up good ones');
+delete from public.logs where review like 'CR good%' or id in (select log_id from public.content_checks where held_body like 'CR always 429%');
+
 select public.cr_review('b4', 1, 'CR unclear four');
 select public.cr_fin('review', 'claude', 'spam');
 select count(*) from public.checks_claim(50, 60);
@@ -809,7 +829,7 @@ select throws_ok($$select public.checks_finish(1, 1, 'approve', null)$$, '42501'
 select throws_ok($$select * from public.claude_usage$$, '42501', null, 'clients_cannot_call: usage');
 reset role;
 select is((select string_agg(f, ', ') from unnest(array[
-    'checks_claim(int,int)', 'checks_finish(bigint,int,text,text)', 'checks_free_ok()', 'checks_release_overdue()', 'checks_release_all_held(int)',
+    'checks_claim(int,int)', 'checks_finish(bigint,int,text,text,boolean)', 'checks_free_ok()', 'checks_release_overdue()', 'checks_release_all_held(int)',
     'checks_backfill(int)', 'claude_reserve(text)']) f
   where has_function_privilege('anon', 'public.' || f, 'execute') or has_function_privilege('authenticated', 'public.' || f, 'execute')
      or not has_function_privilege('service_role', 'public.' || f, 'execute')), null, 'clients_cannot_call: only the service');

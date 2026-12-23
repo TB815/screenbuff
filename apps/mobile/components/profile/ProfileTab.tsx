@@ -1,6 +1,9 @@
 import { imageUrl } from "@screenbuff/catalog";
 import {
+  autoBlurred,
+  clearAutoSpoiler,
   heldNotes,
+  isBlurred,
   isHeld,
   mutedMatch,
   watchedLabel,
@@ -11,6 +14,7 @@ import { Body, Button, EmptyState, Heading, Poster, ReviewCard } from "@screenbu
 import { useRouter } from "expo-router";
 import { useState } from "react";
 import { XStack, YStack } from "tamagui";
+import { supabase } from "../../lib/supabase";
 import { titleLink } from "../../lib/titleLink";
 import { ReportFlow, useMutedWords, type ReportSubject } from "../safety";
 import { ShareButton } from "../ShareButton";
@@ -79,7 +83,7 @@ export function ProfileTab({
   signedIn: boolean;
   favorites: { movie: TitleCard[]; tv: TitleCard[] };
   reviews: DiaryEntry[];
-  /** Someone was muted or blocked: load the profile again. */
+  /** Someone was muted or blocked, or a review was uncovered: load the profile again. */
   onChanged: () => void;
 }) {
   const router = useRouter();
@@ -128,7 +132,15 @@ export function ProfileTab({
                 date={watchedLabel(r.watched_on)}
                 rating={r.rating}
                 text={r.review ?? ""}
-                spoiler={r.contains_spoilers}
+                spoiler={isBlurred(r)}
+                onNotSpoiler={
+                  isSelf && autoBlurred(r)
+                    ? async () => {
+                        await clearAutoSpoiler(supabase(), r.id);
+                        onChanged();
+                      }
+                    : undefined
+                }
                 imported={r.source === "import"}
                 href={isHeld(r.held) ? undefined : `/review/${r.id}`}
                 onOpen={() => router.push(`/review/${r.id}`)}

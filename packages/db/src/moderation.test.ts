@@ -11,8 +11,10 @@ import {
   checkReasonLabel,
   checksUsageLine,
   decideCheck,
+  claudeNoteLine,
   getCase,
   getChecksStatus,
+  getQueue,
   getRecent,
   hiddenByCheckLines,
   STAFF_FAILED,
@@ -151,6 +153,21 @@ describe("automatic checks", () => {
       "review:5",
     );
     expect(hiddenByCheckLines(without)).toEqual([]);
+  });
+  it("shows Claude's note in the queue and the case, and nothing where there is none", async () => {
+    const row = { case_key: "review:5", target_kind: "review", score: 80 };
+    const rows = [{ ...row, claude_note: "Looks like an ad." }, { ...row, claude_note: null }, row];
+    const queue = await getQueue(fake({ mod_queue: { data: rows } }).client);
+    expect(queue.map((c) => claudeNoteLine(c.claudeNote))).toEqual([
+      "Claude thinks: Looks like an ad.",
+      null,
+      null,
+    ]);
+    const data = { ...base, target: { case_key: "review:5", kind: "review", id: "5" } };
+    const triage = { note: "Looks like an ad.", severity: 40 };
+    const found = await getCase(fake({ mod_case: { data: { ...data, triage } } }).client, "x");
+    expect(claudeNoteLine(found.claudeNote)).toBe("Claude thinks: Looks like an ad.");
+    expect((await getCase(fake({ mod_case: { data } }).client, "x")).claudeNote).toBeNull();
   });
   it("says which part of a reported profile a check has hidden, with no extra read", async () => {
     const data = {
