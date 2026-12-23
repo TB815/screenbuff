@@ -770,6 +770,13 @@ insert into public.claude_usage (day, calls) values
   (date_trunc('month', now() at time zone 'utc')::date, 5), (date_trunc('month', now() at time zone 'utc')::date - 1, 900);
 update public.check_settings set claude_daily_limit = 50, claude_monthly_limit = 6;
 select is((select string_agg(public.claude_reserve('unclear')::text, ',') from generate_series(1, 2)), 'true,false', 'monthly_cap_stops');
+delete from public.claude_usage;
+update public.check_settings set claude_monthly_limit = 10;
+select is((select string_agg(public.claude_reserve('spoiler')::text, ',') from generate_series(1, 9)), repeat('true,', 8) || 'false',
+  'monthly_cap_keeps_a_share_for_unclear: a fifth, as each day (10 of 50)');
+select is((select string_agg(public.claude_reserve('unclear')::text, ',') from generate_series(1, 3)), 'true,true,false',
+  'monthly_cap_keeps_a_share_for_unclear: which they can use');
+update public.claude_usage set calls = 6;
 select public.cr_as(4);
 select is((select string_agg(k, ',' order by k) from jsonb_object_keys(public.mod_checks_status()) k),
   'claude_daily_limit,claude_enabled,claude_month,claude_monthly_limit,claude_today,delayed,waiting', 'mod_checks_status: what it says');
@@ -830,9 +837,11 @@ select throws_ok($$select * from public.claude_usage$$, '42501', null, 'clients_
 reset role;
 select is((select string_agg(f, ', ') from unnest(array[
     'checks_claim(int,int)', 'checks_finish(bigint,int,text,text,boolean)', 'checks_free_ok()', 'checks_release_overdue()', 'checks_release_all_held(int)',
-    'checks_backfill(int)', 'claude_reserve(text)']) f
+    'checks_backfill(int)']) f
   where has_function_privilege('anon', 'public.' || f, 'execute') or has_function_privilege('authenticated', 'public.' || f, 'execute')
      or not has_function_privilege('service_role', 'public.' || f, 'execute')), null, 'clients_cannot_call: only the service');
+select is((select string_agg(r, ', ') from unnest(array['anon', 'authenticated', 'service_role']) r
+  where has_function_privilege(r, 'public.claude_reserve(text)', 'execute')), null, 'claude_reserve: nobody can take a call without writing it down');
 select is((select count(*)::int from pg_proc p
   where p.pronamespace = 'public'::regnamespace
     and p.proname in ('check_body', 'check_context', 'check_report_reason', 'report_text', 'mod_removal_notice', 'check_lock', 'check_write',

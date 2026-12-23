@@ -28,6 +28,10 @@ create table public.check_settings (
   claude_enabled boolean not null default false,
   claude_daily_limit int not null default 50,
   claude_monthly_limit int not null default 1000,
+  -- The most calls about one person's words in 24 hours, for each purpose.
+  claude_person_unclear int not null default 5,
+  claude_person_spoiler int not null default 3,
+  claude_person_triage int not null default 3,
   outage_minutes int not null default 60,
   last_free_ok_at timestamptz null
 );

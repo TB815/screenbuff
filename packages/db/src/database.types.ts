@@ -171,14 +171,14 @@ isOneToOne: false
                   ]
                 },"check_settings": {
                   Row: {
-                    "claude_daily_limit": number,"claude_enabled": boolean,"claude_monthly_limit": number,"enabled": boolean,"id": boolean,"last_free_ok_at": string | null,"outage_minutes": number
+                    "claude_daily_limit": number,"claude_enabled": boolean,"claude_monthly_limit": number,"claude_person_spoiler": number,"claude_person_triage": number,"claude_person_unclear": number,"enabled": boolean,"id": boolean,"last_free_ok_at": string | null,"outage_minutes": number
                   }
                   ComputedFields: never
                   Insert: {
-                    "claude_daily_limit"?: number,"claude_enabled"?: boolean,"claude_monthly_limit"?: number,"enabled"?: boolean,"id"?: boolean,"last_free_ok_at"?: string | null,"outage_minutes"?: number
+                    "claude_daily_limit"?: number,"claude_enabled"?: boolean,"claude_monthly_limit"?: number,"claude_person_spoiler"?: number,"claude_person_triage"?: number,"claude_person_unclear"?: number,"enabled"?: boolean,"id"?: boolean,"last_free_ok_at"?: string | null,"outage_minutes"?: number
                   }
                   Update: {
-                    "claude_daily_limit"?: number,"claude_enabled"?: boolean,"claude_monthly_limit"?: number,"enabled"?: boolean,"id"?: boolean,"last_free_ok_at"?: string | null,"outage_minutes"?: number
+                    "claude_daily_limit"?: number,"claude_enabled"?: boolean,"claude_monthly_limit"?: number,"claude_person_spoiler"?: number,"claude_person_triage"?: number,"claude_person_unclear"?: number,"enabled"?: boolean,"id"?: boolean,"last_free_ok_at"?: string | null,"outage_minutes"?: number
                   }
                   Relationships: [
                     
@@ -1585,6 +1585,9 @@ isOneToOne: false
         isOneToOne: true
         isSetofReturn: false
       } },
+"claude_person_ok":
+{ Args: { "p_purpose": string,"p_user": string }; Returns: boolean
+                           },
 "claude_reserve":
 { Args: { "p_purpose": string }; Returns: boolean
                            },
@@ -1985,7 +1988,7 @@ isOneToOne: false
 { Args: { "p_item": number }; Returns: undefined
                            },
 "spoiler_cleared":
-{ Args: { "p_log_id": number,"p_text": string,"p_user": string }; Returns: undefined
+{ Args: { "p_log_id": number,"p_text": string }; Returns: undefined
                            },
 "spoiler_worth_asking":
 { Args: { "p_check": Omit<Database["public"]['Tables']["content_checks"]['Row'], Database["public"]['Tables']["content_checks"]['ComputedFields']> }; Returns: boolean

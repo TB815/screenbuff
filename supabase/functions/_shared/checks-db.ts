@@ -30,7 +30,7 @@ type TriageRow = {
   year?: number;
   type?: "movie" | "tv";
   reasons: string[];
-  notes: string[];
+  reports: number;
 };
 
 export function checksDb(sb: SupabaseClient): ChecksDb {
@@ -105,7 +105,7 @@ export function checksDb(sb: SupabaseClient): ChecksDb {
         year: row.year,
         titleType: row.type,
         reasons: row.reasons,
-        notes: row.notes,
+        reports: row.reports,
       };
     },
     async triageSave(caseKey, hash, severity, note) {

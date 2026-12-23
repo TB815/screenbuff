@@ -733,10 +733,10 @@ begin
 end;
 $$;
 
--- May Claude be called once, now? Yes also counts the call, so ask right before each call and never
--- call without a yes. For a post's safety check, ask only about one handed out as 'needs_claude'.
--- Purposes: 'unclear', 'spoiler', 'triage'. The last 10 calls of a day are kept
--- for unclear posts.
+-- May Claude be called once, now? Yes also counts the call. Internal: the service asks through functions
+-- that also write down what the call is about (checks_ask_claude, checks_triage_next).
+-- Purposes: 'unclear', 'spoiler', 'triage'. The last 10 calls of a day are kept for unclear posts, and the
+-- same share of the month's (10 of 50 a day: the last 200 of 1,000).
 create function public.claude_reserve(p_purpose text) returns boolean
 language plpgsql
 security definer
@@ -747,6 +747,7 @@ declare
   v_today date;
   v_day_calls int;
   v_month_calls int;
+  v_kept int := case when p_purpose = 'unclear' then 0 else 10 end;
 begin
   -- The lock makes callers take turns, so two of them can't both take the last call.
   select s.* into v_settings from public.check_settings s for update;
@@ -758,8 +759,9 @@ begin
     into v_day_calls, v_month_calls
   from public.claude_usage u
   where u.day >= date_trunc('month', v_today)::date;
-  if v_month_calls >= v_settings.claude_monthly_limit
-     or v_day_calls >= v_settings.claude_daily_limit - (case when p_purpose = 'unclear' then 0 else 10 end) then
+  if v_day_calls >= v_settings.claude_daily_limit - v_kept
+     or v_month_calls >= v_settings.claude_monthly_limit
+          - ceil(v_settings.claude_monthly_limit * v_kept / greatest(v_settings.claude_daily_limit, 1)::numeric) then
     return false;
   end if;
   insert into public.claude_usage as u (day, calls) values (v_today, 1)
@@ -1628,8 +1630,7 @@ revoke execute on function
   public.checks_free_ok(),
   public.checks_release_overdue(),
   public.checks_release_all_held(int),
-  public.checks_backfill(int),
-  public.claude_reserve(text)
+  public.checks_backfill(int)
   from public, anon, authenticated;
 grant execute on function
   public.checks_claim(int, int),
@@ -1637,9 +1638,10 @@ grant execute on function
   public.checks_free_ok(),
   public.checks_release_overdue(),
   public.checks_release_all_held(int),
-  public.checks_backfill(int),
-  public.claude_reserve(text)
+  public.checks_backfill(int)
   to service_role;
+-- Not even the service: only through the functions that write down what a call was about.
+revoke execute on function public.claude_reserve(text) from public, anon, authenticated, service_role;
 
 -- Staff: signed-in people can call these, and each one checks is_staff() first.
 revoke execute on function

@@ -162,7 +162,8 @@ export type ClaudeTurn =
   | { ask: true }
   | {
       ask: false;
-      /** stale: the text changed. used: asked before, see answer. skip: no need. limit: off or used up. */
+      /** stale: the text changed. used: asked before, see answer. skip: not for this text, or its
+       * writer had their share for today; others go on. limit: off or used up, for everyone. */
       why: "stale" | "used" | "skip" | "limit";
       /** For "used": {outcome, reason} for unclear, {spoiler} for spoiler, null if nothing came back. */
       answer: unknown;

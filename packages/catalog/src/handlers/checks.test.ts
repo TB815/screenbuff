@@ -787,6 +787,22 @@ describe("spoilers", () => {
     expect(db.triageNext).not.toHaveBeenCalled();
   });
 
+  it("person_limit: one person's share used up sends theirs to staff and stops nobody else", async () => {
+    const unclear = { kind: "comment", hasLink: true, status: "needs_claude" } as const;
+    const { db } = fakeDb([claimed(unclear), claimed({ ...unclear, id: 2 }), claimed({ id: 3 })], {
+      askClaude: async (id) =>
+        id === 1 ? { ask: false, why: "skip", answer: null } : { ask: true },
+      triageNext: vi.fn(async () => null),
+    });
+    const judge = claudeFake();
+    await handleChecks({ db, moderator: moderator(), judge, now }, BUDGET, { triage: true });
+    expect(db.finish).toHaveBeenCalledWith(1, 1, "staff", "spam");
+    expect(db.finish).toHaveBeenCalledWith(2, 1, "approve", null);
+    expect(db.finish).toHaveBeenCalledWith(3, 1, "approve", null, false);
+    expect(judge.judge).toHaveBeenCalledTimes(1);
+    expect(db.triageNext).toHaveBeenCalled();
+  });
+
   it("a failed first question means no second one for anybody", async () => {
     const { db } = fakeDb([
       claimed({ hasLink: true, status: "needs_claude" }),
@@ -849,7 +865,7 @@ describe("triage", () => {
     year: 1995,
     titleType: "movie",
     reasons: ["spam"],
-    notes: ["a comment"],
+    reports: 2,
   });
   /** Hands out n cases, once each. */
   const cases = (n: number) => {

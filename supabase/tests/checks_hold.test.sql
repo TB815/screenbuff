@@ -57,6 +57,8 @@ grant execute on function public.ch_n(uuid, text) to authenticated, anon;
 -- ---------------------------------------------------------------- off_changes_nothing
 select is((select row(enabled, claude_enabled, claude_daily_limit, claude_monthly_limit, outage_minutes)::text from public.check_settings),
   row(false, false, 50, 1000, 60)::text, 'off_changes_nothing: everything starts switched off, with low limits');
+select is((select row(claude_person_unclear, claude_person_spoiler, claude_person_triage)::text from public.check_settings),
+  row(5, 3, 3)::text, 'person_limit: and low limits for one person');
 select throws_ok($$insert into public.check_settings default values$$, '23505', null, 'off_changes_nothing: there is one settings row');
 
 -- A check on a thing, as the table owner sees it.

@@ -1,11 +1,11 @@
-// Proves that Claude's spending caps hold when several database connections ask at the same moment.
+// Proves that Claude's spending caps, and the limits for one person, hold when several database connections ask at the same moment.
 // The normal database tests can't show this, because they all run in one connection.
 //
 //   node scripts/check-claude-caps.mjs
 //
 // Local database only: it runs psql inside the local Supabase container, takes no address, and stops
-// if Docker points at another computer. Nothing is sent to Claude; claude_reserve() only counts.
-// Settings and counts are put back afterwards, also after an error or Ctrl+C. Exits with 1 if a cap was
+// if Docker points at another computer. Nothing is sent to Claude; these functions
+// only count. It makes one test account and removes it. Settings and counts are put back afterwards, also after an error or Ctrl+C. Exits with 1 if a cap was
 // broken or anything went wrong.
 import { execFileSync, spawn } from "node:child_process";
 import console from "node:console";
@@ -98,6 +98,30 @@ async function burst(what, limit) {
   report(what, ok, `${answers.length} asks, limit ${limit}, ${yes} yes, ${total} counted`);
 }
 
+// One person with `count` posts waiting for Claude, leased so that nothing else picks them up. Returns the
+// question to ask about each.
+const PERSON = "c8000000-0000-4000-8000-000000000001";
+async function onePerson(count) {
+  await setUp(1000, 1000, 0);
+  return psql(`begin;
+    update public.check_settings set claude_person_unclear = 5;
+    delete from auth.users where id = '${PERSON}';
+    insert into auth.users (id, instance_id, aud, role, email, raw_app_meta_data, raw_user_meta_data, created_at, updated_at)
+      values ('${PERSON}', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated',
+              'claude-caps@example.test', '{}', '{}', now(), now());
+    set local request.jwt.claims = '{"sub": "${PERSON}", "role": "authenticated"}';
+    insert into public.logs (user_id, title_id, kind, rating, review)
+      select '${PERSON}', (select id from public.titles where media_type = 'movie' order by id limit 1), 'movie', 4, 'Caps ' || n
+      from generate_series(1, ${count}) n;
+    update public.content_checks set status = 'needs_claude', reason = 'spam', lease_until = now() + interval '1 hour'
+      where user_id = '${PERSON}';
+    select format('select public.checks_ask_claude(%s, %s, ''unclear'');', id, version)
+      from public.content_checks where user_id = '${PERSON}' order by id;
+    commit;`);
+}
+const asked = async () =>
+  Number((await psql(`select count(*) from public.claude_asked where user_id = '${PERSON}';`))[0]);
+
 const [settings] = await psql("select to_json(s) from public.check_settings s;");
 const [usage] = await psql(
   "select coalesce(json_agg(u), '[]'::json)::jsonb::text from public.claude_usage u;",
@@ -113,8 +137,10 @@ function restore() {
      begin;
      update public.check_settings s
        set enabled = o.enabled, claude_enabled = o.claude_enabled,
-           claude_daily_limit = o.claude_daily_limit, claude_monthly_limit = o.claude_monthly_limit
+           claude_daily_limit = o.claude_daily_limit, claude_monthly_limit = o.claude_monthly_limit,
+           claude_person_unclear = o.claude_person_unclear
        from json_populate_record(null::public.check_settings, $json$${settings}$json$) o;
+     delete from auth.users where id = '${PERSON}';
      delete from public.claude_usage;
      insert into public.claude_usage
        select * from json_populate_recordset(null::public.claude_usage, $json$${usage}$json$);
@@ -162,6 +188,40 @@ try {
   await burst("daily limit", 37);
   await setUp(1000, 23, 0);
   await burst("monthly limit", 23);
+
+  // The month's last fifth (10 of 50 a day, so 5 of 25) is only for unclear posts.
+  await setUp(50, 25, 0);
+  const others = await psql("select public.claude_reserve('spoiler');\n".repeat(25));
+  const unclear = await psql("select public.claude_reserve('unclear');\n".repeat(10));
+  const yes = (answers) => answers.filter((a) => a === "t").length;
+  report(
+    "monthly share for unclear posts",
+    yes(others) === 20 && yes(unclear) === 5,
+    `others got ${yes(others)} of 25, unclear posts the last ${yes(unclear)}`,
+  );
+
+  // One person, one call left: the second session has to wait for the first, and is then told no.
+  const ask = await onePerson(6);
+  await psql(ask.slice(0, 4).join("\n"));
+  const [[first], [second]] = await all([
+    psql(`begin; ${ask[4]} select pg_sleep(2); commit;`),
+    sleep(700).then(() => psql(ask[5])),
+  ]);
+  report(
+    "one person's last call, two at once",
+    JSON.parse(first).ask && JSON.parse(second).why === "skip" && (await asked()) === 5,
+    `first ${first}, second ${second}, ${await asked()} written down`,
+  );
+
+  // One person, twelve posts, all at once.
+  const answers = (await all((await onePerson(12)).map((q) => psql(q)))).flat().map(JSON.parse);
+  const granted = answers.filter((a) => a.ask).length;
+  const skipped = answers.filter((a) => a.why === "skip").length;
+  report(
+    "one person's limit",
+    granted === 5 && skipped === 7 && (await asked()) === 5 && (await counted()) === 5,
+    `12 asks, ${granted} yes, ${skipped} skipped, ${await counted()} counted`,
+  );
 } catch (error) {
   failed = true;
   if (!stopping) console.error(`FAILED ${error.message}`);

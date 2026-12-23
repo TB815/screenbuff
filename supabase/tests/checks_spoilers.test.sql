@@ -69,7 +69,9 @@ create function public.sp_state(p_k text) returns text language sql stable as $$
   select concat_ws('/', coalesce(review, '-'), spoiler_auto, contains_spoilers) from public.logs where id = public.sp_id(p_k) $$;
 create function public.sp_calls() returns int language sql stable as $$ select coalesce(sum(calls), 0)::int from public.claude_usage $$;
 
-update public.check_settings set enabled = true, claude_enabled = true, claude_daily_limit = 1000, last_free_ok_at = now();
+-- Room for all of ann's reviews below. The limits for one person have their own tests at the end.
+update public.check_settings set enabled = true, claude_enabled = true, claude_daily_limit = 1000, last_free_ok_at = now(),
+  claude_person_unclear = 1000, claude_person_spoiler = 1000, claude_person_triage = 1000;
 
 -- ---------------------------------------------------------------- auto_blur_shows_author_button
 select public.sp_review('r', 'SP he was dead');
@@ -144,7 +146,7 @@ select is(public.sp_state('r'), 'SP other words/f/f', 'own mark: and that is rem
 select public.sp_review('own', 'SP marked by its author', 'm1', true);
 select is(public.sp_ask('own') ->> 'why', 'skip', 'already marked: not asked');
 select public.sp_edit('own', 'SP marked by its author', false);
-select is(public.sp_ask('own') -> 'answer' ->> 'cleared', 'true', 'own mark: taken off while it waits counts too');
+select is(public.sp_ask('own') ->> 'ask', 'true', 'own mark: taken off when we never blurred it, so it is read like any other');
 
 -- Restored by staff: as it was.
 select public.sp_review('rm', 'SP removed later');
@@ -287,8 +289,8 @@ create temp table n1 as select public.sp_calls() as n;
 create temp table next1 as select public.checks_triage_next() as j;
 select is((select j - 'hash' from next1), jsonb_build_object('case_key', (select key from k), 'kind', 'review', 'text', 'SP reported words',
     'title_name', (select name from public.titles where id = public.sp_id('m1')), 'year', extract(year from current_date - 30)::int, 'type', 'movie',
-    'reasons', jsonb_build_array('harassment'), 'notes', jsonb_build_array('SP note by @sp_bob')),
-  'triage: the text, its kind, the title, the reasons and the comments; nobody''s name or id');
+    'reasons', jsonb_build_array('harassment'), 'reports', 1),
+  'triage: the text, its kind, the title, the reasons and how many reports; no comments, names or ids');
 select is(public.sp_calls(), (select n + 1 from n1), 'triage: counted');
 select is(public.checks_triage_next(), null, 'triage: one call for a case');
 select public.sp_report(3, 'review', public.sp_id('never')::text, 'spam', 'SP me too');
@@ -333,7 +335,17 @@ update public.reports set created_at = created_at + interval '1 second' where re
 select is(public.sp_queue((select key from k)), '65/-', 'triage: a note about older words doesn''t count');
 create temp table next2 as select public.checks_triage_next() as j;
 select is((select j ->> 'text' from next2), 'SP changed words', 'triage: new words are judged again');
-select is((select max(char_length(x)) from next2, jsonb_array_elements_text(j -> 'notes') x), 300, 'triage: long comments are cut');
+select is((select j -> 'reports' from next2), '2'::jsonb, 'triage: how many reports');
+select is((select j::text ~ 'zzz|SP note' from next2), false, 'triage: what reporters wrote isn''t sent');
+select public.checks_triage_save(j ->> 'case_key', j ->> 'hash', 20, 'SP about the new words') from next2;
+select is(public.sp_queue((select key from k)), '71/SP about the new words', 'triage: the new words get their own note');
+update public.reports set created_at = created_at - interval '2 seconds' where reporter_id = public.sp_uid(3);
+select is(public.sp_queue((select key from k)), '95/SP looks serious', 'triage: words changed back find their earlier note');
+select public.sp_as(4);
+select is(public.mod_case((select key from k)) -> 'triage' ->> 'note', 'SP looks serious', 'triage: on the case too');
+select public.sp_as(null);
+select is(public.checks_triage_next(), null, 'triage: and are not judged again');
+update public.reports set created_at = created_at + interval '2 seconds' where reporter_id = public.sp_uid(3);
 select is(public.checks_triage_next(), null, 'triage: once');
 
 -- A profile: the name and bio, never the username. Nothing to read: no call.
@@ -360,13 +372,123 @@ select is((select count(*)::int from public.claude_asked where purpose = 'triage
 update public.check_settings set enabled = true;
 select isnt(public.checks_triage_next(), null, 'triage: later it is asked');
 
+-- ---------------------------------------------------------------- at_risk_first
+delete from public.reports;
+delete from public.case_triage;
+delete from public.content_checks;
+create function public.sp_by(p_k text, p_user int, p_text text) returns void language plpgsql as $$
+declare v_id bigint;
+begin
+  perform public.sp_as(p_user);
+  insert into public.logs (user_id, title_id, kind, rating, review) values (public.sp_uid(p_user), public.sp_id('m1'), 'movie', 4, p_text) returning id into v_id;
+  insert into pg_temp.sp values (p_k, v_id);
+  perform public.sp_as(null);
+end $$;
+create function public.sp_order() returns text language plpgsql as $$
+declare v text;
+begin
+  perform public.sp_as(4);
+  select string_agg(coalesce(s.k, q.case_key), ',' order by q.ordinality) into v
+  from public.mod_queue() with ordinality q
+  left join public.content_checks c on q.case_key = 'check:' || c.id
+  left join pg_temp.sp s on s.id = coalesce(c.log_id, nullif(split_part(q.case_key, ':', 2), '')::bigint) and s.k like 'q%';
+  perform public.sp_as(null);
+  return v;
+end $$;
+select public.sp_by('q_ill', 1, 'SP illegal'), public.sp_by('q_risk', 1, 'SP risk'), public.sp_by('q_support', 1, 'SP support'), public.sp_by('q_check', 1, 'SP check');
+select public.sp_fin('q_ill', 'approve'), public.sp_fin('q_risk', 'approve'), public.sp_fin('q_support', 'approve'), public.sp_fin('q_check', 'staff', 'risk');
+select public.sp_report(2, 'review', public.sp_id('q_ill')::text, 'illegal');
+select public.sp_report(3, 'review', public.sp_id('q_ill')::text, 'illegal');
+insert into public.case_triage (case_key, user_id, text_hash, note, severity)
+  values ('review:' || public.sp_id('q_ill'), public.sp_uid(1), public.text_hash('SP illegal'), 'SP top', 100);
+select public.sp_report(2, 'review', public.sp_id('q_risk')::text, 'self_harm');
+select is(public.sp_queue('review:' || public.sp_id('q_ill')), '135/SP top', 'at_risk_first: the highest other case, with the whole boost');
+select is(public.sp_order(), 'q_check,q_risk,q_ill', 'at_risk_first: a report and a check about someone at risk both come before it');
+select public.sp_report(3, 'review', public.sp_id('q_risk')::text, 'illegal');
+select is(public.sp_order(), 'q_risk,q_check,q_ill', 'at_risk_first: also when another report gives a heavier reason');
+-- Reported for something light, while its check says its author may be at risk.
+select public.sp_report(2, 'review', public.sp_id('q_support')::text, 'other');
+update public.content_checks set status = 'needs_staff', reason = 'risk' where log_id = public.sp_id('q_support');
+select is(public.sp_order(), 'q_risk,q_support,q_check,q_support,q_ill', 'at_risk_first: a reported post whose check says so too');
+-- A profile, by the check of its bio.
+delete from public.reports;
+delete from public.content_checks where log_id in (public.sp_id('q_support'), public.sp_id('q_check'));
+select public.sp_report(2, 'review', public.sp_id('q_ill')::text, 'illegal');
+select public.sp_as(1);
+update public.profiles set bio = 'SP sad bio' where id = public.sp_uid(1);
+select public.sp_report(2, 'profile', 'sp_ann', 'other');
+select public.checks_finish(id, version, 'staff', 'risk') from public.content_checks where user_id = public.sp_uid(1) and kind = 'bio';
+select public.sp_as(4);
+select is((select max(ordinality) from public.mod_queue() with ordinality q where case_key like 'check:%' or case_key like 'profile:%'), 2::bigint, 'at_risk_first: a profile whose bio says so');
+select public.sp_as(null);
+
+-- ---------------------------------------------------------------- person_limit: one person can't use up everyone's calls
+delete from public.reports;
+delete from public.content_checks;
+delete from public.claude_asked;
+delete from public.claude_usage;
+update public.check_settings set claude_person_unclear = 5, claude_person_spoiler = 3, claude_person_triage = 3, claude_monthly_limit = 1000;
+create function public.sp_try(p_user int, p_text text, p_purpose text) returns text language plpgsql as $$
+declare v text;
+begin
+  delete from pg_temp.sp where k = 'try';
+  perform public.sp_by('try', p_user, p_text);
+  if p_purpose = 'unclear' then perform public.sp_fin('try', 'claude', 'spam'); end if;
+  v := public.sp_ask('try', p_purpose)::text;
+  -- Posted, asked about, and deleted again.
+  delete from public.logs where id = public.sp_id('try');
+  return coalesce(v::jsonb ->> 'why', 'ask');
+end $$;
+select is((select string_agg(public.sp_try(1, 'SP s' || n, 'spoiler'), ',') from generate_series(1, 5) n), 'ask,ask,ask,skip,skip',
+  'person_limit: three spoiler checks a day; deleting and posting again doesn''t help');
+select is(public.sp_calls(), 3, 'person_limit: nothing more is counted');
+select is(public.sp_try(2, 'SP bob', 'spoiler'), 'ask', 'person_limit: someone else goes on');
+select public.sp_by('ed', 1, 'SP edited 0');
+select public.sp_edit('ed', 'SP edited ' || n), public.sp_ask('ed') from generate_series(1, 10) n;
+select is(public.sp_ask('ed'), '{"ask": false, "why": "skip", "answer": null}'::jsonb, 'person_limit: nor does editing');
+select public.sp_fin('ed', 'approve');
+select is(public.sp_state('ed'), 'SP edited 10/f/f', 'person_limit: the review is shown, unblurred');
+select is((select string_agg(public.sp_try(1, 'SP u' || n, 'unclear'), ',') from generate_series(1, 7) n), 'ask,ask,ask,ask,ask,skip,skip',
+  'person_limit: five unclear posts a day, counted apart');
+select is(public.sp_try(2, 'SP bob too', 'unclear'), 'ask', 'person_limit: someone else''s unclear post goes on');
+update public.claude_asked set asked_at = now() - interval '24 hours' where user_id = public.sp_uid(1);
+select is(public.sp_try(1, 'SP next day', 'spoiler') || public.sp_try(1, 'SP next day too', 'unclear'), 'askask', 'person_limit: over the last 24 hours');
+
+-- Reports about ann's posts, and one about bob's that came last.
+select public.sp_by('t' || n, 1, 'SP triage ' || n) from generate_series(1, 5) n;
+select public.sp_by('tb', 2, 'SP triage bob');
+select public.sp_fin(k, 'approve') from sp where k ~ '^t[1-5b]$';
+select public.sp_report(3, 'review', public.sp_id('t' || n)::text, 'spam') from generate_series(1, 5) n;
+select public.sp_report(3, 'review', public.sp_id('tb')::text, 'spam');
+create temp table got (n int, words text);
+do $$ begin for i in 1..5 loop insert into got values (i, public.checks_triage_next() ->> 'text'); end loop; end $$;
+select is((select string_agg(coalesce(words, '-'), ',' order by n) from got), 'SP triage 1,SP triage 2,SP triage 3,SP triage bob,-',
+  'person_limit: three cases about one author, then the next author''s, and none twice');
+update public.claude_asked set asked_at = now() - interval '24 hours' where user_id = public.sp_uid(1);
+select is(public.checks_triage_next() ->> 'text', 'SP triage 4', 'person_limit: the rest come up the next day');
+delete from auth.users where id = public.sp_uid(1);
+select is((select count(*)::int from public.claude_asked where user_id = public.sp_uid(1)), 0, 'person_limit: gone with the account');
+
+-- ---------------------------------------------------------------- the service can still ask, but only this way
+select public.sp_by('svc', 2, 'SP service');
+select public.sp_by('svct', 2, 'SP service triage');
+select public.sp_fin('svct', 'approve');
+select public.sp_report(3, 'review', public.sp_id('svct')::text, 'spam');
+create temp table svc as select id, version from public.content_checks where log_id = public.sp_id('svc');
+grant select on svc to service_role;
+set local role service_role;
+select is((select public.checks_ask_claude(id, version, 'spoiler') ->> 'ask' from svc), 'true', 'service: asks through the function that writes it down');
+select isnt(public.checks_triage_next(), null, 'service: also about reports');
+select throws_ok($$select public.claude_reserve('unclear')$$, '42501', null, 'service: can''t take a call directly');
+reset role;
+
 -- ---------------------------------------------------------------- who may call what
 select is((select string_agg(f, ', ') from unnest(array[
     'checks_ask_claude(bigint,int,text)', 'checks_finish(bigint,int,text,text,boolean)', 'checks_triage_next()', 'checks_triage_save(text,text,int,text)']) f
   where has_function_privilege('anon', 'public.' || f, 'execute') or has_function_privilege('authenticated', 'public.' || f, 'execute')
      or not has_function_privilege('service_role', 'public.' || f, 'execute')), null, 'clients_cannot_call: only the service');
 select is((select string_agg(f, ', ') from unnest(array[
-    'text_hash(text)', 'case_text(text,jsonb)', 'spoiler_cleared(bigint,uuid,text)', 'spoiler_worth_asking(public.content_checks)',
+    'text_hash(text)', 'case_text(text,jsonb)', 'spoiler_cleared(bigint,text)', 'claude_person_ok(uuid,text)', 'spoiler_worth_asking(public.content_checks)',
     'logs_text_spoiler()', 'logs_spoiler_choice()']) f
   where has_function_privilege('anon', 'public.' || f, 'execute') or has_function_privilege('authenticated', 'public.' || f, 'execute')), null, 'internal functions: nobody');
 select is(has_function_privilege('anon', 'public.clear_auto_spoiler(bigint)', 'execute'), false, 'clear: not for visitors');

@@ -9,9 +9,10 @@
 --    queue. It never closes, hides or sends anything.
 --  * claude_asked is what keeps this within budget: every call is written down there, in the same
 --    transaction as claude_reserve and before it is made, for exactly those words. The same words are
---    never asked about again for the same purpose, also after a crash or an edit and an edit back.
+--    never asked about again for the same purpose, also after a crash or an edit and an edit back. The
+--    rows outlive the post, so one person's calls in 24 hours can be counted and limited too.
 --
--- Lock order: the post, its check (check_lock), then claude_asked, then check_settings.
+-- Lock order: the post, its check (check_lock), then check_settings, then claude_asked.
 --
 -- Backward-compatible: a column and two tables, one more optional argument for checks_finish, and
 -- mod_queue returns one more column. feed and title_reviews say "contains_spoilers" for either mark, so
@@ -24,7 +25,8 @@
 alter table public.logs add column spoiler_auto boolean not null default false;
 
 -- Every question Claude was asked: about what (the check's or case's key), why, and a fingerprint of the
--- words. answer stays null when none came. For a spoiler it is {"spoiler": true or false}, and
+-- words. Every row is one call, and deleting the post leaves it here (claude_person_ok counts them).
+-- answer stays null when none came. For a spoiler it is {"spoiler": true or false}, and
 -- {"spoiler": false, "cleared": true} once the author said it isn't one.
 create table public.claude_asked (
   target_key text not null,
@@ -36,16 +38,17 @@ create table public.claude_asked (
   asked_at timestamptz not null default now(),
   primary key (target_key, purpose, text_hash)
 );
-create index claude_asked_user_idx on public.claude_asked (user_id);
+create index claude_asked_user_idx on public.claude_asked (user_id, purpose, asked_at);
 
--- What Claude thought of a report case. It counts only while the case is about those same words.
+-- What Claude thought of a report case, for the words it read. It counts while the case is about those.
 create table public.case_triage (
-  case_key text primary key,
+  case_key text not null,
   user_id uuid not null references public.profiles (id) on delete cascade,
   text_hash text not null,
   note text not null constraint case_triage_note_length check (char_length(note) <= 300),
   severity int not null constraint case_triage_severity check (severity between 0 and 100),
-  updated_at timestamptz not null default now()
+  updated_at timestamptz not null default now(),
+  primary key (case_key, text_hash)
 );
 create index case_triage_user_idx on public.case_triage (user_id);
 
@@ -96,15 +99,36 @@ as $$
   ), false)
 $$;
 
--- Remembers that the author says these words give nothing away.
-create function public.spoiler_cleared(p_log_id bigint, p_user uuid, p_text text) returns void
+-- Remembers that the author says these words, which we blurred, give nothing away.
+create function public.spoiler_cleared(p_log_id bigint, p_text text) returns void
 language sql
 security definer
 set search_path = ''
 as $$
-  insert into public.claude_asked as a (target_key, purpose, text_hash, user_id, answer)
-  values ('review:' || p_log_id, 'spoiler', public.text_hash(p_text), p_user, '{"spoiler": false, "cleared": true}')
-  on conflict (target_key, purpose, text_hash) do update set answer = excluded.answer
+  update public.claude_asked a set answer = '{"spoiler": false, "cleared": true}'
+    where a.target_key = 'review:' || p_log_id and a.purpose = 'spoiler' and a.text_hash = public.text_hash(p_text)
+$$;
+
+-- Has this person's share of Claude's calls in the last 24 hours room for one more? Counted from what
+-- was written down, so deleting and posting again changes nothing. It takes the lock that claude_reserve
+-- takes, and keeps it until the call is written down, so two runs can't both take a person's last one.
+create function public.claude_person_ok(p_user uuid, p_purpose text) returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_limit int;
+begin
+  select case p_purpose when 'unclear' then s.claude_person_unclear when 'spoiler' then s.claude_person_spoiler
+                        when 'triage' then s.claude_person_triage end
+    into v_limit
+  from public.check_settings s for update;
+  return coalesce((
+    select count(*) < v_limit from public.claude_asked a
+    where a.user_id = p_user and a.purpose = p_purpose and a.asked_at > now() - interval '24 hours'
+  ), false);
+end;
 $$;
 
 -- ---------------------------------------------------------------- reviews
@@ -117,36 +141,25 @@ create trigger logs_set_updated_at
   when (coalesce(current_setting('screenbuff.releasing', true), '') <> 'on')
   execute function public.set_updated_at();
 
--- The author takes their own mark off without changing the words: they have decided, so ours goes too.
--- Runs before logs_text_hold (name order), so new.review is still what was typed.
+-- The author takes their own mark off a review that we blurred as well, without changing the words: they
+-- have decided, so ours goes too. Where we hadn't, there is nothing to take off or remember.
 create function public.logs_spoiler_choice() returns trigger
 language plpgsql
 security definer
 set search_path = ''
 as $$
-declare
-  v_held text;
-  v_words text;
 begin
-  if (select auth.uid()) is distinct from new.user_id then
-    return new;
+  if (select auth.uid()) is not distinct from new.user_id and new.review is not distinct from old.review then
+    perform public.spoiler_cleared(new.id, new.review);
+    new.spoiler_auto := false;
   end if;
-  v_held := public.held_text('review', new.user_id, new.id);
-  v_words := coalesce(old.review, v_held);
-  if v_words is null or (new.review is distinct from old.review and new.review is distinct from v_held) then
-    return new;
-  end if;
-  if old.spoiler_auto or coalesce((select s.enabled from public.check_settings s), false) then
-    perform public.spoiler_cleared(new.id, new.user_id, v_words);
-  end if;
-  new.spoiler_auto := false;
   return new;
 end;
 $$;
 create trigger logs_spoiler_choice
   before update of contains_spoilers on public.logs
   for each row
-  when (old.contains_spoilers and not new.contains_spoilers)
+  when (old.contains_spoilers and not new.contains_spoilers and old.spoiler_auto)
   execute function public.logs_spoiler_choice();
 
 -- Our mark belongs to the words that are public. When they change it becomes what is remembered about
@@ -198,7 +211,7 @@ begin
   if not v_auto or v_review is null then
     return;
   end if;
-  perform public.spoiler_cleared(p_log_id, uid, v_review);
+  perform public.spoiler_cleared(p_log_id, v_review);
   perform pg_catalog.set_config('screenbuff.releasing', 'on', true);
   update public.logs l set spoiler_auto = false where l.id = p_log_id;
   perform pg_catalog.set_config('screenbuff.releasing', 'off', true);
@@ -211,8 +224,9 @@ $$;
 -- call has been counted and written down: make it exactly once. Otherwise "why":
 --   stale  the text has changed, or it isn't waiting for that question
 --   used   it was asked before; "answer" is what it said then, null if nothing came back
---   skip   this text doesn't need the question
---   limit  Claude is off, or its allowance is used up. Nothing is written down.
+--   skip   not for this text: it doesn't need the question, or its writer had their share for today
+--          (claude_person_ok). Other people's texts go on.
+--   limit  Claude is off, or everyone's allowance is used up. Nothing is written down.
 -- Purposes: 'unclear' (does it break a rule?) and 'spoiler' (after it passed, before it is shown).
 create function public.checks_ask_claude(p_id bigint, p_version int, p_purpose text) returns jsonb
 language plpgsql
@@ -240,7 +254,8 @@ begin
   if found then
     return jsonb_build_object('ask', false, 'why', 'used', 'answer', v_answer);
   end if;
-  if p_purpose = 'spoiler' and not public.spoiler_worth_asking(v_check) then
+  if (p_purpose = 'spoiler' and not public.spoiler_worth_asking(v_check))
+     or not public.claude_person_ok(v_check.user_id, p_purpose) then
     return '{"ask": false, "why": "skip", "answer": null}';
   end if;
   if not public.claude_reserve(p_purpose) then
@@ -327,9 +342,9 @@ $$;
 
 -- The next report case for Claude to read, already counted and written down: ask exactly once, then
 -- answer with checks_triage_save. Null when there is none, or Claude is off or out of allowance. Each
--- case is handed out once for the words in its newest report, however many reports it gets. Only the
--- words, their kind, the title, and the reasons and comments of the reports (at most five, 300
--- characters each): nobody's name or id.
+-- case is handed out once for the words in its newest report, however many reports it gets, and cases
+-- about an author who had their share for today are passed over. Only the words, their kind, the title,
+-- the reasons and how many reports there are: no comments, and nobody's name or id.
 create function public.checks_triage_next() returns jsonb
 language plpgsql
 security definer
@@ -341,7 +356,8 @@ begin
   if not exists (select 1 from public.check_settings s where s.enabled and s.claude_enabled) then
     return null;
   end if;
-  -- One at a time: another run that is choosing now will take care of it.
+  -- One at a time (this also keeps the count for one person right): another run that is choosing now will
+  -- take care of it.
   if not pg_try_advisory_xact_lock(hashtextextended('checks_triage_next', 0)) then
     return null;
   end if;
@@ -358,7 +374,7 @@ begin
   where x.words is not null and x.key is not null and not exists (
     select 1 from public.claude_asked a
     where a.target_key = x.key and a.purpose = 'triage' and a.text_hash = public.text_hash(x.words)
-  )
+  ) and public.claude_person_ok(x.owner, 'triage')
   order by x.report_id
   limit 1;
   if not found or not public.claude_reserve('triage') then
@@ -378,7 +394,7 @@ begin
   ) || (
     select jsonb_build_object(
       'reasons', jsonb_agg(distinct r.reason),
-      'notes', coalesce(to_jsonb((array_agg(left(r.note, 300) order by r.created_at, r.id) filter (where r.note is not null))[1:5]), '[]'))
+      'reports', count(*))
     from public.reports r
     where r.status = 'open' and r.target_kind = v_case.kind and r.snapshot ->> 'id' = v_case.snap ->> 'id'
   );
@@ -408,9 +424,8 @@ begin
   end if;
   insert into public.case_triage as c (case_key, user_id, text_hash, note, severity)
   values (p_case_key, v_user, p_hash, v_note, v_severity)
-  on conflict (case_key) do update
-    set user_id = excluded.user_id, text_hash = excluded.text_hash, note = excluded.note,
-        severity = excluded.severity, updated_at = now();
+  on conflict (case_key, text_hash) do update
+    set note = excluded.note, severity = excluded.severity, updated_at = now();
   return true;
 end;
 $$;
@@ -577,7 +592,8 @@ $$;
 -- ---------------------------------------------------------------- staff
 
 -- Same as 20261220000001_checks_results.sql, plus: Claude's note, and up to 30 points for how serious it
--- thinks the case is. Both count only for the words in the newest report.
+-- thinks the case is. Both count only for the words in the newest report. Whatever the points say, cases
+-- where someone may be at risk come before all others: a report or a check that says so.
 drop function public.mod_queue();
 create function public.mod_queue()
 returns table (
@@ -613,21 +629,28 @@ begin
       (array_agg(r.reason order by public.report_reason_weight(r.reason) desc, r.created_at))[1] as top,
       (array_agg(r.snapshot order by r.created_at, r.id))[1] as snap,
       (array_agg(r.snapshot order by r.created_at desc, r.id desc))[1] as latest,
-      min(r.created_at) as oldest
+      min(r.created_at) as oldest,
+      bool_or(r.reason = 'self_harm') as at_risk
     from public.reports r
     where r.status = 'open'
     group by 1
-  )
+  ), queue as (
   select
-    c.k, c.kind, c.owner, p.username::text,
-    (c.top_weight + 5 * (c.n - 1) + coalesce(least(30, greatest(0, round(ct.severity * 0.3))), 0))::int, c.n, c.top,
+    c.k as q_key, c.kind as q_kind, c.owner as q_owner, p.username::text as q_username,
+    (c.top_weight + 5 * (c.n - 1) + coalesce(least(30, greatest(0, round(ct.severity * 0.3))), 0))::int as q_score,
+    c.n as q_n, c.top as q_top,
     left(coalesce(
       case when c.kind = 'idea' then concat_ws(' · ', c.snap ->> 'title', c.snap ->> 'body') end,
       c.snap ->> 'review', c.snap ->> 'body', c.snap ->> 'name',
       nullif(concat_ws(' · ', c.snap ->> 'display_name', c.snap ->> 'bio'), ''),
       c.snap ->> 'username'
-    ), 200),
-    c.oldest, ct.note
+    ), 200) as q_preview,
+    c.oldest as q_oldest, ct.note as q_note,
+    c.at_risk or exists (
+      select 1 from public.content_checks k
+      where k.needs_support
+        and (k.target_key = c.k or (c.kind = 'profile' and k.user_id = c.owner and k.kind in ('display_name', 'bio')))
+    ) as q_at_risk
   from cases c
   left join public.profiles p on p.id = c.owner
   left join public.case_triage ct on ct.case_key = c.k and ct.text_hash = public.text_hash(public.case_text(c.kind, c.latest))
@@ -636,12 +659,15 @@ begin
     'check:' || k.id, k.kind, k.user_id, p.username::text,
     public.report_reason_weight(public.check_report_reason(k.reason)), 0, public.check_report_reason(k.reason),
     left(public.check_body(k), 200),
-    k.updated_at, null
+    k.updated_at, null, k.needs_support
   from public.content_checks k
   left join public.profiles p on p.id = k.user_id
   where k.status = 'needs_staff'
-  -- Score, then the oldest, then the key.
-  order by 5 desc, 9 asc, 1;
+  )
+  select q.q_key, q.q_kind, q.q_owner, q.q_username, q.q_score, q.q_n, q.q_top, q.q_preview, q.q_oldest, q.q_note
+  from queue q
+  -- Someone at risk, then the score, then the oldest, then the key.
+  order by q.q_at_risk desc, q.q_score desc, q.q_oldest, q.q_key;
 end;
 $$;
 
@@ -796,7 +822,8 @@ revoke execute on function
   public.text_hash(text),
   public.case_text(text, jsonb),
   public.spoiler_worth_asking(public.content_checks),
-  public.spoiler_cleared(bigint, uuid, text),
+  public.spoiler_cleared(bigint, text),
+  public.claude_person_ok(uuid, text),
   public.logs_spoiler_choice(),
   public.logs_text_spoiler()
   from public, anon, authenticated;
