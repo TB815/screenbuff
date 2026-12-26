@@ -11,6 +11,7 @@ import { publicEnv } from "../lib/env";
 import { checkPage, createCodeRequest, createHumanCheck } from "../lib/human-check";
 import { orNull } from "../lib/or-null";
 import { supabase } from "../lib/supabase";
+import { reportUnexpected } from "../lib/telemetry";
 
 // Same words as the web sign-in screen.
 const copy = {
@@ -40,11 +41,14 @@ export default function SignIn() {
   const [page] = useState(() => checkPage(env.SITE_URL, __DEV__));
   const [check] = useState(createHumanCheck);
   const [requestCode] = useState(() =>
-    createCodeRequest(page ? check : null, (address, captchaToken) =>
-      supabase().auth.signInWithOtp({
-        email: address,
-        options: { shouldCreateUser: true, ...(captchaToken ? { captchaToken } : {}) },
-      }),
+    createCodeRequest(
+      page ? check : null,
+      (address, captchaToken) =>
+        supabase().auth.signInWithOtp({
+          email: address,
+          options: { shouldCreateUser: true, ...(captchaToken ? { captchaToken } : {}) },
+        }),
+      reportUnexpected,
     ),
   );
 
@@ -88,8 +92,9 @@ export default function SignIn() {
     setError(undefined);
     setNotice(undefined);
     setCheckFailed(false);
-    const answer = await orNull(() =>
-      supabase().auth.verifyOtp({ email: email.trim(), token, type: "email" }),
+    const answer = await orNull(
+      () => supabase().auth.verifyOtp({ email: email.trim(), token, type: "email" }),
+      reportUnexpected,
     );
     if (!answer || answer.error) {
       setBusy(false);

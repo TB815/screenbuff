@@ -258,11 +258,13 @@ export type CodeRequestResult<E> =
 
 /**
  * Asks for a sign-in code, with a fresh token each time. Without a token the request goes out anyway:
- * only Supabase decides, so a check that can't run never locks anyone out by itself.
+ * only Supabase decides, so a check that can't run never locks anyone out by itself. `report` gets
+ * anything thrown.
  */
 export function createCodeRequest<E extends SendError>(
   check: Pick<HumanCheckFlow, "getToken"> | null,
   send: (email: string, captchaToken: string | undefined) => Promise<{ error: E | null }>,
+  report: (error: unknown) => void,
 ) {
   let running = false;
 
@@ -277,7 +279,7 @@ export function createCodeRequest<E extends SendError>(
   return async (email: string): Promise<CodeRequestResult<E>> => {
     if (check && running) return { kind: "busy" };
     running = true;
-    const result = await orNull(() => ask(email));
+    const result = await orNull(() => ask(email), report);
     running = false;
     return result ?? { kind: "error", error: null };
   };

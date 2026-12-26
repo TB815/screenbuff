@@ -411,6 +411,8 @@ describe("createCodeRequest", () => {
   const ok = { error: null };
   const captcha = { error: { code: "captcha_failed", message: "captcha protection" } };
   const limited = { error: { code: "over_email_send_rate_limit", message: "wait" } };
+  const report = vi.fn();
+  beforeEach(() => report.mockClear());
   /** A check whose answers are given in advance. */
   const answers = (...results: CheckResult[]) => ({
     getToken: vi.fn(() => Promise.resolve(results.shift()!)),
@@ -418,7 +420,7 @@ describe("createCodeRequest", () => {
 
   it("without the setting: one plain request, and errors stay as they are", async () => {
     const send = vi.fn().mockResolvedValueOnce(ok).mockResolvedValueOnce(captcha);
-    const request = createCodeRequest(null, send);
+    const request = createCodeRequest(null, send, report);
     expect(await request("a@b.co")).toEqual({ kind: "sent" });
     expect(send).toHaveBeenLastCalledWith("a@b.co", undefined);
     expect(await request("a@b.co")).toEqual({ kind: "error", error: captcha.error });
@@ -427,7 +429,7 @@ describe("createCodeRequest", () => {
   it("sends each code with its own token", async () => {
     const send = vi.fn().mockResolvedValue(ok);
     const check = answers({ kind: "token", token: "t1" }, { kind: "token", token: "t2" });
-    const request = createCodeRequest(check, send);
+    const request = createCodeRequest(check, send, report);
     await request("a@b.co");
     await request("a@b.co");
     expect(send.mock.calls).toEqual([
@@ -438,7 +440,9 @@ describe("createCodeRequest", () => {
 
   it("sends without a token when the check couldn't be done", async () => {
     const send = vi.fn().mockResolvedValue(ok);
-    expect(await createCodeRequest(answers({ kind: "unavailable" }), send)("a@b.co")).toEqual({
+    expect(
+      await createCodeRequest(answers({ kind: "unavailable" }), send, report)("a@b.co"),
+    ).toEqual({
       kind: "sent",
     });
     expect(send).toHaveBeenCalledWith("a@b.co", undefined);
@@ -446,16 +450,18 @@ describe("createCodeRequest", () => {
 
   it("sends nothing when the person closed it", async () => {
     const send = vi.fn();
-    expect(await createCodeRequest(answers({ kind: "cancelled" }), send)("a@b.co")).toEqual({
-      kind: "cancelled",
-    });
+    expect(await createCodeRequest(answers({ kind: "cancelled" }), send, report)("a@b.co")).toEqual(
+      {
+        kind: "cancelled",
+      },
+    );
     expect(send).not.toHaveBeenCalled();
   });
 
   it("says so when Supabase refuses the check, and a new try gets a fresh token", async () => {
     const send = vi.fn().mockResolvedValueOnce(captcha).mockResolvedValueOnce(ok);
     const check = answers({ kind: "unavailable" }, { kind: "token", token: "t2" });
-    const request = createCodeRequest(check, send);
+    const request = createCodeRequest(check, send, report);
     expect(await request("a@b.co")).toEqual({ kind: "check_failed" });
     expect(await request("a@b.co")).toEqual({ kind: "sent" });
     expect(send).toHaveBeenLastCalledWith("a@b.co", "t2");
@@ -464,7 +470,7 @@ describe("createCodeRequest", () => {
   it("leaves other errors alone", async () => {
     const send = vi.fn().mockResolvedValue(limited);
     const check = answers({ kind: "token", token: "t1" });
-    expect(await createCodeRequest(check, send)("a@b.co")).toEqual({
+    expect(await createCodeRequest(check, send, report)("a@b.co")).toEqual({
       kind: "error",
       error: limited.error,
     });
@@ -473,7 +479,7 @@ describe("createCodeRequest", () => {
   it("a double tap makes one check and one request", async () => {
     const send = vi.fn().mockResolvedValue(ok);
     const check = answers({ kind: "token", token: "t1" });
-    const request = createCodeRequest(check, send);
+    const request = createCodeRequest(check, send, report);
     const [first, second] = await Promise.all([request("a@b.co"), request("a@b.co")]);
     expect([first.kind, second.kind]).toEqual(["sent", "busy"]);
     expect(check.getToken).toHaveBeenCalledTimes(1);
@@ -481,14 +487,29 @@ describe("createCodeRequest", () => {
   });
 
   it("answers when a request throws without the setting too", async () => {
-    const request = createCodeRequest(null, vi.fn().mockRejectedValue(new Error("x")));
+    const request = createCodeRequest(null, vi.fn().mockRejectedValue(new Error("x")), report);
     expect(await request("a@b.co")).toEqual({ kind: "error", error: null });
+  });
+
+  it("reports what was thrown by itself, without the address or the token", async () => {
+    const surprise = new Error("x");
+    const send = vi.fn().mockRejectedValue(surprise);
+    await createCodeRequest(answers({ kind: "token", token: "t1" }), send, report)("a@b.co");
+    expect(report.mock.calls).toEqual([[surprise]]);
+  });
+
+  it("doesn't report what Supabase answers, or a closed check", async () => {
+    const send = vi.fn().mockResolvedValueOnce(limited).mockResolvedValueOnce(captcha);
+    const check = answers({ kind: "unavailable" }, { kind: "unavailable" }, { kind: "cancelled" });
+    const request = createCodeRequest(check, send, report);
+    for (let i = 0; i < 3; i++) await request("a@b.co");
+    expect(report).not.toHaveBeenCalled();
   });
 
   it("isn't stuck after a request that throws", async () => {
     const send = vi.fn().mockRejectedValueOnce(new Error("x")).mockResolvedValueOnce(ok);
     const check = answers({ kind: "unavailable" }, { kind: "unavailable" });
-    const request = createCodeRequest(check, send);
+    const request = createCodeRequest(check, send, report);
     expect(await request("a@b.co")).toEqual({ kind: "error", error: null });
     expect(await request("a@b.co")).toEqual({ kind: "sent" });
   });

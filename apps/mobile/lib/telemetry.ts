@@ -13,6 +13,14 @@ const POSTHOG_HOST = "https://us.i.posthog.com";
 let started = false;
 
 /**
+ * Sends an error the app caught itself to Sentry, cleaned by beforeSend below like any other. Does
+ * nothing until startTelemetry has started Sentry. Never add an email, code or token to it.
+ */
+export function reportUnexpected(error: unknown): void {
+  Sentry.captureException(error);
+}
+
+/**
  * Starts error reporting (Sentry) and analytics (PostHog), each only when its key is set.
  * With no keys (local development, tests) nothing starts and nothing is sent.
  */
