@@ -2,6 +2,7 @@
 // a phone. Turnstile can't run inside an app, so components/HumanCheck.tsx shows a small page of our
 // own website, /app-check, which tells the app how it went (apps/web/lib/app-check-page.ts).
 import { isCaptchaError } from "@screenbuff/db";
+import { orNull } from "./or-null";
 
 /** What the page told us. Why it failed makes no difference here, so the reason is dropped. */
 export type CheckMessage =
@@ -45,6 +46,8 @@ export function checkPage(siteUrl: string, development: boolean): string | null 
  * Reads a message from the page, or null if it isn't one of ours. `from` is the message event's url:
  * the page's full address on iPhone, but only its origin on Android (react-native-webview passes on
  * what Android reports). Both are compared as whole strings, so nothing that looks alike gets in.
+ * Old Android WebViews report the top page's address even for a message from Cloudflare's frame inside
+ * it. That is harmless: Cloudflare makes the tokens anyway, and Supabase checks each one with it.
  */
 export function parseCheckMessage(data: unknown, from: unknown, page: string): CheckMessage | null {
   if (from !== page && from !== page.slice(0, -"/app-check".length)) return null;
@@ -98,6 +101,9 @@ export type CheckState =
 /** For the whole check, loading the page included. The page itself gives up 15 seconds after that. */
 export const CHECK_LIMIT_MS = 25_000;
 
+/** How often one check may start over after the background, so it can't go on forever. */
+const MAX_RESTARTS = 2;
+
 export type HumanCheckFlow = ReturnType<typeof createHumanCheck>;
 
 /** Runs one check at a time. Every check ends in one answer, and its token is handed over once. */
@@ -111,6 +117,9 @@ export function createHumanCheck() {
   let isAway = false;
   /** The page died while the app was in the background. */
   let pageGone = false;
+  /** Our page is showing, so anything refused from now on leaves it as it is. */
+  let pageThere = false;
+  let restarts = 0;
   const listeners = new Set<() => void>();
 
   function set(next: CheckState) {
@@ -136,6 +145,7 @@ export function createHumanCheck() {
     stopClock();
     left = CHECK_LIMIT_MS;
     pageGone = false;
+    pageThere = false;
     run += 1;
     set({ status: "checking", run });
     startClock();
@@ -151,6 +161,12 @@ export function createHumanCheck() {
 
   const isCurrent = (from: number) => state.status !== "idle" && state.run === from;
 
+  function broke(from: number) {
+    if (!isCurrent(from)) return;
+    if (isAway) pageGone = true;
+    else finish({ kind: "unavailable" });
+  }
+
   return {
     get: () => state,
     subscribe(listen: () => void) {
@@ -163,6 +179,7 @@ export function createHumanCheck() {
       finish({ kind: "cancelled" });
       return new Promise((resolve) => {
         answer = resolve;
+        restarts = 0;
         load();
       });
     },
@@ -170,6 +187,7 @@ export function createHumanCheck() {
     /** The page of this run said something. */
     message(from: number, message: CheckMessage) {
       if (!isCurrent(from)) return;
+      pageThere = true;
       if (message.type === "token") return finish({ kind: "token", token: message.token });
       if (message.type === "interactive") {
         stopClock();
@@ -185,10 +203,21 @@ export function createHumanCheck() {
     },
 
     /** The page of this run didn't load, or its process died. */
-    broke(from: number) {
-      if (!isCurrent(from)) return;
-      if (isAway) pageGone = true;
-      else finish({ kind: "unavailable" });
+    broke,
+
+    /** Our page has arrived in this run's WebView. */
+    loaded(from: number) {
+      if (isCurrent(from)) pageThere = true;
+    },
+
+    /**
+     * mayLoad refused an address. Before our page is there that is a redirect of the page itself, which
+     * no phone reports as an error, so waiting on is pointless. Android doesn't say which frame it was
+     * (`isTopFrame` is undefined), but a frame can't exist before the page it is in. Once our page is
+     * there, a refusal changes nothing on it and never ends the check.
+     */
+    refused(from: number, isTopFrame: boolean | undefined) {
+      if (!pageThere && isTopFrame !== false) broke(from);
     },
 
     /** The person closed it, or the screen went away. */
@@ -200,11 +229,17 @@ export function createHumanCheck() {
       stopClock();
     },
 
-    /** The app is on screen again: a check that was running starts over, a waiting box stays. */
+    /**
+     * The app is on screen again: a check that was running starts over, a waiting box stays. (Android
+     * may also say "background" when it only shows a permission request on top.)
+     */
     back() {
       if (!isAway) return;
       isAway = false;
-      if (state.status === "checking" || (state.status === "asking" && pageGone)) load();
+      if (state.status === "idle" || (state.status === "asking" && !pageGone)) return;
+      if (restarts === MAX_RESTARTS) return finish({ kind: "unavailable" });
+      restarts += 1;
+      load();
     },
   };
 }
@@ -218,7 +253,8 @@ export type CodeRequestResult<E> =
   | { kind: "busy" }
   /** Supabase refused because of the check. */
   | { kind: "check_failed" }
-  | { kind: "error"; error: E };
+  /** null: something threw instead of answering. */
+  | { kind: "error"; error: E | null };
 
 /**
  * Asks for a sign-in code, with a fresh token each time. Without a token the request goes out anyway:
@@ -229,21 +265,20 @@ export function createCodeRequest<E extends SendError>(
   send: (email: string, captchaToken: string | undefined) => Promise<{ error: E | null }>,
 ) {
   let running = false;
+
+  async function ask(email: string): Promise<CodeRequestResult<E>> {
+    const result = await check?.getToken();
+    if (result?.kind === "cancelled") return result;
+    const { error } = await send(email, result?.kind === "token" ? result.token : undefined);
+    if (!error) return { kind: "sent" };
+    return check && isCaptchaError(error) ? { kind: "check_failed" } : { kind: "error", error };
+  }
+
   return async (email: string): Promise<CodeRequestResult<E>> => {
-    if (!check) {
-      const { error } = await send(email, undefined);
-      return error ? { kind: "error", error } : { kind: "sent" };
-    }
-    if (running) return { kind: "busy" };
+    if (check && running) return { kind: "busy" };
     running = true;
-    try {
-      const result = await check.getToken();
-      if (result.kind === "cancelled") return result;
-      const { error } = await send(email, result.kind === "token" ? result.token : undefined);
-      if (!error) return { kind: "sent" };
-      return isCaptchaError(error) ? { kind: "check_failed" } : { kind: "error", error };
-    } finally {
-      running = false;
-    }
+    const result = await orNull(() => ask(email));
+    running = false;
+    return result ?? { kind: "error", error: null };
   };
 }

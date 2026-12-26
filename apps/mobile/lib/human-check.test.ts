@@ -317,6 +317,73 @@ describe("createHumanCheck", () => {
     expect(seen.result).toEqual({ kind: "unavailable" });
   });
 
+  it("starts over twice at most, then goes on without a token", async () => {
+    const { check, seen, run } = start();
+    for (let trip = 0; trip < 2; trip += 1) {
+      const before = run();
+      check.away();
+      check.back();
+      expect(run()).not.toBe(before);
+    }
+    check.away();
+    check.back();
+    await wait(0);
+    expect(seen.result).toEqual({ kind: "unavailable" });
+    expect(check.get()).toEqual({ status: "idle" });
+
+    // The next check may start over again.
+    const again = start(check);
+    check.away();
+    check.back();
+    await again.say({ type: "token", token: "t2" });
+    expect(again.seen.result).toEqual({ kind: "token", token: "t2" });
+  });
+
+  it("a refused redirect ends the check at once", async () => {
+    // true: iPhone says it is the main page. undefined: Android doesn't say.
+    for (const isTopFrame of [true, undefined]) {
+      const { check, seen, run } = start();
+      check.refused(run(), isTopFrame);
+      await wait(0);
+      expect(seen.result).toEqual({ kind: "unavailable" });
+    }
+  });
+
+  it("a refused frame doesn't end the check", async () => {
+    const { check, seen, run } = start();
+    check.refused(run(), false);
+    await wait(0);
+    expect(seen.result).toBeUndefined();
+  });
+
+  it("nothing refused ends a check once our page is there or has spoken", async () => {
+    const loaded = start();
+    loaded.check.loaded(loaded.run());
+    const spoken = start();
+    await spoken.say({ type: "interactive" });
+    for (const { check, seen, run } of [loaded, spoken]) {
+      check.refused(run(), undefined);
+      check.refused(run(), true);
+      await wait(0);
+      expect(seen.result).toBeUndefined();
+    }
+  });
+
+  it("a refusal counts for its own page only", async () => {
+    const { check, seen, run } = start();
+    const first = run();
+    check.loaded(first);
+    check.away();
+    check.back();
+    check.loaded(first);
+    check.refused(first, true);
+    await wait(0);
+    expect(seen.result).toBeUndefined();
+    check.refused(run(), true);
+    await wait(0);
+    expect(seen.result).toEqual({ kind: "unavailable" });
+  });
+
   it("coming back means nothing when it never left or nothing runs", () => {
     const { check, run } = start();
     const first = run();
@@ -413,11 +480,16 @@ describe("createCodeRequest", () => {
     expect(send).toHaveBeenCalledTimes(1);
   });
 
+  it("answers when a request throws without the setting too", async () => {
+    const request = createCodeRequest(null, vi.fn().mockRejectedValue(new Error("x")));
+    expect(await request("a@b.co")).toEqual({ kind: "error", error: null });
+  });
+
   it("isn't stuck after a request that throws", async () => {
     const send = vi.fn().mockRejectedValueOnce(new Error("x")).mockResolvedValueOnce(ok);
     const check = answers({ kind: "unavailable" }, { kind: "unavailable" });
     const request = createCodeRequest(check, send);
-    await expect(request("a@b.co")).rejects.toThrow("x");
+    expect(await request("a@b.co")).toEqual({ kind: "error", error: null });
     expect(await request("a@b.co")).toEqual({ kind: "sent" });
   });
 });

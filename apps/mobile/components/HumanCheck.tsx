@@ -1,7 +1,15 @@
 import { Body, SheetHeader } from "@screenbuff/ui";
 import { radius, themes } from "@screenbuff/ui/tokens";
 import { useEffect, useRef, useSyncExternalStore } from "react";
-import { AccessibilityInfo, AppState, type HostInstance, Modal, StyleSheet } from "react-native";
+import {
+  AccessibilityInfo,
+  AppState,
+  type HostInstance,
+  Modal,
+  Platform,
+  ScrollView,
+  StyleSheet,
+} from "react-native";
 import { WebView } from "react-native-webview";
 import { type TamaguiTextElement, View } from "tamagui";
 import {
@@ -69,6 +77,9 @@ function CheckSheet({
 
   const title = asking ? "Check you're human" : "Checking you're human…";
   const broke = () => check.broke(run);
+  const loaded = ({ nativeEvent }: { nativeEvent: { url: string } }) => {
+    if (nativeEvent.url === page) check.loaded(run);
+  };
 
   return (
     <View flex={1} justifyContent="flex-end">
@@ -88,29 +99,52 @@ function CheckSheet({
         aria-modal
         onAccessibilityEscape={check.close}
         maxHeight="92%"
-        overflow="hidden"
         backgroundColor="$surface1"
         borderTopLeftRadius={radius.xl}
         borderTopRightRadius={radius.xl}
-        // Room for the home indicator, as in Sheet.
+        // Room for the home indicator. This, the shadow and the small line on top are as in Sheet.
         paddingBottom={32}
+        shadowColor="#000"
+        shadowOpacity={asking ? 0.4 : 0}
+        shadowRadius={32}
+        shadowOffset={{ width: 0, height: -8 }}
+        style={{ elevation: asking ? 24 : 0 }}
       >
-        <View zIndex={1} backgroundColor="$surface1" paddingTop={8} paddingHorizontal={16}>
-          <SheetHeader title={title} onClose={check.close} titleRef={heading} />
-          {asking ? (
-            <Body role="status" color="$textSoft" paddingBottom={12}>
-              Finish the check below and we&apos;ll send your code.
-            </Body>
-          ) : null}
-        </View>
         <View
-          height={asking ? PAGE_HEIGHT : TUCKED}
-          marginTop={asking ? 0 : -TUCKED}
-          overflow="hidden"
+          zIndex={1}
+          backgroundColor="$surface1"
+          borderTopLeftRadius={radius.xl}
+          borderTopRightRadius={radius.xl}
+          paddingTop={8}
+          paddingHorizontal={16}
+        >
+          {asking ? (
+            <View
+              width={36}
+              height={4}
+              borderRadius={2}
+              backgroundColor="$borderStrong"
+              alignSelf="center"
+              marginBottom={8}
+            />
+          ) : null}
+          <SheetHeader title={title} onClose={check.close} titleRef={heading} />
+        </View>
+        <ScrollView
+          style={asking ? null : styles.tucked}
+          keyboardShouldPersistTaps="handled"
           accessibilityElementsHidden={!asking}
           importantForAccessibility={asking ? "auto" : "no-hide-descendants"}
           pointerEvents={asking ? "auto" : "none"}
         >
+          {/* Always here, so the page keeps its place in the list and isn't started over. */}
+          <View collapsable={false} paddingHorizontal={16}>
+            {asking ? (
+              <Body role="status" color="$textSoft" paddingBottom={12}>
+                Finish the check below and we&apos;ll send your code.
+              </Body>
+            ) : null}
+          </View>
           <WebView
             key={run}
             source={{ uri: page }}
@@ -120,6 +154,10 @@ function CheckSheet({
               const message = parseCheckMessage(nativeEvent.data, nativeEvent.url, page);
               if (message) check.message(run, message);
             }}
+            // Android says so when the page has arrived; an iPhone already before a redirect, so there
+            // only a finished page counts.
+            onLoadStart={Platform.OS === "android" ? loaded : undefined}
+            onLoad={loaded}
             onError={broke}
             onHttpError={broke}
             onRenderProcessGone={broke}
@@ -129,7 +167,11 @@ function CheckSheet({
             // An address outside this list would be handed to the phone's browser. So everything is on
             // it, and the next line refuses whatever the check doesn't need.
             originWhitelist={ANY}
-            onShouldStartLoadWithRequest={(request) => mayLoad(request, page)}
+            onShouldStartLoadWithRequest={(request) => {
+              if (mayLoad(request, page)) return true;
+              check.refused(run, request.isTopFrame);
+              return false;
+            }}
             // New windows: having this handler stops them from loading, and it does nothing with them.
             // (Switching support for them off would let a frame replace our page instead.)
             onOpenWindow={ignore}
@@ -149,8 +191,10 @@ function CheckSheet({
             allowsLinkPreview={false}
             webviewDebuggingEnabled={false}
             setBuiltInZoomControls={false}
+            // Lets a swipe on the page scroll the sheet when large text makes it too tall.
+            bounces={false}
           />
-        </View>
+        </ScrollView>
       </View>
     </View>
   );
@@ -160,6 +204,7 @@ const ANY = ["*"];
 const ignore = () => {};
 
 const styles = StyleSheet.create({
+  tucked: { flexGrow: 0, flexShrink: 0, height: TUCKED, marginTop: -TUCKED },
   page: { flex: 0, height: PAGE_HEIGHT },
   background: { backgroundColor: themes.dark.bg },
 });

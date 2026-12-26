@@ -9,6 +9,7 @@ import { HumanCheck } from "../components/HumanCheck";
 import { Page } from "../components/Page";
 import { publicEnv } from "../lib/env";
 import { checkPage, createCodeRequest, createHumanCheck } from "../lib/human-check";
+import { orNull } from "../lib/or-null";
 import { supabase } from "../lib/supabase";
 
 // Same words as the web sign-in screen.
@@ -68,7 +69,8 @@ export default function SignIn() {
       return;
     }
     if (result.kind === "error") {
-      setError(isBannedAuthError(result.error) ? copy.suspended : copy.sendFailed);
+      const banned = result.error !== null && isBannedAuthError(result.error);
+      setError(banned ? copy.suspended : copy.sendFailed);
       return;
     }
     setCode("");
@@ -86,17 +88,16 @@ export default function SignIn() {
     setError(undefined);
     setNotice(undefined);
     setCheckFailed(false);
-    const { data, error: verifyError } = await supabase().auth.verifyOtp({
-      email: email.trim(),
-      token,
-      type: "email",
-    });
-    if (verifyError) {
+    const answer = await orNull(() =>
+      supabase().auth.verifyOtp({ email: email.trim(), token, type: "email" }),
+    );
+    if (!answer || answer.error) {
       setBusy(false);
-      setError(isBannedAuthError(verifyError) ? copy.suspended : copy.wrongCode);
+      const banned = answer?.error && isBannedAuthError(answer.error);
+      setError(banned ? copy.suspended : copy.wrongCode);
       return;
     }
-    if (data.user) identify(data.user.id);
+    if (answer.data.user) identify(answer.data.user.id);
     track("signed_in", { method: "email_code" });
     // On success there's nothing to do here: the gate in _layout.tsx sees the new session and
     // moves on to Home, or to "Pick your username" first for someone new.
