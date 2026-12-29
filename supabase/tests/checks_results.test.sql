@@ -814,6 +814,9 @@ select is((select string_agg(coalesce(public.cr_text(k), '-'), ',' order by k) f
 select is((select row(status, shown_early, held_body)::text from public.content_checks where log_id = public.cr_id('o1')), row('pending', true, null::text)::text,
   'outage_shows_established_only: it keeps its place in the queue');
 select is(public.checks_release_overdue(), 0, 'outage_shows_established_only: once');
+select public.cr_as(4);
+select is((public.mod_checks_status() ->> 'delayed')::boolean, true, 'outage: Moderation still says checks are late once posts are shown early');
+select public.cr_as(null);
 select is((select count(*)::int from public.checks_claim(50, 60) where body = 'CR outage'), 1, 'shown_early: checked when the service is back');
 select public.checks_finish(id, version, 'staff', 'spam') from public.content_checks where log_id = public.cr_id('o1');
 select is(public.cr_text('o1'), null, 'shown_early: not sure hides it');

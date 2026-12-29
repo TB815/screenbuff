@@ -227,12 +227,38 @@ const now = () => 0;
 const BUDGET = 1000;
 
 describe("handleChecks", () => {
-  it("does nothing at all without the free check", async () => {
-    const { db } = fakeDb([claimed()]);
+  it("no OpenAI key: says so, and is an outage like any other, without asking anyone", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const { db } = fakeDb([claimed(), claimed({ id: 2, hasLink: true, status: "needs_claude" })], {
+      triageNext: async () => {
+        throw new Error("not without the free check");
+      },
+    });
     const judge = claudeFake();
-    await handleChecks({ db, moderator: null, judge, now }, BUDGET);
-    for (const fn of Object.values(db)) expect(fn).not.toHaveBeenCalled();
-    expect(judge.judge).not.toHaveBeenCalled();
+    const done = await handleChecks({ db, moderator: null, judge, now }, BUDGET, { triage: true });
+    expect(error.mock.calls).toEqual([
+      ["checks: OPENAI_API_KEY is missing, so no text can be read"],
+    ]);
+    expect(db.finish.mock.calls.map((c) => c[2])).toEqual(["retry", "retry"]);
+    expect(db.releaseOverdue).toHaveBeenCalledTimes(1);
+    expect(db.freeOk).not.toHaveBeenCalled();
+    expect(done).toMatchObject({ released: 2, claudeCalls: 0 });
+    for (const fn of [judge.judge, judge.spoiler, judge.triage, db.askClaude, db.triageNext])
+      expect(fn).not.toHaveBeenCalled();
+    error.mockRestore();
+  });
+
+  it("no OpenAI key and the checks off: does nothing and says nothing", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const { db } = fakeDb([claimed()], { anyWaiting: async () => false });
+    const judge = claudeFake();
+    await handleChecks({ db, moderator: null, judge, now }, BUDGET, { triage: true });
+    const { anyWaiting, ...others } = db;
+    expect(anyWaiting).toHaveBeenCalledTimes(1);
+    for (const fn of Object.values(others)) expect(fn).not.toHaveBeenCalled();
+    for (const fn of Object.values(judge)) expect(fn).not.toHaveBeenCalled();
+    expect(error).not.toHaveBeenCalled();
+    error.mockRestore();
   });
 
   it("calls nobody when nothing is waiting or the checks are off", async () => {
@@ -958,7 +984,7 @@ describe("runChecks", () => {
   });
 
   it("a sweep looks at ratings without either key", async () => {
-    const { db } = fakeDb([claimed()], { scanRatings: async () => 1 });
+    const { db } = fakeDb([claimed()], { ...empty, scanRatings: async () => 1 });
     const done = await runChecks({ db, moderator: null, judge: null, now }, BUDGET, true);
     expect(done).toMatchObject({ flagged: 1, texts: { claimed: 0 } });
     expect(db.claim).not.toHaveBeenCalled();

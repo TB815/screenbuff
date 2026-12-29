@@ -14,7 +14,7 @@ export default defineConfig({
   testDir: "./e2e",
   timeout: 60_000,
   retries: isCI ? 1 : 0,
-  // GitHub's small private-repo machine: one test at a time (two was no faster, PR #15).
+  // GitHub's test machine: one test at a time (two was no faster, PR #15).
   // Tyler's PC: two at a time, light enough not to stutter games.
   workers: isCI ? 1 : 2,
   reporter: isCI ? "github" : "list",

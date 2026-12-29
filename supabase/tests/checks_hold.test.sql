@@ -93,6 +93,14 @@ select is((select count(*)::int from public.content_checks), 0, 'off_changes_not
 select ok((select notified_at is not null from public.comments where id = public.ch_id('off_comment')),
   'off_changes_nothing: the comment is marked as notified');
 
+-- When a notification went out would hint that something was held, so nobody can read it. Every other column
+-- stays readable, by the names the apps use.
+select is((select string_agg(t || '.' || r, ',' order by t, r) from unnest(array['comments', 'list_collaborators']) t, unnest(array['anon', 'authenticated']) r
+  where has_column_privilege(r, 'public.' || t, 'notified_at', 'select')), null, 'notified_at_private: no client can read it');
+select is((select string_agg(c.table_name || '.' || c.column_name || '/' || r, ',') from information_schema.columns c, unnest(array['anon', 'authenticated']) r
+  where c.table_schema = 'public' and c.table_name in ('comments', 'list_collaborators') and c.column_name <> 'notified_at'
+    and not has_column_privilege(r, 'public.' || c.table_name, c.column_name, 'select')), null, 'notified_at_private: everything else as before');
+
 update public.check_settings set enabled = true;
 
 -- ---------------------------------------------------------------- review_held_hidden_author_sees

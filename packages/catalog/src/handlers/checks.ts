@@ -207,7 +207,7 @@ export type ChecksDb = {
 
 export type ChecksDeps = {
   db: ChecksDb;
-  /** null when OPENAI_API_KEY isn't set: the run then does nothing. */
+  /** null when OPENAI_API_KEY isn't set: that counts as an outage of the free check. */
   moderator: Moderator | null;
   /** null when ANTHROPIC_API_KEY isn't set: Claude then counts as unavailable. */
   judge: Judge | null;
@@ -256,6 +256,9 @@ function earlierDecision(answer: unknown): Decision | null {
   return (outcome === "reject" || outcome === "staff") && why ? { outcome, reason: why } : null;
 }
 
+/** Without a key every text fails like in an outage, and nothing is sent to anyone. */
+const NO_KEY: Moderator = { check: () => Promise.reject(new Error("no key")) };
+
 const noCounts = () => ({
   claimed: 0,
   approve: 0,
@@ -292,11 +295,14 @@ export async function handleChecks(
   budgetMs: number,
   { triage = false }: { triage?: boolean } = {},
 ): Promise<ChecksDone> {
-  const { db, moderator, judge, now } = deps;
+  const { db, now } = deps;
+  const moderator = deps.moderator ?? NO_KEY;
+  // Without the free check nobody asks Claude either, not even about reports.
+  const judge = deps.moderator ? deps.judge : null;
   const done = noCounts();
-  if (!moderator) return done;
   const waiting = await db.anyWaiting();
   if (!waiting && !(triage && judge)) return done;
+  if (!deps.moderator) console.error("checks: OPENAI_API_KEY is missing, so no text can be read");
 
   const deadline = now() + budgetMs;
   /** Off after any failed call, or a no for the first question: then nobody asks for anything. */

@@ -146,6 +146,11 @@ alter table public.comments add column notified_at timestamptz null;
 update public.comments set notified_at = now();
 alter table public.list_collaborators add column notified_at timestamptz null;
 update public.list_collaborators set notified_at = now();
+-- Not for clients: a late time would hint that something was held. So they get every other column by name
+-- (never select=* on these two). A column added later needs its own grant.
+revoke select on public.comments, public.list_collaborators from anon, authenticated;
+grant select (id, author_id, log_id, list_id, body, created_at, hidden_at, removed_at, held_at) on public.comments to anon, authenticated;
+grant select (list_id, user_id, status, invited_at) on public.list_collaborators to anon, authenticated;
 
 -- ---------------------------------------------------------------- RLS + privileges
 
