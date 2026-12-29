@@ -1,10 +1,13 @@
 import { expect, test } from "@playwright/test";
 
 // Runs against the local stack's seed fixtures (supabase/seed.sql): The Long Intermission
-// (movie 900000001), Harbor Lights (tv 900000002), Amélie Rêve (movie 900000003) and the
-// director Dana Okafor (person 900000010). None of these need TMDB.
+// (movie 900000001), Harbor Lights (tv 900000002), Amélie Rêve (movie 900000003), Midnight
+// Cartographers (movie 900000064) and the director Dana Okafor (person 900000010). None of these need
+// TMDB.
 
 const INTERMISSION = "/movie/900000001-the-long-intermission";
+/** Only title-page-signed-out uses this one: it must have no ratings, so no web test may rate it. */
+const UNRATED = "/movie/900000064-midnight-cartographers";
 const ATTRIBUTION = "This product uses the TMDB API but is not endorsed or certified by TMDB.";
 
 test("search-finds-show", async ({ page }) => {
@@ -45,10 +48,10 @@ test("unknown-title-404", async ({ page }) => {
 });
 
 test("title-page-signed-out", async ({ page }) => {
-  await page.goto(INTERMISSION);
-  await expect(page).toHaveTitle("The Long Intermission (2026) · Screenbuff");
+  await page.goto(UNRATED);
+  await expect(page).toHaveTitle("Midnight Cartographers (2025) · Screenbuff");
   await expect(
-    page.getByRole("heading", { name: "The Long Intermission", level: 1 }),
+    page.getByRole("heading", { name: "Midnight Cartographers", level: 1 }),
   ).toBeVisible();
   await expect(page.getByText("Community rating")).toBeVisible();
   await expect(page.getByText("No ratings yet")).toBeVisible();
