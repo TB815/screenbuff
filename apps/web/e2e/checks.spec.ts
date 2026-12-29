@@ -220,6 +220,44 @@ test("risk_shows_988_to_author", async ({ page }) => {
   await expect(page.getByText(/call or text 988/)).toBeVisible();
 });
 
+test("risk_removed_kindly", async ({ page, browser }) => {
+  const { username } = await accounts.userOn(page);
+  const words = `Worrying words ${random()}`;
+  await reviewAmelie(page, words);
+  answerCheck(username, "review", "staff", "risk");
+
+  // Staff can approve or remove it, and nothing else: this person broke no rule.
+  const staff = await seedWindow(browser, SEED_STAFF);
+  try {
+    await open(staff.page, "/admin");
+    await staff.page
+      .getByRole("button", { name: new RegExp(`Automatic check, @${username}: .*${words}`) })
+      .click();
+    await expect(staff.page.getByText("Why it's here: Someone may be at risk")).toBeVisible();
+    await expect(staff.page.getByRole("button", { name: "Approve" })).toBeVisible();
+    await expect(staff.page.getByRole("button", { name: /warn|limit|suspend|ban/i })).toHaveCount(
+      0,
+    );
+    await staff.page.getByRole("button", { name: "Remove", exact: true }).click();
+    await expect(staff.page).toHaveURL(/\/admin$/);
+    await staff.page.getByRole("tab", { name: "Recent actions" }).click();
+    const action = staff.page.getByRole("listitem").filter({ hasText: words });
+    await expect(action).toContainText(`Removed @${username}`);
+    await expect(action).toContainText("Someone may be at risk");
+  } finally {
+    await staff.context.close();
+  }
+
+  await open(page, "/home");
+  await expect(page.getByRole("status").filter({ hasText: "We removed" })).toHaveText(
+    "We removed your review of Amélie Rêve, and we hope you're okay. If you have any questions, email support@screenbuff.app. If someone is in danger right now, call or text 988 (Suicide & Crisis Lifeline) or call 911.",
+  );
+  const dialog = await editLastLog(page);
+  await expect(dialog.getByRole("textbox", { name: "Review" })).toHaveValue(words);
+  await expect(dialog.getByText(REMOVED)).toBeVisible();
+  await expect(dialog.getByText(/call or text 988/)).toBeVisible();
+});
+
 test("public_text_under_review", async ({ page, browser }) => {
   // Written before the checks were on, so it is public, and stays so while staff look at it.
   setChecks(false);

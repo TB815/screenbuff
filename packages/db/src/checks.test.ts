@@ -137,6 +137,14 @@ describe("heldNotes", () => {
     });
     expect(heldFormNotes(mark("needs_staff")).lines).toEqual([HELD_NOTE_COPY]);
   });
+  it("keeps the 988 line after words were removed because their author may be at risk", () => {
+    const held = mark("rejected", true);
+    expect(heldNotes(held)).toEqual({ lines: [CRISIS_LINE_COPY], hidden: true });
+    expect(heldFormNotes(held)).toEqual({
+      lines: [HELD_REMOVED_COPY, CRISIS_LINE_COPY],
+      hidden: true,
+    });
+  });
 });
 
 describe("readWithHeld", () => {

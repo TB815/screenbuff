@@ -648,7 +648,7 @@ begin
     c.oldest as q_oldest, ct.note as q_note,
     c.at_risk or exists (
       select 1 from public.content_checks k
-      where k.needs_support
+      where k.needs_support and k.status = 'needs_staff'
         and (k.target_key = c.k or (c.kind = 'profile' and k.user_id = c.owner and k.kind in ('display_name', 'bio')))
     ) as q_at_risk
   from cases c

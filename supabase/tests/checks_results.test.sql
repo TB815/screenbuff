@@ -542,6 +542,98 @@ select throws_ok($$select public.mod_checks_status()$$, '42501', null, 'staff_ca
 select throws_ok($$select public.mod_case('check:' || (select id from s where t = 'CR at risk'))$$, '42501', null, 'case_hidden: staff only, even about your own');
 select public.cr_as(null);
 
+-- ---------------------------------------------------------------- risk_removal_is_kind
+-- Removing the post of someone who may be at risk isn't about rules: a kind notice with the 988 line, which
+-- also stays under their own words, and never a strike.
+create function public.cr_kind_notice(p_what text) returns text language sql immutable as $$
+  select 'We removed your ' || p_what || ', and we hope you''re okay. If you have any questions, email support@screenbuff.app. If someone is in danger right now, call or text 988 (Suicide & Crisis Lifeline) or call 911.' $$;
+create function public.cr_m1() returns text language sql stable as $$ select name from public.titles where id = public.cr_id('m1') $$;
+select public.cr_review('rk', 1, 'CR risk removed');
+select public.cr_as(1);
+insert into cr values ('rk_com', public.post_comment(public.cr_id('r1'), null, 'CR risk comment'));
+select public.cr_as(null);
+select public.checks_finish(id, version, 'staff', 'risk') from public.content_checks
+  where log_id = public.cr_id('rk') or comment_id = public.cr_id('rk_com');
+create temp table rk as select id, version, kind from public.content_checks where log_id = public.cr_id('rk') or comment_id = public.cr_id('rk_com');
+create temp table rk0 as select public.cr_notices(1) as notices, (select count(*)::int from public.moderation_actions) as actions;
+select public.cr_as(4);
+select throws_ok(format('select public.cr_dec(%s, false, %L, %L)', (select id from rk where kind = 'review'), 'risk', strike), 'P0001', 'invalid_action',
+  'risk_removal_is_kind: no strike: ' || strike) from unnest(array['warn', 'limit', 'suspend', 'ban']) as strike;
+select throws_ok(format('select public.cr_dec(%s, false, %L, %L)', (select id from rk where kind = 'review'), reason, 'warn'), 'P0001', 'invalid_action',
+  'risk_removal_is_kind: nor under another reason: ' || coalesce(reason, 'none')) from unnest(array['harassment', 'self_harm', null]) as reason;
+select throws_ok($$select public.mod_act('review:1', true, 'warn', 'risk')$$, 'P0001', 'invalid_action', 'risk_removal_is_kind: nor through a report case');
+select is(row(public.cr_notices(1), (select count(*)::int from public.moderation_actions), public.account_standing(public.cr_uid(1)))::text,
+  (select row(notices, actions, 'ok')::text from rk0), 'risk_removal_is_kind: a refused strike does nothing');
+select lives_ok($$select public.cr_dec((select id from rk where kind = 'review'), false, 'risk')$$, 'risk_removal_is_kind: Remove works');
+select is(public.cr_last_notice(1), public.cr_kind_notice('review of ' || public.cr_m1()), 'risk_removal_is_kind: the notice');
+select is(public.cr_last_notice(1) ~* 'guideline|broke|rule|self-harm|wrong', false, 'risk_removal_is_kind: nothing about rules');
+-- Even if the screen sends another reason.
+select public.cr_dec((select id from rk where kind = 'comment'), false, 'harassment');
+select is(public.cr_last_notice(1), public.cr_kind_notice('comment'), 'risk_removal_is_kind: the check''s own reason counts');
+select is((select string_agg(concat_ws(':', action, target_kind, reason, automatic, staff_id = public.cr_uid(4)), ',' order by id)
+    from public.moderation_actions where check_id in (select id from rk)),
+  'remove:review:self_harm:f:t,remove:comment:self_harm:f:t', 'risk_removal_is_kind: the record says who did what, and why');
+select is((select count(*)::int from public.mod_queue() where case_key in (select 'check:' || id from rk)), 0, 'risk_removal_is_kind: the cases are closed');
+select throws_ok($$select public.cr_dec((select id from rk where kind = 'review'), false, 'spam', 'warn')$$, 'P0001', 'case_not_found',
+  'risk_removal_is_kind: no strike afterwards either');
+set local role authenticated;
+select public.cr_as(1);
+select is((select string_agg(concat_ws(':', kind, status, needs_support), ',' order by kind) from public.content_checks where log_id = public.cr_id('rk') or comment_id = public.cr_id('rk_com')),
+  'comment:rejected:t,review:rejected:t', 'risk_removal_is_kind: the 988 line stays');
+update public.logs set review = 'CR calmer words' where id = public.cr_id('rk');
+select is((select concat_ws(':', status, needs_support) from public.content_checks where log_id = public.cr_id('rk')), 'pending:f',
+  'risk_removal_is_kind: new words start afresh');
+reset role;
+-- Any other removal doesn't turn it on.
+select public.checks_finish(id, version, 'staff', 'spam') from public.content_checks where log_id = public.cr_id('rk');
+select public.cr_as(4);
+select public.cr_dec((select id from rk where kind = 'review'), false, 'spam');
+select is((select needs_support from public.content_checks where log_id = public.cr_id('rk')), false, 'risk_removal_is_kind: only for someone at risk');
+select is(public.mod_removal_notice('comment', r), 'Your comment was removed because it broke the community guidelines (' || public.mod_reason_label(r) || '). If you think we got this wrong, email support@screenbuff.app.',
+  'risk_removal_is_kind: the usual notice for ' || r) from unnest(array['spoiler', 'harassment', 'spam', 'sexual', 'illegal', 'other']) as r;
+select public.mod_undo((select max(id) from public.moderation_actions where check_id = (select id from rk where kind = 'comment')));
+select is((select concat_ws(':', status, needs_support) from public.content_checks where id = (select id from rk where kind = 'comment')), 'approved:f',
+  'risk_removal_is_kind: can be undone');
+select public.cr_as(null);
+
+-- Once removed it no longer lifts other cases about the same person: only an open one does.
+select public.cr_review('rk3', 1, 'CR reported three');
+select public.checks_finish(id, version, 'approve', null) from public.content_checks where log_id = public.cr_id('rk3');
+update public.profiles set bio = 'CR risk bio' where id = public.cr_uid(1);
+select public.checks_finish(id, version, 'staff', 'risk') from public.content_checks where kind = 'bio' and user_id = public.cr_uid(1);
+select public.cr_as(3);
+select public.report_content('profile', 'cr_anna', 'spam', null), public.report_content('review', public.cr_id('rk3')::text, 'harassment', null);
+select public.cr_as(4);
+create function public.cr_order() returns text language sql stable as $$
+  select string_agg(split_part(case_key, ':', 1), ',' order by n) from public.mod_queue() with ordinality as q(case_key, k, u, un, s, c, t, p, o, cn, n)
+  where split_part(case_key, ':', 1) in ('profile', 'review') $$;
+select is(public.cr_order(), 'profile,review', 'risk_removal_is_kind: while it is open their reported profile comes first');
+select public.cr_dec((public.cr_check('bio')).id, false, 'risk');
+select is(public.cr_order(), 'review,profile', 'risk_removal_is_kind: afterwards it has its own place again');
+select public.cr_as(null);
+delete from public.logs where id = public.cr_id('rk3');
+delete from public.content_checks where kind = 'bio' and user_id = public.cr_uid(1);
+delete from public.reports;
+
+-- Reported by people: the same kind notice, but staff keep the strikes, whose own words stay as they were.
+select public.cr_review('rk1', 1, 'CR reported one'), public.cr_review('rk2', 1, 'CR reported two');
+select public.checks_finish(id, version, 'approve', null) from public.content_checks where log_id in (public.cr_id('rk1'), public.cr_id('rk2'));
+select public.cr_as(3);
+select public.report_content('review', public.cr_id(k)::text, 'self_harm', null) from unnest(array['rk1', 'rk2']) as k;
+select public.cr_as(4);
+select public.mod_act('review:' || public.cr_id('rk1'), true, null, 'self_harm');
+select is(public.cr_last_notice(1), public.cr_kind_notice('review of ' || public.cr_m1()), 'risk_report: the same kind notice');
+select public.mod_act('review:' || public.cr_id('rk2'), true, 'warn', 'self_harm');
+select is(public.cr_last_notice(1), public.cr_kind_notice('review of ' || public.cr_m1()) || ' Please keep it friendly. Another break may limit your account.',
+  'risk_report: a warning still works');
+select is((select string_agg(action || ':' || reason, ',' order by id) from (select * from public.moderation_actions order by id desc limit 2) a),
+  'remove:self_harm,warn:self_harm', 'risk_report: recorded');
+select public.mod_undo((select max(id) from public.moderation_actions));
+select public.cr_as(null);
+delete from public.logs where id in (public.cr_id('rk'), public.cr_id('rk1'), public.cr_id('rk2'));
+delete from public.comments where id = public.cr_id('rk_com');
+delete from public.reports;
+
 -- ---------------------------------------------------------------- case_hidden
 -- Everything of ann's is reported while it is public. Then a check opens on it, first without hiding it.
 select public.cr_review('ch', 1, 'CR case review');

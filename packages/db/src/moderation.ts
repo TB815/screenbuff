@@ -551,6 +551,16 @@ export function isCheckCase(c: ModCase): boolean {
   return c.target.caseKey.startsWith("check:");
 }
 
+/**
+ * Which buttons a case gets (ModActionBar's kinds). "risk": someone may be at risk, which never breaks a
+ * rule, so staff can only approve or remove. The database refuses a strike there too.
+ */
+export function caseButtons(c: ModCase): "report" | "check" | "risk" | "removed" {
+  if (!isCheckCase(c)) return "report";
+  if (c.check?.status === "rejected") return "removed";
+  return c.check?.reason === "risk" ? "risk" : "check";
+}
+
 /** Whether others can see what the case is about, when a check has a say in it. */
 export function hiddenByCheckLines(c: ModCase): string[] {
   const removed = c.check?.status === "rejected";

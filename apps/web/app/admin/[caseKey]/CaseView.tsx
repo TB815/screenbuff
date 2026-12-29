@@ -5,6 +5,7 @@ import {
   act,
   AUTOMATIC_CHECK_LABEL,
   caseAfterRefusal,
+  caseButtons,
   caseContentLines,
   caseHeading,
   claudeNoteLine,
@@ -152,7 +153,7 @@ export function CaseView({ caseKey, initial }: { caseKey: string; initial: ModCa
         ) : null}
         {closed ? null : (
           <ModActionBar
-            kind={check ? (check.status === "rejected" ? "removed" : "check") : "report"}
+            kind={caseButtons(data)}
             // A fresh bar for each case, so "Also remove it" starts unticked.
             key={caseKey}
             username={username}

@@ -18,9 +18,10 @@ export interface ModDecision {
 export interface ModActionBarProps {
   /**
    * "report": something people reported. "check": an automatic check to approve or remove (a strike
-   * always comes with removing). "removed": a check already took it down, so only a strike is left.
+   * always comes with removing). "risk": a check of someone who may be at risk, with no strikes at all.
+   * "removed": a check already took it down, so only a strike is left.
    */
-  kind?: "report" | "check" | "removed";
+  kind?: "report" | "check" | "risk" | "removed";
   /** Who the action lands on, without the @ (used in the confirm question). */
   username: string;
   /** The next step on the strike ladder. */
@@ -147,7 +148,7 @@ export function ModActionBar({
     <YStack gap={8}>
       {kind === "removed" ? null : (
         <>
-          {row("dismiss", check ? "Approve" : "Dismiss", false, onDismiss)}
+          {row("dismiss", check || kind === "risk" ? "Approve" : "Dismiss", false, onDismiss)}
           {row("remove", "Remove", false, () => onAction({ remove: true, strike: null }), true)}
         </>
       )}
@@ -159,7 +160,7 @@ export function ModActionBar({
           onChange={setAlsoRemove}
         />
       ) : null}
-      {STRIKES.map(({ id, label }) =>
+      {(kind === "risk" ? [] : STRIKES).map(({ id, label }) =>
         row(
           id,
           check ? WITH_REMOVE[id] : label,

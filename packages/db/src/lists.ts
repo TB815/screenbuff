@@ -408,7 +408,8 @@ export function listSummaryLabel(
     [
       list.isRanked ? "Ranked" : null,
       list.isCollaborative ? "With friends" : null,
-      ...(list.held?.state === "removed" ? ["Removed by Screenbuff"] : heldNotes(list.held).lines),
+      list.held?.state === "removed" ? "Removed by Screenbuff" : null,
+      ...heldNotes(list.held).lines,
     ]
       .filter(Boolean)
       .join(" · ") || undefined

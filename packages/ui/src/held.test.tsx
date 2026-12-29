@@ -153,6 +153,20 @@ describe("ModActionBar for an automatic check", () => {
     fireEvent.click(screen.getByRole("button", { name: "Yes, remove and ban" }));
     expect(onAction).toHaveBeenLastCalledWith({ remove: true, strike: "ban" });
   });
+  it("only approves or removes the words of someone who may be at risk", () => {
+    const onAction = vi.fn();
+    const onDismiss = vi.fn();
+    wrap(<ModActionBar kind="risk" username="ann" onAction={onAction} onDismiss={onDismiss} />);
+    expect(screen.getAllByRole("button").map((b) => b.getAttribute("aria-label"))).toEqual([
+      "Approve",
+      "Remove",
+    ]);
+    expect(screen.queryByRole("checkbox")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Approve" }));
+    expect(onDismiss).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole("button", { name: "Remove" }));
+    expect(onAction.mock.calls).toEqual([[{ remove: true, strike: null }]]);
+  });
   it("only adds a strike to something already removed", () => {
     const onAction = vi.fn();
     wrap(<ModActionBar kind="removed" username="ann" onAction={onAction} onDismiss={() => {}} />);

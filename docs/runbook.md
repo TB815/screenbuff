@@ -206,7 +206,8 @@ delete from public.staff where user_id = (select id from public.profiles where u
 3. Open a case. Read the content, the reasons and notes, and the author's history (account age, past actions, other open reports). The content shown is a saved copy, so you can still read it if the author edits or deletes it.
 4. Choose one:
    - **Dismiss** if it's fine. The case closes and nothing happens to the author.
-   - **Remove** to take the content down without punishing the author.
+   - **Remove** to take the content down without punishing the author. If the reason is **Someone may be at risk**, they get a kind notice with the 988 line instead of the one about the guidelines.
+   - When an **Automatic check** says someone may be at risk, there is only **Approve** and **Remove**. That person broke no rule, so no strike is possible. In a case that people reported, the strikes are there, because encouraging self-harm does break the rules.
    - **Warn**, **Limit 7 days**, **Suspend 14 days** or **Ban** to give the author a strike. The screen marks the suggested next step with "suggested", based on strikes in the last 12 months: warning, then limit, then suspend, then ban. You can pick any step. Something illegal can go straight to **Ban**.
    - Tick **Also remove it when adding a strike** to remove the content and add the strike in one tap.
    - Suspend and Ban ask "Yes, suspend" or "Yes, ban" first, so you can't do them by accident.

@@ -61,6 +61,9 @@ describe("a list others can't see yet", () => {
     expect(listSummaryLabel({ ...list, held: held("removed") })).toBe(
       "Ranked · Removed by Screenbuff",
     );
+    expect(listSummaryLabel({ ...list, held: { ...held("removed"), needsSupport: true } })).toBe(
+      `Ranked · Removed by Screenbuff · ${CRISIS_LINE_COPY}`,
+    );
   });
 });
 

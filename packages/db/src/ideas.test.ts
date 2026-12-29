@@ -11,6 +11,7 @@ import {
   IdeaError,
   ideaErrorCopy,
   ideaHasSupporterBadge,
+  ideaHeldNotes,
   IDEAS_PAGE_SIZE,
   ideaStatusLabel,
   ideaTabFrom,
@@ -28,6 +29,17 @@ import {
   withIdeaVote,
   type Idea,
 } from "./ideas";
+import { CRISIS_LINE_COPY } from "./safety";
+
+describe("ideaHeldNotes", () => {
+  it("says an idea was removed, with the 988 line only if its author may be at risk", () => {
+    const notes = (needsSupport: boolean) =>
+      ideaHeldNotes({ held: { state: "removed", text: null, needsSupport } });
+    const removed = "This idea was removed, so only you can see it.";
+    expect(notes(false)).toEqual({ lines: [removed], hidden: true });
+    expect(notes(true)).toEqual({ lines: [removed, CRISIS_LINE_COPY], hidden: true });
+  });
+});
 
 const row = {
   id: 7,

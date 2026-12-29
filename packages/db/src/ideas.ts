@@ -68,9 +68,9 @@ export function ideaHasSupporterBadge(
 
 /** The lines on your own idea that is being checked or was removed. An idea can't be edited after it's sent. */
 export function ideaHeldNotes(idea: Pick<Idea, "held">): HeldNotes {
-  return idea.held?.state === "removed"
-    ? { lines: ["This idea was removed, so only you can see it."], hidden: true }
-    : heldNotes(idea.held);
+  const { lines, hidden } = heldNotes(idea.held);
+  const removed = "This idea was removed, so only you can see it.";
+  return { lines: idea.held?.state === "removed" ? [removed, ...lines] : lines, hidden };
 }
 
 /**

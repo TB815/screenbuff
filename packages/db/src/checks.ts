@@ -29,7 +29,7 @@ export type HeldText = {
   state: "checking" | "staff" | "removed" | "public";
   /** Their words, for the form. Null for a comment, list or idea, which keep their own words. */
   text: string | null;
-  /** Staff are looking because the author may be at risk: show them the 988 line. */
+  /** Staff are looking, or took it down, because the author may be at risk: show them the 988 line. */
   needsSupport: boolean;
 };
 
@@ -102,23 +102,21 @@ export type HeldNotes = {
 };
 
 /**
- * The lines to show the author, and only them, under their words: none while the quick check runs, and
- * none for removed words, which aren't shown.
+ * The lines to show the author, and only them, under their words: none while the quick check runs. For
+ * removed words, which aren't shown, only the 988 line if they may be at risk.
  */
 export function heldNotes(held: HeldText | null | undefined): HeldNotes {
-  const lines =
-    held?.state === "staff" || held?.state === "public"
-      ? [
-          ...(held.state === "staff" ? [HELD_NOTE_COPY] : []),
-          ...(held.needsSupport ? [CRISIS_LINE_COPY] : []),
-        ]
-      : [];
+  const lines = [
+    ...(held?.state === "staff" ? [HELD_NOTE_COPY] : []),
+    ...(held?.needsSupport ? [CRISIS_LINE_COPY] : []),
+  ];
   return { lines, hidden: isHeld(held) };
 }
 
 /** The same where removed words do show: in their form, and on the author's own list. */
 export function heldFormNotes(held: HeldText | null | undefined): HeldNotes {
-  return held?.state === "removed" ? { lines: [HELD_REMOVED_COPY], hidden: true } : heldNotes(held);
+  const { lines, hidden } = heldNotes(held);
+  return { lines: held?.state === "removed" ? [HELD_REMOVED_COPY, ...lines] : lines, hidden };
 }
 
 /** One set of lines for the name and bio at the top of your own profile. */

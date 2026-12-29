@@ -139,7 +139,7 @@ export type CommentRow = {
   hidden: boolean;
   /** Screenbuff removed it. Only its author still sees it, as a notice. */
   removed: boolean;
-  /** Set on your own comment while it waits to be checked and others can't see it. */
+  /** Set on your own comment while it waits to be checked, or after a check, and others can't see it. */
   held: HeldText | null;
 };
 
@@ -215,7 +215,7 @@ export async function getComments(
       canHide: me !== null && ownerId === me,
       hidden: (c.hidden_at ?? null) !== null && me !== null && ownerId === me,
       removed: (c.removed_at ?? null) !== null || removedByCheck,
-      held: removedByCheck ? null : held,
+      held,
     };
   });
 }

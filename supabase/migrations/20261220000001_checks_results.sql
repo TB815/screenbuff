@@ -33,9 +33,10 @@ revoke all on public.claude_usage from anon, authenticated;
 alter table public.moderation_actions add column automatic boolean not null default false;
 alter table public.moderation_actions add column check_id bigint null;
 
--- For the writer's own screen: show the crisis line. A yes or no only, so the reason itself stays private.
+-- For the writer's own screen: show the crisis line, while staff decide and after they removed it. A yes or
+-- no only, so the reason itself stays private.
 alter table public.content_checks add column needs_support boolean not null
-  generated always as (status = 'needs_staff' and reason is not distinct from 'risk') stored;
+  generated always as (status in ('needs_staff', 'rejected') and reason is not distinct from 'risk') stored;
 grant select (needs_support) on public.content_checks to authenticated;
 
 create index content_checks_staff_idx on public.content_checks (id) where status = 'needs_staff';
@@ -133,16 +134,22 @@ as $$
   end
 $$;
 
--- The notice about a removal, the same whoever removed it.
--- The address must match SUPPORT_EMAIL (packages/config, next to APP_NAME): change both together.
+-- The notice about a removal, the same whoever removed it. To someone who may be at risk it is a kind one,
+-- with the crisis line and nothing about rules.
+-- The address must match SUPPORT_EMAIL (packages/config, next to APP_NAME), and the crisis line
+-- CRISIS_LINE_COPY (packages/db/src/safety.ts): change them together.
 create function public.mod_removal_notice(p_what text, p_reason text) returns text
 language sql
 immutable
 set search_path = ''
 as $$
-  select format(
+  select case when public.check_report_reason(p_reason) = 'self_harm' then format(
+    'We removed your %s, and we hope you''re okay. If you have any questions, email %s. If someone is in danger right now, call or text 988 (Suicide & Crisis Lifeline) or call 911.',
+    p_what, 'support@screenbuff.app')
+  else format(
     'Your %s was removed because it broke the community guidelines (%s). If you think we got this wrong, email %s.',
     p_what, public.mod_reason_label(p_reason), 'support@screenbuff.app')
+  end
 $$;
 
 -- Locks the post a check is about, then the check, and returns the check as it is now (all null if it
@@ -378,7 +385,8 @@ $$;
 -- Hides the text, records the removal (and staff's strike, if any) and tells the author. p_staff is null
 -- when the checks decided by themselves. The post isn't marked as removed (that would delete the check,
 -- and the hidden words with it): its author can change it, and the new text is checked afresh. A
--- username is taken away and reserved instead, as mod_act does, and its check goes with it.
+-- username is taken away and reserved instead, as mod_act does, and its check goes with it. The check of
+-- someone at risk keeps the reason 'risk', so the crisis line stays under their own words.
 create function public.check_reject(p_check public.content_checks, p_reason text, p_staff uuid, p_strike text default null) returns void
 language plpgsql
 security definer
@@ -413,7 +421,7 @@ begin
   else
     perform public.check_hide(p_check);
     update public.content_checks k
-      set status = 'rejected', reason = v_reason, lease_until = null
+      set status = 'rejected', reason = case when v_reason = 'self_harm' then 'risk' else v_reason end, lease_until = null
       where k.id = p_check.id;
   end if;
 
@@ -945,6 +953,8 @@ $$;
 -- Open reports on the same review, comment, list or idea are settled too: by a removal all of them, by
 -- an approval those about these same words. Reports on a whole profile are left for staff, because they
 -- cover more than the one name or bio.
+-- Someone who may be at risk is never treated as breaking a rule: whatever p_reason says, a check with the
+-- reason 'risk' can be approved or removed, but never with a strike (invalid_action).
 create function public.mod_check_decide(
   p_id bigint,
   p_approve boolean,
@@ -961,6 +971,7 @@ declare
   v_check public.content_checks;
   v_text text;
   v_notice text;
+  v_reason text := p_reason;
 begin
   if not public.is_staff() then
     raise exception 'insufficient_privilege' using errcode = '42501';
@@ -982,12 +993,18 @@ begin
   ) then
     raise exception 'case_not_found';
   end if;
+  if 'self_harm' in (public.check_report_reason(p_reason), public.check_report_reason(v_check.reason)) then
+    if p_strike is not null then
+      raise exception 'invalid_action';
+    end if;
+    v_reason := 'risk';
+  end if;
 
   v_text := public.check_body(v_check);
   if v_check.status = 'rejected' then
     select s.notice into v_notice
     from public.mod_strike(me, v_check.user_id, p_strike, v_check.kind,
-                           public.check_report_reason(coalesce(p_reason, v_check.reason)), v_check.id, v_check.version) s;
+                           public.check_report_reason(coalesce(v_reason, v_check.reason)), v_check.id, v_check.version) s;
     if v_notice is not null then
       insert into public.account_notices (user_id, message) values (v_check.user_id, v_notice);
     end if;
@@ -998,7 +1015,7 @@ begin
     values (me, v_check.user_id, 'dismiss', v_check.kind, v_check.log_id, v_check.comment_id, v_check.list_id, v_check.idea_id,
             p_reason, v_check.id);
   else
-    perform public.check_reject(v_check, p_reason, me, p_strike);
+    perform public.check_reject(v_check, v_reason, me, p_strike);
   end if;
 
   update public.reports r
@@ -1272,7 +1289,8 @@ $$;
 -- about the words that were reported (newer words keep their own case). One that waits for staff is
 -- approved; words the checks removed by themselves are put back, as mod_undo does. Removing the post
 -- already settles its check. The removal notice and the strikes come from mod_removal_notice() and
--- mod_strike(), shared with the checks.
+-- mod_strike(), shared with the checks. Reported self-harm ('self_harm') gets the kind notice too, but can
+-- carry a strike, because encouraging it breaks the rules; the checks' own reason 'risk' never can.
 create or replace function public.mod_act(p_case_key text, p_remove boolean, p_strike text, p_reason text) returns bigint
 language plpgsql
 security definer
@@ -1296,7 +1314,7 @@ begin
   if not public.is_staff() then
     raise exception 'insufficient_privilege' using errcode = '42501';
   end if;
-  if p_strike is not null and p_strike not in ('warn', 'limit', 'suspend', 'ban') then
+  if p_strike is not null and (p_strike not in ('warn', 'limit', 'suspend', 'ban') or p_reason = 'risk') then
     raise exception 'invalid_action';
   end if;
 

@@ -212,6 +212,10 @@ pretend ones on a test copy.
       could arrive late.
 - [ ] **Someone at risk** (test copy): the writer privately sees the line about calling or texting
       988. Nobody else sees it, and there is no removal notice.
+- [ ] ★ **Someone at risk, removed** (test copy): the case offers only **Approve** and **Remove**. After
+      **Remove** the writer's notice on Home starts "We removed your review of" and "we hope you're
+      okay", gives the 988 line and says nothing about the guidelines. The 988 line also still shows in
+      the form with their words.
 - [ ] ★ **The notes fit.** On a small phone with large text, the note under a post is easy to read,
       and VoiceOver and TalkBack read it out.
 

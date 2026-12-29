@@ -3,6 +3,7 @@ import {
   act,
   AUTOMATIC_CHECK_LABEL,
   caseAfterRefusal,
+  caseButtons,
   caseContentLines,
   caseHeading,
   claudeNoteLine,
@@ -219,7 +220,7 @@ function CaseBody({
         <ModActionBar
           // A fresh bar for new words, so a question that was open ("Remove this and ban...?") closes.
           key={check?.version ?? 0}
-          kind={check ? (check.status === "rejected" ? "removed" : "check") : "report"}
+          kind={caseButtons(data)}
           username={username}
           // The check wasn't sure, so it suggests nothing (least of all for someone who may be at risk).
           suggested={check?.status === "needs_staff" ? null : data.suggestedAction}

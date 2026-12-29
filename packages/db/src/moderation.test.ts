@@ -3,6 +3,7 @@ import type { ScreenbuffClient } from "./client";
 import {
   caseAfterRefusal,
   caseContentLines,
+  caseButtons,
   caseKindLabel,
   CHECK_CHANGED_COPY,
   CHECK_GONE_COPY,
@@ -223,6 +224,23 @@ describe("automatic checks", () => {
     };
     const found = await getCase(fake({ mod_case: { data } }).client, key);
     expect(hiddenByCheckLines(found)).toEqual(line ? [line] : []);
+  });
+
+  it.each([
+    ["check:7", "needs_staff", "harassment", "check"],
+    ["check:7", "needs_staff", null, "check"],
+    ["check:7", "needs_staff", "risk", "risk"],
+    ["check:7", "rejected", "harassment", "removed"],
+    // Reported by people: staff keep every button, also when the post's own check says someone is at risk.
+    ["review:5", "needs_staff", "risk", "report"],
+  ])("%s with a %s check for %s gets the %s buttons", async (key, state, reason, buttons) => {
+    const data = {
+      ...base,
+      target: { case_key: key, kind: "review", id: "5" },
+      current_content: { text: "x" },
+      check: { ...check, status: state, reason },
+    };
+    expect(caseButtons(await getCase(fake({ mod_case: { data } }).client, key))).toBe(buttons);
   });
 
   describe("a decision the database refused", () => {
