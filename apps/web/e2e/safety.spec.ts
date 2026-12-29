@@ -212,4 +212,5 @@ test("guidelines-are-public", async ({ page }) => {
   await page.goto("/guidelines");
   await expect(page.getByRole("heading", { name: "Community guidelines" })).toBeVisible();
   await expect(page.getByText("support@screenbuff.app").first()).toBeVisible();
+  await expect(page.getByText(/may be checked automatically.*by outside services/)).toBeVisible();
 });

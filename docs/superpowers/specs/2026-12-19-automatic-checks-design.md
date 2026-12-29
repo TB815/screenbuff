@@ -47,13 +47,13 @@ outage stops people posting, or people get locked out of signing in.
 
 ### What gets checked
 
-- **Held until checked:** review text, comments, list names, descriptions and entry notes, display
-  names, bios, and ideas (title and details). For a changed name or bio, others see it blank until
+- **Held until checked:** review text, comments, list names, descriptions and entry notes, notes on
+  Top 5 episodes, display names, bios, and ideas (title and details). For a changed name or bio, others see it blank until
   it passes. Any change to the text is checked again.
 - **Usernames** can't be held, because an account needs one. They are checked right after they are
   chosen. A clearly bad one is taken away and the person picks another, as with a removed profile
   today. An unclear one goes to the queue.
-- **Never held:** star ratings, likes, follows, watch dates and Top 5s. A held review still shows
+- **Never held:** star ratings, likes, follows, watch dates and the picks in a Top 5. A held review still shows
   its star rating.
 - **Feeds and notifications** wait for the pass. Each notification is sent once, not again after an
   edit.
@@ -67,7 +67,7 @@ outage stops people posting, or people get locked out of signing in.
 - Posts wait and are retried automatically.
 - After one hour without the free check, posts from established accounts are shown and checked as
   soon as it returns. Posts from new accounts (part 1's definition) keep waiting.
-- If Claude is down or its monthly limit is reached, unclear posts go to Tyler's queue, and spoiler
+- If Claude is down or one of its limits is reached, unclear posts go to Tyler's queue, and spoiler
   checks and report sorting pause.
 - The Moderation screen says when checks are delayed.
 
@@ -79,7 +79,7 @@ author marked. The author sees "We blurred this because it may give something aw
 spoiler**, which unblurs it at once. That text isn't auto-blurred again, and people can still report it.
 
 A review is shown only after its spoiler check too, but if that check fails it is shown unblurred
-rather than held. Comments aren't checked for spoilers: they have no blur today.
+rather than held. Imported reviews and posts from before the checks skip the spoiler check. Comments aren't checked for spoilers: they have no blur today.
 
 ## Sorting reports
 
@@ -149,12 +149,14 @@ switch is on, and the person sees "We couldn't check you're human. Try again."; 
 
 ## Privacy
 
-- The text, the title it is about and the text it replies to are sent to OpenAI and Anthropic. Names,
+- OpenAI gets the text only. Anthropic gets the text, the title it is about and the text it replies to; for
+  a reported post also the reasons and the number of reports. Names,
   usernames, emails and account ids are not sent as separate details (a person may write a name
   in the text itself).
 - Private accounts' posts are checked too, because followers see them.
-- We keep the result and the reason, plus the text itself only while it is hidden. They are deleted with
-  the account.
+- We keep the result and the reason, plus the text itself only while it is hidden. We also keep Claude's
+  answers with a fingerprint of the words (not the words), so nothing is asked twice, and its notes on
+  reports. All of it is deleted with the account.
 - The privacy policy (piece 10) must name both companies and say what is sent.
 
 ## Approaches considered

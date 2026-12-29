@@ -80,7 +80,7 @@ If TMDB can't be reached, everything Screenbuff already saved still works. The o
 
 ### Edge Functions
 
-The two functions above are deployed automatically: `deploy-db` ships both right after the database changes, so a green `deploy-db` means both are live. Their secrets (`TMDB_READ_ACCESS_TOKEN`, `CATALOG_CRON_SECRET`, and the optional `OPENAI_API_KEY` used by recommendations, see "Recommendations (piece 6)") are kept in one place, GitHub's repository secrets (Settings → Secrets and variables → Actions), never in the code. Every `deploy-db` run copies them into Supabase, and the nightly job uses `CATALOG_CRON_SECRET` to call `catalog-refresh`. To change one, update it in GitHub and rerun `deploy-db`. If anything about them looks wrong, ask Claude.
+The two functions above are deployed automatically: `deploy-db` ships both right after the database changes, so a green `deploy-db` means both are live. Their secrets (`TMDB_READ_ACCESS_TOKEN`, `CATALOG_CRON_SECRET`, the optional `OPENAI_API_KEY` used by recommendations and the automatic checks, and the optional `ANTHROPIC_API_KEY` used only by the automatic checks) are kept in one place, GitHub's repository secrets (Settings → Secrets and variables → Actions), never in the code. Every `deploy-db` run copies them into Supabase, and the nightly job uses `CATALOG_CRON_SECRET` to call `catalog-refresh`. To change one, update it in GitHub and rerun `deploy-db`. If anything about them looks wrong, ask Claude.
 
 #### For Claude / developers
 
@@ -169,7 +169,7 @@ If TMDB (the movie database) is down, the titles it was needed for wait and are 
 
 ### The `import-worker` safety net
 
-The `import-worker` workflow runs once an hour and nudges the function again. It is only a rescue for an import whose chain of rounds broke (a lost call, a crash). It runs hourly, not more often, because the repository is private and every run uses GitHub's free Actions minutes. When nothing is waiting, it succeeds quietly.
+The `import-worker` workflow runs once an hour and nudges the function again. It is only a rescue for an import whose chain of rounds broke (a lost call, a crash). Once an hour is enough for a rescue. When nothing is waiting, it succeeds quietly.
 
 A **stuck import** looks like this: someone's import sits on "running" and the progress stops moving for a long time. In the database that is a row in `import_jobs` in the `running` state whose `locked_until` time is long past. Usually the next hourly run fixes it. To push it right away, go to GitHub, **Actions**, `import-worker`, **Run workflow**. If it is still stuck after that, tell Claude.
 
@@ -177,7 +177,7 @@ The safety net was run by hand on 2026-12-10 and went green: the live `import` f
 
 ## Moderation (piece 5)
 
-Piece 5 part 1 gives people safety tools (report, block, mute, muted words, who can comment, hide a comment on your own post) and gives you the staff screens to deal with reports. Plan: `docs/superpowers/plans/2026-12-10-safety-tools.md`. Part 2 (automatic AI checks) is not built yet.
+Piece 5 part 1 gives people safety tools (report, block, mute, muted words, who can comment, hide a comment on your own post) and gives you the staff screens to deal with reports. Plan: `docs/superpowers/plans/2026-12-10-safety-tools.md`. Part 2 has its own section, "Automatic checks", below.
 
 ### Make yourself staff (or remove someone)
 
@@ -202,7 +202,7 @@ delete from public.staff where user_id = (select id from public.profiles where u
 ### Your daily routine
 
 1. Open **Moderation**: on the website at `/admin`, or on your phone in **Settings**, then **Moderation**.
-2. The **Queue** tab shows one card per reported thing. The most serious ones are at the top (something illegal first, then someone at risk, then the rest), and a thing reported by many people ranks higher.
+2. The **Queue** tab shows one card per reported thing. The most serious ones are at the top (someone at risk first, then something illegal, then the rest), and a thing reported by many people ranks higher.
 3. Open a case. Read the content, the reasons and notes, and the author's history (account age, past actions, other open reports). The content shown is a saved copy, so you can still read it if the author edits or deletes it.
 4. Choose one:
    - **Dismiss** if it's fine. The case closes and nothing happens to the author.
@@ -251,6 +251,233 @@ These stop bots without getting in a normal person's way: 100 comments, 200 foll
 ### Measuring
 
 The six safety events (`report_sent`, `user_muted`, `muted_word_added`, `comment_hidden`, `mod_action`, `user_blocked`) are listed in `docs/analytics/tracking-plan.md`. None of them carries a username, a muted word or the text of a report.
+
+## Automatic checks (piece 5, part 2)
+
+New text is read by a computer before other people can see it. **Everything in this section is switched off until you turn it on**, one step at a time (see "Switching everything on, in order"). Design: `docs/superpowers/specs/2026-12-19-automatic-checks-design.md`. Plan: `docs/superpowers/plans/2026-12-19-automatic-checks.md`.
+
+What it does:
+
+- **New posts wait a moment.** A new review, comment, list, note, idea, name or bio is visible only to its writer until it passes, usually within seconds. Star ratings show straight away. Posts by staff (you) are never held.
+- **The free check reads everything.** It is OpenAI's moderation service, and it costs nothing. Posts that are clearly fine appear. Unclear ones come to your Moderation queue as **Automatic check**, with **Approve** and **Remove**.
+- **Claude is an optional, paid extra** with its own switch. It reads unclear posts first, so fewer reach you. It also blurs spoilers people forgot to mark, and adds a note to reports.
+- **Unusual ratings.** If many new accounts suddenly push one title's score up or down, their ratings are left out until you decide.
+- **No automatic punishment.** A check can hide a post. Only you can give a strike.
+- **A bot check at sign-in** (Cloudflare Turnstile) is separate, with its own switches.
+
+**How to run the commands below:** open the Supabase dashboard, then **SQL Editor**, then **New query**. Paste one box at a time, change nothing except where it says so, and click **Run**.
+
+### See how it's doing
+
+Open **Moderation** (`/admin` on the website; Settings, **Moderation** on the phone). At the top you see how many Claude calls were used today and this month. If posts are waiting too long, it says "Checks are running late. New posts may take longer to appear."
+
+For the switches and limits:
+
+```sql
+select enabled, claude_enabled, last_free_ok_at, claude_daily_limit, claude_monthly_limit
+from public.check_settings;
+```
+
+`enabled` is the main switch and `claude_enabled` is Claude's. `last_free_ok_at` is when the free check last worked. An old time is normal if nobody has posted since.
+
+For the number of posts waiting for a check, and the number waiting for you:
+
+```sql
+select count(*) filter (where status in ('pending', 'needs_claude')) as waiting,
+       count(*) filter (where status = 'needs_staff') as for_you
+from public.content_checks;
+```
+
+A regular job, `checks-sweep` (GitHub, **Actions**), wakes the checks every 10 minutes, in case a post was missed. It stays green while the checks are off, because then there is nothing to do. A red run means it couldn't reach the checks: run it again with **Run workflow**, and if it fails twice, tell Claude. It is free because the repository is public. **If the repository is ever made private, ask Claude to slow it down first**, or it would use up GitHub's free minutes. GitHub can also switch off regular jobs in a public repository after about 60 days without changes. If that happens, open the job and click the button to enable it.
+
+### Turn all the checks on or off
+
+**On.** The first time, follow "Switching everything on, in order" instead.
+
+```sql
+update public.check_settings set enabled = true where id returning enabled;
+```
+
+It should answer `true`. If the checks were on before, also run the command in step 6 below, so posts written while they were off get read.
+
+**Off.** Do all three:
+
+1. Turn the switch off. It should answer `false`.
+
+   ```sql
+   update public.check_settings set enabled = false where id returning enabled;
+   ```
+
+2. Show the posts that were still waiting. Run this again and again until it answers `0`:
+
+   ```sql
+   select public.checks_release_all_held(500);
+   ```
+
+3. Run the "waiting" command above. `waiting` must be `0`. If it isn't, go back to step 2.
+
+If you skip steps 2 and 3, those posts stay hidden from everyone but their writers.
+
+Good to know:
+
+- Posts the checks removed, and posts waiting for you, stay hidden. You can still decide them in Moderation.
+- "Unusual ratings" cases stay open, with those ratings left out, until you decide them.
+- From then on new posts are public at once, as before. Reports still work.
+- When you switch on again, the free check may read the same words a second time. That costs nothing.
+
+### Turn Claude on or off
+
+**On**, only after step 8 of "Switching everything on, in order". It does nothing unless the main switch is on too.
+
+```sql
+update public.check_settings set claude_enabled = true where id returning claude_enabled;
+```
+
+**Off**, at any time. It works at once, apart from calls already on their way:
+
+```sql
+update public.check_settings set claude_enabled = false where id returning claude_enabled;
+```
+
+With Claude off, unclear posts come to you, reviews are no longer checked for spoilers, and reports get no note. Nothing gets stuck. Removing `ANTHROPIC_API_KEY` from GitHub does **not** turn Claude off, because Supabase keeps its copy. Use the switch.
+
+### Claude's limits
+
+Every call is counted before it is sent, and a failed call is never tried again.
+
+| Limit | Normal value | What happens when it is reached |
+| --- | --- | --- |
+| Calls a day | 50 | The last 10 are kept for unclear posts, so spoiler checks and report notes pause after 40. At 50, unclear posts come to you |
+| Calls a month | 1,000 | The same, with the last 200 kept for unclear posts |
+| Per person, in 24 hours | 5 unclear posts, 3 spoiler checks, 3 report notes | Only that person's posts are affected: unclear ones come to you, reviews appear without a spoiler check, reports get no note |
+
+Nothing breaks at a limit, and nothing more is sent. The day starts again at midnight UTC, which is the evening before in the US, and the month on the 1st.
+
+To change the daily and monthly limits, put your own numbers in place of 50 and 1000:
+
+```sql
+update public.check_settings set claude_daily_limit = 50, claude_monthly_limit = 1000 where id
+returning claude_daily_limit, claude_monthly_limit;
+```
+
+A higher limit can cost more, so ask Claude for the expected cost first. A daily limit of 10 or less leaves nothing for spoilers and report notes.
+
+To change the limits for one person:
+
+```sql
+update public.check_settings
+set claude_person_unclear = 5, claude_person_spoiler = 3, claude_person_triage = 3 where id
+returning claude_person_unclear, claude_person_spoiler, claude_person_triage;
+```
+
+### If the free check is down
+
+You don't have to do anything. Posts wait and are tried again. After an hour, posts by established accounts are shown, and checked once the service is back. Posts by new accounts (less than 3 days old, or fewer than 3 logs) keep waiting.
+
+If the "running late" line stays for more than a few hours:
+
+1. Look at https://status.openai.com for a problem with their service.
+2. In the Supabase dashboard open **Edge Functions**, **checks**, **Logs**, and look for "the free check failed" with a number. 401 or 403 means the OpenAI key is wrong or isn't allowed to use moderation (step 3 of "Switching everything on, in order"). 429 means OpenAI is asking us to slow down, or a spending limit was reached or the credit ran out (same step). Tell Claude the number, never the key.
+3. If it will take long, you can turn all the checks off (above). New posts are then public without being read.
+
+If **Claude** is down, unclear posts simply come to your queue.
+
+### A post is stuck
+
+A post that can't be read goes to your queue by itself after a few tries, with "The check couldn't read it". If someone says their post isn't showing and it isn't in your queue:
+
+1. GitHub, **Actions**, **checks-sweep**, **Run workflow**. Wait two minutes.
+2. If it is still waiting, find its number (`id`). This lists the 20 next in line:
+
+   ```sql
+   select k.id, k.kind, p.username, k.status, k.created_at
+   from public.content_checks k
+   join public.profiles p on p.id = k.user_id
+   where k.status in ('pending', 'needs_claude')
+   order by k.priority, k.created_at
+   limit 20;
+   ```
+
+3. Send it to your queue. Put its number in place of 123. The answer is one empty row; no row at all means that post isn't waiting any more.
+
+   ```sql
+   select public.check_to_staff(k, 'failed')
+   from public.content_checks k
+   where k.id = 123 and k.status in ('pending', 'needs_claude');
+   ```
+
+4. Open it in Moderation, read it, and press **Approve** or **Remove**.
+
+### Unusual ratings (review bombing)
+
+A title is flagged when all of this is true within 24 hours: at least 30 people rated it, at least 5 times more than usual, at least 70% of them at one end (1 star or less, or 4.5 and up), and at least half have new accounts. Imported ratings never count here. This uses neither OpenAI nor Claude.
+
+The new accounts' ratings are then left out of the title's score, and you get an **Unusual ratings** case with the numbers:
+
+- **Count them** if it looks like honest excitement.
+- **Keep them out** if it looks organized.
+- Changed your mind? **Undo** is in Recent actions.
+
+Things to know:
+
+- **At launch, honest rushes can set this off.** Nearly every account is new, and titles have no rating history yet. Thirty people loving a new release is enough.
+- **Decide at launch whether to raise the minimum.** About 100 people is a suggestion, not a measured number. Lower it again once most active people have older accounts.
+
+  ```sql
+  update public.check_settings set ratings_min = 100 where id returning ratings_min;
+  ```
+
+- **After "Keep them out", someone who logs the title again counts**, unless a new wave is flagged.
+- Nobody is told. A careful person could still notice that the score includes fewer ratings than the page shows.
+
+### Switching everything on, in order
+
+Go down this list with Claude. **Each step needs your yes**, and you can stop after any of them. You enter every key yourself, straight into GitHub, Supabase or Cloudflare. Never put one in a chat or a file.
+
+1. **Put the code live, everything still off.** Merge the pull request and wait until `deploy-db` is green. It updates the database first, then the `checks` function. Saving and opening logs may pause for a moment while it runs; at today's size that is fine. Then run **checks-sweep** once by hand (it should be green) and the first command under "See how it's doing" (both switches should say `false`). On a computer, open `/app-check` on the live site and ask Claude to check its security header (`content-security-policy`) there, once.
+2. **Get a phone version with this work to everyone.** The checks stay off until then. In older versions, saving a form can erase words that are still waiting, and our spoiler blur is missing in some places. Because this version contains new phone parts, it must be a new build.
+3. **Check that the OpenAI key may use the free check.** The key was made for recommendations. Sign in at platform.openai.com. (OpenAI changes its menus, so names may differ a little; look for the words in bold.)
+   - **Permission.** Open the project Screenbuff uses, then its **API keys** page, find the key and click the edit (pencil) icon. If **Permissions** says **All**, you're done. If it says **Restricted**, look for the **Model capabilities** group. **Moderations** inside it, or the whole group if there is no separate line, should be set to **Request** (it may be called Write). Leave **Embeddings** as it is, because recommendations need it. If it says **Read only**, change it. OpenAI's help pages don't spell out this permission, so the real proof is that steps 4 and 5 work. Changing permissions doesn't change the key, so nothing needs to be copied again.
+   - **Spending limit.** In the project's settings open **Limits** and look at **Spend**. The free check costs nothing, and OpenAI says it doesn't count towards the monthly usage limits. But if **Enforce a hard limit** is on and recommendations use up the amount, OpenAI refuses the project's requests until the next month, and it doesn't say that the free check is spared. You should see this month's spending well below the limit. If it has been reached, new posts would wait as in "If the free check is down". Also check on the **Billing** page that prepaid credit hasn't run out.
+4. **Measure the free check, at no cost.** Claude writes made-up sample reviews (ordinary, violent plots, films about suicide, nasty, spammy) and prepares a small script, which you run with your own OpenAI key. Together you look at the scores, and Claude adjusts the three cut-offs if needed: 0.5 for someone at risk, 0.2 for sexual content about children, and 0.3 for naming a reason. They are guesses until then.
+5. **Turn the checks on, with Claude still off.** From here on, posts are sent to OpenAI. While only you and your own test accounts use the app, that is fine. **Before real people use it with the checks on, a privacy policy must be published** that names OpenAI, Anthropic and Cloudflare Turnstile and says what is sent. If it isn't ready when your test is done, turn the checks off again (all three steps under "Off").
+
+   Use the "On" command above. Then test with an ordinary account, **not `tylerb`**, because staff posts are never held:
+   - Write a friendly review. The website in a private window should show it within a minute.
+   - Write the same harmless comment on three different reviews. The third should reach your queue as an **Automatic check**. Until you approve it, only its writer sees it. Press **Approve** and check that it appears.
+   - Run the first command under "See how it's doing". `last_free_ok_at` should show a time a moment ago (in UTC). That proves the OpenAI key works.
+   - If nothing appears, see "If the free check is down". If you can't fix it quickly, turn the checks off again.
+6. **Have existing posts read.** Only once the privacy policy is published, because this sends other people's posts too. They stay visible while they wait. Run this again and again until it answers `0`:
+
+   ```sql
+   select public.checks_backfill(500);
+   ```
+
+   The reading happens in the background and can take hours. Unclear posts come to your queue and stay visible until you decide. A post that clearly breaks the rules is hidden, and its writer is told.
+7. **At launch, decide about `ratings_min`** (see "Unusual ratings" above).
+8. **Claude, only if you want it, and only once the privacy policy is published.** Skip this and everything else still works.
+   - In the Claude Console (platform.claude.com; menu names may differ a little), check three things. The credit is shared with your other app, so they are what protects it:
+     - On the **API keys** page, the key saved in GitHub as `ANTHROPIC_API_KEY` belongs to a workspace used only for Screenbuff, not to the "Default" one.
+     - On the **Spend limits** page (platform.claude.com/spending/spend-limits), under **Workspace limits**, that workspace has its own low monthly limit.
+     - On the **Billing** page, in the credit balance part, **auto-reload** is off.
+   - Ask Claude for the expected cost of one small measuring run on made-up reviews. **Nothing paid runs before you say yes to that cost.**
+   - If the results are good, use the "On" command for Claude, and look at the number of calls in Moderation the next day.
+9. **The bot check on the website.** The privacy policy must be published first here too, once real people sign in. In the Cloudflare dashboard, find **Turnstile** in the menu, open the Screenbuff widget, and check that its list of hostnames has every address the site uses. In Vercel, add `NEXT_PUBLIC_TURNSTILE_SITE_KEY` (the *site* key, which is public) for Production and redeploy. Test: ask for a code, ask for a new one, and open `/app-check`.
+10. **The bot check on the phone.** This needs a **new app build** with `EXPO_PUBLIC_TURNSTILE` set to `on` and `EXPO_PUBLIC_SITE_URL` set to the website's final address. That address must not send people on to another one (for example from `screenbuff.app` to `www.screenbuff.app`), or the check can't run. If the address ever changes, make a new build first. Test it on an iPhone and an Android phone (`docs/launch-test-checklist.md`, section 8c), then wait until people have updated.
+11. **Supabase's CAPTCHA switch, last of all.** After this, older app versions can't get a sign-in code. People who are signed in stay signed in.
+    - In Supabase open **Authentication** and find **Bot and Abuse Protection**. The name may differ (for example "Attack Protection"); look for the page with a CAPTCHA switch. Turn on **Enable CAPTCHA protection**. Choose **Turnstile**, paste the *secret* key from Cloudflare, and click **Save**.
+    - Straight away, get a code and a new code on the website and both phones. If "Continue with Google" is on, also sign in with a real Google account.
+
+**If people can't sign in after step 11:** in the same place, turn **Enable CAPTCHA protection** off and click **Save**. Do this first, before looking for the cause. Leave the keys in Vercel and the app alone; with the switch off they stop nobody.
+
+#### For Claude / developers
+
+- **Migrations:** `20261220000000_checks_hold`, `20261220000001_checks_results`, `20261220000002_checks_spoilers_triage`, `20261220000003_rating_holds`. All settings are in the one row of `check_settings`; the review-bombing numbers are its `ratings_*` columns.
+- **Function:** `supabase/functions/checks`, logic in `packages/catalog/src/handlers/checks.ts` (cut-offs in `THRESHOLDS`). It answers 202 to the sweep (`x-cron-secret`) and to any signed-in person, and works in the background.
+- **`mod_checks_status()`** gives the same `waiting` number, but only to signed-in staff, so it is refused in the SQL editor. `check_settings` and `content_checks` can be read there.
+- **One question per text:** `claude_asked` remembers every question by post and words, and outlives switching off, so Claude isn't asked twice about the same words on the same post.
+- **Bot check:** only Supabase enforces it. Without a token the apps send the request anyway. Keep CAPTCHA off in `supabase/config.toml`, because the tests sign in with passwords, and leave `EXPO_PUBLIC_TURNSTILE` out of `mobile-e2e.yml`.
+- **After it is live:** remove the "Remove after piece 5 part 2 is live" fallbacks in `packages/db`.
 
 ## Stats, Wrapped and sharing (piece 7)
 
@@ -305,7 +532,7 @@ Piece 6 adds personal picks. Home shows a "Picked for you" row, "Want something 
 
 ### How it works, in plain words
 
-Each title gets a "fingerprint": a list of numbers, made by OpenAI from the title's description, genres and keywords, that captures what it feels like. Titles with similar fingerprints feel alike. A person's picks are the titles whose fingerprints sit close to the ones they rated highly (and far from the ones they rated low). Nothing a person writes is sent to OpenAI, only public information about titles.
+Each title gets a "fingerprint": a list of numbers, made by OpenAI from the title's description, genres and keywords, that captures what it feels like. Titles with similar fingerprints feel alike. A person's picks are the titles whose fingerprints sit close to the ones they rated highly (and far from the ones they rated low). For this, nothing a person writes is sent to OpenAI, only public information about titles. (The automatic checks are separate, and do send posts.)
 
 ### What runs when
 

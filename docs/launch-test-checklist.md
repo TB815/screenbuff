@@ -43,6 +43,13 @@ email inbox and real link previews.
 - [ ] **Sign in with Apple** (once set up): on the iPhone and the website.
 - [ ] **Sign in with Google** (once set up): on both phones and the website.
 - [ ] **Sign out and back in** on each device. You come back to the same account and data.
+- [ ] **Opening the app without a connection** (both phones). Signed in, close the app for over an
+      hour, turn on airplane mode and open it: after about 15 seconds it says "We can't connect right
+      now", not the sign-in screen. "Try again" is busy for a moment, then can be pressed again.
+- [ ] **The connection comes back.** Turn airplane mode off. "Try again" takes you straight in. If you
+      press nothing, it gets in by itself within a minute or two. On a very slow connection that
+      screen may show, then goes away by itself.
+- [ ] **A link straight to a Top 5 editor** (phone, app closed): it opens the editor with your picks.
 - [ ] **Signed out, private pages send you to sign-in:** open `/home`, `/settings/account` and
       `/notifications` while signed out.
 
@@ -51,6 +58,9 @@ email inbox and real link previews.
 Use the unused email from step 0.
 
 - [ ] **Pick a username.** Taken names, too-long names and odd characters give clear messages.
+- [ ] **Losing the connection during setup** (phone). Turn on airplane mode right after "Save
+      username". Press "Try again" once offline and once online: you go on to favorites, never back
+      to "Pick your username".
 - [ ] **Pick favorites.** Choose a few favorite movies and shows.
 - [ ] **Streaming services.** Choose a few; skipping works too.
 - [ ] **Optional import.** The import step can be skipped.
@@ -163,8 +173,97 @@ Accounts A and B, plus `tylerb` for the moderator side.
       the profile; Undo lifts each one.
 - [ ] **Daily limits:** a new account can't post more than 10 comments a day.
 - [ ] **Community guidelines** page opens from the footer and from Settings.
-- [ ] **Automatic AI checks** (once piece 5 part 2 is built): spoiler detection, harmful-text
-      screening, review-bomb alerts, the bot check on sign-up.
+
+### 8b. Automatic checks
+
+Do this once the checks are switched on ("Switching everything on, in order" in `docs/runbook.md`).
+
+- [ ] **First:** the privacy policy is published (section 14), or only you and your test accounts use
+      the app. If neither is true, the checks must be off.
+
+Use A and B, not `tylerb`: staff posts are never held. Repeat the starred ones (★) on both phones.
+
+**An easy way to get a post held for longer:** as A, write the same harmless review ("Such a good
+evening at the movies.") on three different movies. The third one should need a person. For cases that
+are hard to cause by hand (someone at risk, a wave of ratings, a note from Claude), Claude sets up
+pretend ones on a test copy.
+
+*What the writer and others see*
+
+- [ ] ★ **A normal post appears.** A writes a friendly review. A sees it at once; B sees it within a
+      minute. The star rating shows straight away.
+- [ ] ★ **A held review.** A sees "Only you can see this while we check it." B sees the rating but
+      not the words. While it is held there is no Comments link and no comment box.
+- [ ] ★ **Saving never erases held words.** Reopen the held review, change only the rating and save:
+      the words are still there. Do the same with a held bio, a held list note and a held Top 5 note.
+- [ ] ★ **The same in airplane mode,** and after the app has been in the background for over an hour.
+      The form keeps your words or says it couldn't load. It never opens empty.
+- [ ] ★ **A removed post.** `tylerb` removes a held review: A gets a notice on Home. When A opens the
+      form again, the words are still there to change.
+- [ ] **Notifications wait.** A held comment on B's review doesn't notify B. After Approve, B gets one
+      notification, not two.
+- [ ] ★ **Switching accounts.** Sign out and in as someone else: nothing of the first person's held
+      words shows.
+- [ ] **Someone at risk** (test copy): the writer privately sees the line about calling or texting
+      988. Nobody else sees it, and there is no removal notice.
+- [ ] ★ **The notes fit.** On a small phone with large text, the note under a post is easy to read,
+      and VoiceOver and TalkBack read it out.
+
+*Spoilers (only if Claude is switched on; otherwise on a test copy)*
+
+- [ ] ★ **A forgotten spoiler is blurred.** B sees the review blurred until tapping, on the title page,
+      A's profile, the review page and the feed. A sees "We blurred this because it may give something
+      away." with **Not a spoiler**.
+- [ ] ★ **Not a spoiler** unblurs it for everyone, and it stays unblurred. The button works with large
+      text and with a screen reader.
+- [ ] **Without a connection,** Not a spoiler says "We couldn't save that just now. Try again in a
+      moment." and the review stays blurred.
+
+*Moderation, as `tylerb`*
+
+- [ ] ★ **Automatic check.** The held review is in the Queue with that label. **Approve** makes it
+      visible to B. **Remove** (try it with and without a strike) hides it and tells A.
+- [ ] ★ **It changed while you were looking.** Open a case on the phone, have A change the words, then
+      press Approve: you are told it changed, and nothing is approved unread.
+- [ ] ★ **No connection.** In airplane mode a case shows a "try again" message, not "not found".
+- [ ] **Status lines.** The top of Moderation shows whether Claude is on and how many calls were used.
+      With Claude on, a reported post shows "Claude thinks: …".
+- [ ] ★ **Unusual ratings** (test copy): the case shows the title, the numbers and the right local
+      time, and no username. **Count them** and **Keep them out** go back to the queue and change the
+      title's score. Undo works, and then you can decide the other way. Check it with large text and a
+      screen reader too.
+- [ ] ★ **Already decided.** Decide that case on the website while it is open on the phone: the phone
+      says "This was already decided, so nothing was changed." and has no buttons.
+
+### 8c. The bot check at sign-in
+
+Do this with a phone build that has the bot check on, and again right after the last switch
+(Supabase's CAPTCHA) goes on.
+
+- [ ] **Website.** Asking for a code works in Chrome, Safari and Firefox. Most people see "Checking
+      you're human…" for a moment, or a box to tick. "Send a new code" works too.
+- [ ] **Both phones, normal case.** A small bar shows briefly at the bottom, then you get your code.
+      "Send a new code" works too.
+- [ ] **Both phones, with a box to tick** (Claude sets up a test copy that always asks): the bar grows
+      into a sheet without starting over, and looks like the app's other sheets. You can tick the box
+      and the code is sent.
+- [ ] **Large text on a small phone.** With the largest text size, the sheet's title and Close stay on
+      screen, the rest scrolls, and you can reach and tick the box.
+- [ ] **Closing it.** Close, a tap outside the sheet, and Back on Android each return to the form with
+      your email still there. Trying again works, also with the keyboard open.
+- [ ] **Bad connection.** Turn on airplane mode before the check, and during it. Leave the app for a
+      minute during the check, and while the box is showing. The button never stays stuck: you get a
+      code, a clear message, or the box again.
+- [ ] **Android permission request.** Have one appear during the check (Claude can help). The check may
+      start over, at most twice, and still ends.
+- [ ] **Screen reader.** VoiceOver and TalkBack read the title when the check opens and when it grows.
+      After closing you are back on the form.
+- [ ] **A site address that redirects.** Claude makes a test build with such an address: the bar goes
+      away within a few seconds, on both phones, instead of staying for 25.
+- [ ] **Old Android phone,** if one is available: you still get a code.
+- [ ] **Google sign-in** (if it is on): sign in with a real Google account right after the CAPTCHA
+      switch goes on.
+- [ ] **Already signed in.** Phones that were signed in before the switch stay signed in.
 
 ## 9. Stats, Wrapped and share cards
 
@@ -297,7 +396,12 @@ Add their checks here as each piece is finished:
 - [ ] **Memberships (only when you're ready to open sales):** follow "Before you turn sales on" in
       `docs/runbook.md`, starting with Stripe's fake cards.
 - [ ] **Founding Member badge** shows for early sign-ups.
-- [ ] **Launch prep (piece 10):** anything that piece adds.
+- [ ] **Privacy policy (piece 10).** It is published, and it names the outside services: Cloudflare
+      Turnstile (the bot check, which gets technical details about the visitor's browser and
+      connection), and OpenAI and Anthropic (which get the text of posts to check them). It says what
+      is sent and how long we keep it. **Required before the automatic checks or the bot check are on
+      for real people.** Your own test posts before that are fine.
+- [ ] **Launch prep (piece 10):** anything else that piece adds.
 
 ## 15. Clean up
 

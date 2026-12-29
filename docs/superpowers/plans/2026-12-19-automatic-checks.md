@@ -28,6 +28,19 @@
   - Review bombing: label `Unusual ratings`; buttons `Count them` and `Keep them out`.
   - Turnstile failure: `We couldn't check you're human. Try again.`
 
+## Changed while building
+
+The tasks below are as they were planned. These parts turned out differently:
+
+- Notes on Top 5 episodes are held and checked too (kind `top5_note`).
+- `checks_finish` has two more outcomes, `busy` and `failed`, and an optional `p_spoiler`. An outage never counts against a post; five failures or twenty put-offs send it to staff.
+- `mod_check_decide` also takes the version staff read and an optional strike.
+- `checks_release_all_held` shows what is still waiting after switching off.
+- The service can't call `claude_reserve` itself. `checks_ask_claude` and `checks_triage_next` do, and write each question down in `claude_asked`. There are also limits for each person.
+- The spoiler check runs after a review passes but before it is shown. Imported and existing reviews skip it.
+- `/app-check` is `route.ts`, not a page. A bot check that fails or can't run never blocks by itself: the code is asked for without a token, and Supabase decides.
+- The browser tests use a stand-in for Cloudflare. `signup.yaml` didn't need to change.
+
 ## Review Focus
 
 1. Someone edits a post while its old text is being checked: the old answer must not release the new text. (Task 2 `stale_version_ignored`.)
