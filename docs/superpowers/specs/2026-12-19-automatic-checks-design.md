@@ -149,15 +149,22 @@ switch is on, and the person sees "We couldn't check you're human. Try again."; 
 
 ## Privacy
 
-- OpenAI gets the text only. Anthropic gets the text, the title it is about and the text it replies to; for
-  a reported post also the reasons and the number of reports. Names,
-  usernames, emails and account ids are not sent as separate details (a person may write a name
-  in the text itself).
+- OpenAI gets each text by itself, with nothing about who wrote it. The texts are reviews, comments, list
+  names and descriptions, list notes, Top 5 notes, ideas, and also display names, bios and usernames.
+- Anthropic gets some of those same texts, with the kind of text, the title's name, year and type and, for a
+  comment, the review or list name it answers (a username goes without any of that but its kind). For a
+  reported post it also gets the reasons and the number of reports; for a reported profile the text is the
+  display name and bio. It doesn't get who reported it or what they wrote.
+- So names are sent, but only as text to be checked. No name, username, email or account id is attached to
+  someone's posts (a person may write a name in the text itself).
+- Cloudflare's bot check gets the visitor's IP address and technical details about the browser, device and
+  connection, straight from the visitor's browser or phone. We don't send it the email address.
 - Private accounts' posts are checked too, because followers see them.
 - We keep the result and the reason, plus the text itself only while it is hidden. We also keep Claude's
   answers with a fingerprint of the words (not the words), so nothing is asked twice, and its notes on
   reports. All of it is deleted with the account.
-- The privacy policy (piece 10) must name both companies and say what is sent.
+- The privacy policy (piece 10) must name all three companies and say what each one gets. The full table is in
+  `docs/runbook.md`, "What is sent to outside services".
 
 ## Approaches considered
 

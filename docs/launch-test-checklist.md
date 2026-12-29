@@ -50,6 +50,9 @@ email inbox and real link previews.
       press nothing, it gets in by itself within a minute or two. On a very slow connection that
       screen may show, then goes away by itself.
 - [ ] **A link straight to a Top 5 editor** (phone, app closed): it opens the editor with your picks.
+- [ ] **Looking around signed out** (website and both phones, also right after signing out): search, title
+      pages, reviews and public profiles open normally, without an endless loading screen or "We can't
+      connect right now".
 - [ ] **Signed out, private pages send you to sign-in:** open `/home`, `/settings/account` and
       `/notifications` while signed out.
 
@@ -184,7 +187,8 @@ Do this once the checks are switched on ("Switching everything on, in order" in 
 Use A and B, not `tylerb`: staff posts are never held. Repeat the starred ones (★) on both phones.
 
 **An easy way to get a post held for longer:** as A, write the same harmless review ("Such a good
-evening at the movies.") on three different movies. The third one should need a person. For cases that
+evening at the movies.") on three different movies. With Claude off, the third one needs a person. (With
+Claude on, Claude reads it first and may simply approve it.) For cases that
 are hard to cause by hand (someone at risk, a wave of ratings, a note from Claude), Claude sets up
 pretend ones on a test copy.
 
@@ -199,11 +203,13 @@ pretend ones on a test copy.
 - [ ] ★ **The same in airplane mode,** and after the app has been in the background for over an hour.
       The form keeps your words or says it couldn't load. It never opens empty.
 - [ ] ★ **A removed post.** `tylerb` removes a held review: A gets a notice on Home. When A opens the
-      form again, the words are still there to change.
+      form again, the words are still there to change. Do the same with a removed bio (Edit profile), a
+      removed list note and a removed Top 5 note.
 - [ ] **Notifications wait.** A held comment on B's review doesn't notify B. After Approve, B gets one
       notification, not two.
 - [ ] ★ **Switching accounts.** Sign out and in as someone else: nothing of the first person's held
-      words shows.
+      words shows. Do it again on a slow connection (weak mobile data), where the first person's words
+      could arrive late.
 - [ ] **Someone at risk** (test copy): the writer privately sees the line about calling or texting
       988. Nobody else sees it, and there is no removal notice.
 - [ ] ★ **The notes fit.** On a small phone with large text, the note under a post is easy to read,
@@ -240,6 +246,20 @@ pretend ones on a test copy.
 Do this with a phone build that has the bot check on, and again right after the last switch
 (Supabase's CAPTCHA) goes on.
 
+**Before that last switch, getting a code doesn't prove that the check works:** codes are sent even when
+it is broken. These four do. How to do them is in steps 9 and 10 of "Switching everything on, in order" in
+`docs/runbook.md`. All four must pass before the switch goes on.
+
+- [ ] **Proof, website.** With Claude: the request for a code holds a `captcha_token`. (Look only, never
+      copy it.) Also with "Send a new code".
+- [ ] **Proof, `/app-check`** in a normal browser: "Checking you're human…", then Cloudflare's box says it
+      succeeded. Not "This check isn't in use right now." or "We couldn't check you're human."
+- [ ] **Proof, Android phone.** On the test copy with CAPTCHA on, a code arrives. With the real build,
+      Cloudflare's "Challenges solved" goes up after asking for one code.
+- [ ] **Proof, iPhone.** The same two.
+
+And these, before and after the switch:
+
 - [ ] **Website.** Asking for a code works in Chrome, Safari and Firefox. Most people see "Checking
       you're human…" for a moment, or a box to tick. "Send a new code" works too.
 - [ ] **Both phones, normal case.** A small bar shows briefly at the bottom, then you get your code.
@@ -256,8 +276,11 @@ Do this with a phone build that has the bot check on, and again right after the 
       code, a clear message, or the box again.
 - [ ] **Android permission request.** Have one appear during the check (Claude can help). The check may
       start over, at most twice, and still ends.
-- [ ] **Screen reader.** VoiceOver and TalkBack read the title when the check opens and when it grows.
-      After closing you are back on the form.
+- [ ] **Screen reader, phones.** VoiceOver and TalkBack read the title when the check opens and when it
+      grows. After closing you are back on the form.
+- [ ] **Screen reader, website.** With VoiceOver on a Mac or Narrator on Windows: "Checking you're human…"
+      and "Finish the check below" are read out by themselves, you can reach and tick the box with the
+      keyboard, and a failed check is read out too.
 - [ ] **A site address that redirects.** Claude makes a test build with such an address: the bar goes
       away within a few seconds, on both phones, instead of staying for 25.
 - [ ] **Old Android phone,** if one is available: you still get a code.
@@ -396,10 +419,17 @@ Add their checks here as each piece is finished:
 - [ ] **Memberships (only when you're ready to open sales):** follow "Before you turn sales on" in
       `docs/runbook.md`, starting with Stripe's fake cards.
 - [ ] **Founding Member badge** shows for early sign-ups.
-- [ ] **Privacy policy (piece 10).** It is published, and it names the outside services: Cloudflare
-      Turnstile (the bot check, which gets technical details about the visitor's browser and
-      connection), and OpenAI and Anthropic (which get the text of posts to check them). It says what
-      is sent and how long we keep it. **Required before the automatic checks or the bot check are on
+- [ ] **Privacy policy (piece 10).** It is published, and it matches the table "What is sent to outside
+      services" in `docs/runbook.md`:
+      - **OpenAI** gets every text people write: reviews, comments, lists, notes, ideas, display names,
+        bios and usernames.
+      - **Anthropic** (if Claude is used) gets some of the same texts, with the title they are about, the
+        review or list name a comment answers, and for reported posts the reasons and number of reports.
+      - **Cloudflare Turnstile** (the bot check) gets the visitor's IP address and technical details
+        about the browser, device and connection.
+      - Names are sent only as text to be checked, never attached to someone's posts.
+
+      It also says how long we keep things. **Required before the automatic checks or the bot check are on
       for real people.** Your own test posts before that are fine.
 - [ ] **Launch prep (piece 10):** anything else that piece adds.
 

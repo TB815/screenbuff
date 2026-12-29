@@ -288,7 +288,7 @@ select count(*) filter (where status in ('pending', 'needs_claude')) as waiting,
 from public.content_checks;
 ```
 
-A regular job, `checks-sweep` (GitHub, **Actions**), wakes the checks every 10 minutes, in case a post was missed. It stays green while the checks are off, because then there is nothing to do. A red run means it couldn't reach the checks: run it again with **Run workflow**, and if it fails twice, tell Claude. It is free because the repository is public. **If the repository is ever made private, ask Claude to slow it down first**, or it would use up GitHub's free minutes. GitHub can also switch off regular jobs in a public repository after about 60 days without changes. If that happens, open the job and click the button to enable it.
+A regular job, `checks-sweep` (GitHub, **Actions**), wakes the checks every 10 minutes, in case a post was missed. It stays green while the checks are off, because then there is nothing to do. A green run means the checks answered (`Answer: 202` in its log). A red run means they didn't: run it again with **Run workflow**, and if it fails twice, tell Claude the number after `Answer:`. `404` means the `checks` function isn't there: run **deploy-db** first. (Right after the very first merge, one or two red runs are normal.) It is free because the repository is public. **If the repository is ever made private, ask Claude to slow it down first**, or it would use up GitHub's free minutes. GitHub can also switch off regular jobs in a public repository after about 60 days without changes. If that happens, open the job and click the button to enable it.
 
 ### Turn all the checks on or off
 
@@ -339,7 +339,7 @@ update public.check_settings set claude_enabled = true where id returning claude
 update public.check_settings set claude_enabled = false where id returning claude_enabled;
 ```
 
-With Claude off, unclear posts come to you, reviews are no longer checked for spoilers, and reports get no note. Nothing gets stuck. Removing `ANTHROPIC_API_KEY` from GitHub does **not** turn Claude off, because Supabase keeps its copy. Use the switch.
+With Claude off, unclear posts come to you, with one exception: a threat the free check is nearly certain about (a score of 0.98 or more) is hidden at once without a person, and its writer is told. The same happens when Claude is down or at its limit. You can undo it under Recent actions. Also with Claude off, reviews are no longer checked for spoilers, and reports get no note. Nothing gets stuck. Removing `ANTHROPIC_API_KEY` from GitHub does **not** turn Claude off, because Supabase keeps its copy. Use the switch.
 
 ### Claude's limits
 
@@ -372,13 +372,14 @@ returning claude_person_unclear, claude_person_spoiler, claude_person_triage;
 
 ### If the free check is down
 
-You don't have to do anything. Posts wait and are tried again. After an hour, posts by established accounts are shown, and checked once the service is back. Posts by new accounts (less than 3 days old, or fewer than 3 logs) keep waiting.
+You don't have to do anything. Posts wait and are tried again. After an hour, posts by established accounts are shown, and checked once the service is back. Posts by new accounts (less than 3 days old, or fewer than 3 logs) keep waiting, and so do imported posts, whoever they belong to.
 
 If the "running late" line stays for more than a few hours:
 
 1. Look at https://status.openai.com for a problem with their service.
 2. In the Supabase dashboard open **Edge Functions**, **checks**, **Logs**, and look for "the free check failed" with a number. 401 or 403 means the OpenAI key is wrong or isn't allowed to use moderation (step 3 of "Switching everything on, in order"). 429 means OpenAI is asking us to slow down, or a spending limit was reached or the credit ran out (same step). Tell Claude the number, never the key.
-3. If it will take long, you can turn all the checks off (above). New posts are then public without being read.
+3. **If the log says nothing at all** while posts are waiting, Supabase probably has no OpenAI key. Then nothing is read, no error is written, and **nothing is shown after an hour either**: every new post keeps waiting. On the **Edge Functions** page find **Secrets** and look for `OPENAI_API_KEY` in the list of names. If it is missing, check that it is saved in GitHub, then run **deploy-db**, which copies it.
+4. If it will take long, you can turn all the checks off (above). New posts are then public without being read.
 
 If **Claude** is down, unclear posts simply come to your queue.
 
@@ -387,13 +388,13 @@ If **Claude** is down, unclear posts simply come to your queue.
 A post that can't be read goes to your queue by itself after a few tries, with "The check couldn't read it". If someone says their post isn't showing and it isn't in your queue:
 
 1. GitHub, **Actions**, **checks-sweep**, **Run workflow**. Wait two minutes.
-2. If it is still waiting, find its number (`id`). This lists the 20 next in line:
+2. If it is still waiting, find its number (`id`). Put the person's username in place of `theirname`, and keep the quotes. This shows up to 20 of their waiting posts:
 
    ```sql
    select k.id, k.kind, p.username, k.status, k.created_at
    from public.content_checks k
    join public.profiles p on p.id = k.user_id
-   where k.status in ('pending', 'needs_claude')
+   where k.status in ('pending', 'needs_claude') and p.username = 'theirname'
    order by k.priority, k.created_at
    limit 20;
    ```
@@ -430,24 +431,38 @@ Things to know:
 - **After "Keep them out", someone who logs the title again counts**, unless a new wave is flagged.
 - Nobody is told. A careful person could still notice that the score includes fewer ratings than the page shows.
 
+### What is sent to outside services
+
+This is what the privacy policy has to say. It comes from the code. Nothing is sent to OpenAI or Anthropic while the checks are off, and nothing to Cloudflare while the bot check is off.
+
+| Service | When | What it gets |
+| --- | --- | --- |
+| **OpenAI** (the free check) | Every new or changed text by anyone except staff, also from private accounts and imports. After step 6 below, everyone's older texts too | The text itself and nothing with it: reviews, comments, list names and descriptions, notes on lists, Top 5 notes, ideas (title and text), display names, bios and usernames |
+| **Anthropic** (Claude, only when switched on) | Texts the free check found unclear | The text (any of the kinds above) and what kind it is. Except for a username: also the name, year and type (movie or TV) of the title it is about. For a comment: also the review it answers, or the name of the list it is on, which someone else may have written |
+| | New reviews that passed and aren't marked as spoilers, if the title came out in the last two years or is a running show | The review, and the title's name, year and type |
+| | Reported posts | The review, comment, list or idea (for a reported profile, the display name and bio), what kind it is, the title's name, year and type, the reasons picked, and the number of reports. Not who reported it, and not what they wrote |
+| **Cloudflare** (the bot check) | Someone opens the sign-in page on the website, or asks for a code | From the visitor's own browser or phone: the IP address and technical details about the browser, device and connection, and which site it is. Once CAPTCHA is on, Supabase also asks Cloudflare whether the pass is real. We don't send Cloudflare the email address |
+
+**Names are sent only as text to be checked.** A username, display name or bio goes by itself, like any other text (a reported profile's name and bio go together). We never attach a name, username, email address or account number to someone's review, comment or other post. People can of course write names inside their own texts, and those go along.
+
 ### Switching everything on, in order
 
 Go down this list with Claude. **Each step needs your yes**, and you can stop after any of them. You enter every key yourself, straight into GitHub, Supabase or Cloudflare. Never put one in a chat or a file.
 
-1. **Put the code live, everything still off.** Merge the pull request and wait until `deploy-db` is green. It updates the database first, then the `checks` function. Saving and opening logs may pause for a moment while it runs; at today's size that is fine. Then run **checks-sweep** once by hand (it should be green) and the first command under "See how it's doing" (both switches should say `false`). On a computer, open `/app-check` on the live site and ask Claude to check its security header (`content-security-policy`) there, once.
+1. **Put the code live, everything still off.** Merge the pull request and wait until `deploy-db` is green. It updates the database first, then the `checks` function. Saving and opening logs may pause for a moment while it runs; at today's size that is fine. It starts by itself once the tests on `main` have passed. **checks-sweep** may fail once or twice before that, with `Answer: 404`; that is normal. When `deploy-db` is green, run **checks-sweep** by hand, open the run and look for the line `Answer: 202`. That proves the `checks` function is live. Any other number means it isn't working: stop here and tell Claude. Then run the first command under "See how it's doing" (both switches should say `false`). On a computer, open `/app-check` on the live site and ask Claude to check its security header (`content-security-policy`) there, once.
 2. **Get a phone version with this work to everyone.** The checks stay off until then. In older versions, saving a form can erase words that are still waiting, and our spoiler blur is missing in some places. Because this version contains new phone parts, it must be a new build.
 3. **Check that the OpenAI key may use the free check.** The key was made for recommendations. Sign in at platform.openai.com. (OpenAI changes its menus, so names may differ a little; look for the words in bold.)
    - **Permission.** Open the project Screenbuff uses, then its **API keys** page, find the key and click the edit (pencil) icon. If **Permissions** says **All**, you're done. If it says **Restricted**, look for the **Model capabilities** group. **Moderations** inside it, or the whole group if there is no separate line, should be set to **Request** (it may be called Write). Leave **Embeddings** as it is, because recommendations need it. If it says **Read only**, change it. OpenAI's help pages don't spell out this permission, so the real proof is that steps 4 and 5 work. Changing permissions doesn't change the key, so nothing needs to be copied again.
    - **Spending limit.** In the project's settings open **Limits** and look at **Spend**. The free check costs nothing, and OpenAI says it doesn't count towards the monthly usage limits. But if **Enforce a hard limit** is on and recommendations use up the amount, OpenAI refuses the project's requests until the next month, and it doesn't say that the free check is spared. You should see this month's spending well below the limit. If it has been reached, new posts would wait as in "If the free check is down". Also check on the **Billing** page that prepaid credit hasn't run out.
-4. **Measure the free check, at no cost.** Claude writes made-up sample reviews (ordinary, violent plots, films about suicide, nasty, spammy) and prepares a small script, which you run with your own OpenAI key. Together you look at the scores, and Claude adjusts the three cut-offs if needed: 0.5 for someone at risk, 0.2 for sexual content about children, and 0.3 for naming a reason. They are guesses until then.
-5. **Turn the checks on, with Claude still off.** From here on, posts are sent to OpenAI. While only you and your own test accounts use the app, that is fine. **Before real people use it with the checks on, a privacy policy must be published** that names OpenAI, Anthropic and Cloudflare Turnstile and says what is sent. If it isn't ready when your test is done, turn the checks off again (all three steps under "Off").
+4. **Measure the free check, at no cost.** Claude writes made-up sample reviews (ordinary, violent plots, films about suicide, nasty, spammy) and prepares a small script, which you run with your own OpenAI key. Together you look at the scores, and Claude adjusts the four cut-offs if needed: 0.5 for someone at risk, 0.2 for sexual content about children, 0.98 for a threat that is hidden without a person when Claude can't be asked, and 0.3 for naming a reason. They are guesses until then. **Changed cut-offs are new code:** they must be merged, and `deploy-db` must be green, before you go on to step 5.
+5. **Turn the checks on, with Claude still off.** From here on, posts are sent to OpenAI. While only you and your own test accounts use the app, that is fine. **Before real people use it with the checks on, a privacy policy must be published** that names OpenAI, Anthropic and Cloudflare Turnstile and says what each one gets (see "What is sent to outside services" above). If it isn't ready when your test is done, turn the checks off again (all three steps under "Off").
 
    Use the "On" command above. Then test with an ordinary account, **not `tylerb`**, because staff posts are never held:
    - Write a friendly review. The website in a private window should show it within a minute.
    - Write the same harmless comment on three different reviews. The third should reach your queue as an **Automatic check**. Until you approve it, only its writer sees it. Press **Approve** and check that it appears.
    - Run the first command under "See how it's doing". `last_free_ok_at` should show a time a moment ago (in UTC). That proves the OpenAI key works.
    - If nothing appears, see "If the free check is down". If you can't fix it quickly, turn the checks off again.
-6. **Have existing posts read.** Only once the privacy policy is published, because this sends other people's posts too. They stay visible while they wait. Run this again and again until it answers `0`:
+6. **Have existing posts read.** Only once the privacy policy is published, because this sends other people's posts too. They stay visible while they wait. First run the first command under "See how it's doing": `enabled` must be `true`. (With the checks off, the command below also answers `0`, but it has done nothing.) Then run this again and again until it answers `0`:
 
    ```sql
    select public.checks_backfill(500);
@@ -462,11 +477,23 @@ Go down this list with Claude. **Each step needs your yes**, and you can stop af
      - On the **Billing** page, in the credit balance part, **auto-reload** is off.
    - Ask Claude for the expected cost of one small measuring run on made-up reviews. **Nothing paid runs before you say yes to that cost.**
    - If the results are good, use the "On" command for Claude, and look at the number of calls in Moderation the next day.
-9. **The bot check on the website.** The privacy policy must be published first here too, once real people sign in. In the Cloudflare dashboard, find **Turnstile** in the menu, open the Screenbuff widget, and check that its list of hostnames has every address the site uses. In Vercel, add `NEXT_PUBLIC_TURNSTILE_SITE_KEY` (the *site* key, which is public) for Production and redeploy. Test: ask for a code, ask for a new one, and open `/app-check`.
-10. **The bot check on the phone.** This needs a **new app build** with `EXPO_PUBLIC_TURNSTILE` set to `on` and `EXPO_PUBLIC_SITE_URL` set to the website's final address. That address must not send people on to another one (for example from `screenbuff.app` to `www.screenbuff.app`), or the check can't run. If the address ever changes, make a new build first. Test it on an iPhone and an Android phone (`docs/launch-test-checklist.md`, section 8c), then wait until people have updated.
-11. **Supabase's CAPTCHA switch, last of all.** After this, older app versions can't get a sign-in code. People who are signed in stay signed in.
+9. **The bot check on the website.** The privacy policy must be published first here too, once real people sign in. In the Cloudflare dashboard, find **Turnstile** in the menu, open the Screenbuff widget, and check that its list of hostnames has every address the site uses. In Vercel, add `NEXT_PUBLIC_TURNSTILE_SITE_KEY` (the *site* key, which is public) for Production and redeploy.
+
+   **Getting a code proves nothing yet.** Until step 11, codes are sent even when the bot check is broken. So prove that it works:
+   - **The website sends a pass.** Do this with Claude, in Chrome on a computer. On the sign-in page press F12, open the **Network** tab, and ask for a code. Click the request whose name starts with `otp` and open **Payload**. Under `gotrue_meta_security` there must be a `captcha_token` with a long text behind it. If it is missing or empty, the bot check isn't working. Only look: don't copy it, and don't put a screenshot of it in a chat. Do the same with "Send a new code".
+   - **The page for the phones works.** Open `/app-check` on the live site, in a normal browser. Good: "Checking you're human…" for a moment, then Cloudflare's box says it succeeded, perhaps after you tick it. (If the widget is set to "Invisible" in Cloudflare, the page just ends up empty.) Not good: "This check isn't in use right now." means the site key isn't live yet. "We couldn't check you're human. Try again." means the check failed; look at the hostnames first.
+10. **The bot check on the phone.** This needs a **new app build** with `EXPO_PUBLIC_TURNSTILE` set to `on` and `EXPO_PUBLIC_SITE_URL` set to the website's final address. That address must not send people on to another one (for example from `screenbuff.app` to `www.screenbuff.app`), or the check can't run. If the address ever changes, make a new build first. Test it on an iPhone and an Android phone (`docs/launch-test-checklist.md`, section 8c).
+
+    Here too, getting a code proves nothing yet. **Don't go on to step 11 without both of these proofs, on an Android phone and on an iPhone:**
+    - **The app passes its token on.** Claude sets up a test copy of the server with CAPTCHA already on, using Cloudflare's public test keys, and a test build that uses it. There a code is refused without a token, so a code that arrives is proof.
+    - **The real build passes Cloudflare's real check.** Pick a quiet moment and close every sign-in page, because the website counts too. In Cloudflare open **Turnstile**, then the analytics of the Screenbuff widget (names may differ), and write down **Challenges solved**. Ask for one code on the Android phone, wait a few minutes, and reload: the number must have gone up, and the phone's system should appear in the list of operating systems. If only **Challenges issued** went up, the phone was asked but didn't pass. Then do the same on the iPhone. If you can't tell, try again later; don't guess.
+
+    "Solved" means that Cloudflare gave the phone a pass. It doesn't show that the pass reached Supabase, which is why the first proof is needed too. **Siteverify requests** and **Valid tokens** should stay at zero until step 11, because nobody asks Cloudflare about the passes before then.
+
+    Then wait until people have updated.
+11. **Supabase's CAPTCHA switch, last of all.** Only when all the proofs in steps 9 and 10 have worked. After this, older app versions can't get a sign-in code. People who are signed in stay signed in.
     - In Supabase open **Authentication** and find **Bot and Abuse Protection**. The name may differ (for example "Attack Protection"); look for the page with a CAPTCHA switch. Turn on **Enable CAPTCHA protection**. Choose **Turnstile**, paste the *secret* key from Cloudflare, and click **Save**.
-    - Straight away, get a code and a new code on the website and both phones. If "Continue with Google" is on, also sign in with a real Google account.
+    - Straight away, get a code and a new code on the website and both phones. Now a code does prove that the check works, and **Valid tokens** in Cloudflare should start to rise. If one of the three gets no code, turn the switch off again (below). If "Continue with Google" is on, also sign in with a real Google account.
 
 **If people can't sign in after step 11:** in the same place, turn **Enable CAPTCHA protection** off and click **Save**. Do this first, before looking for the cause. Leave the keys in Vercel and the app alone; with the switch off they stop nobody.
 

@@ -17,7 +17,7 @@
 - Model: `claude-haiku-5-5`, effort `low`, structured output (`output_config.format`), no tools. Load the `claude-api` skill before writing this code. `stop_reason` of `refusal` or `max_tokens`, invalid JSON, or an unknown value = "not sure".
 - Migrations: `20261220000000_checks_hold.sql` (Task 1), `20261220000001_checks_results.sql` (Task 2), `20261220000002_checks_spoilers_triage.sql` (Task 5), `20261220000003_rating_holds.sql` (Task 6). Backward-compatible. A `create or replace` copies the LAST existing definition and only adds.
 - `security definer` functions: `set search_path = ''`, `revoke ... from public, anon, authenticated`, explicit grants. `mod_*` functions first check `public.is_staff()`, else `42501`.
-- Never log post text, user ids, keys or tokens. Never send names, usernames, emails or ids to OpenAI or Anthropic.
+- Never log post text, user ids, keys or tokens. Never send emails or ids to OpenAI or Anthropic, and never attach a name or username to someone's post. Display names, bios and usernames are sent only as texts to be checked themselves.
 - The repo is public: no secrets, dollar amounts or strategy.
 - Staff posts are not held. `packages/ui` must not import `packages/db`. CI builds the web app with no settings.
 - Exact copy:
