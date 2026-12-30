@@ -1,0 +1,111 @@
+# Your own words are still there when you open them again: a review (Edit last log) and a profile
+# bio. The automatic checks are switched off on the test database, and turning them on would hide
+# the other flows' reviews and comments too, so this covers the forms with the checks off. What
+# they show while something is being checked is covered by the unit tests, and on the website by
+# apps/web/e2e/checks.spec.ts.
+# NEVER RUN YET (Maestro only runs in CI): remove this line after its first CI pass.
+# Uses the seed fixtures in supabase/seed.sql (Midnight Cartographers is movie 900000064).
+appId: app.screenbuff
+name: checks
+---
+- evalScript: ${output.id = 'm_' + Date.now()} # 15 characters; usernames allow at most 20
+- runFlow:
+    file: common/sign_in.yaml
+    env:
+      EMAIL: ${output.id + '@example.test'}
+- tapOn:
+    id: "username"
+- inputText: ${output.id}
+# (No hideKeyboard: the test phone has no on-screen keyboard, and Maestro "hides" it by
+# pressing Back, which closes the screen instead.)
+- tapOn: "Save username"
+- runFlow: common/skip_setup.yaml
+
+# A review.
+- openLink: "screenbuff://movie/900000064-midnight-cartographers"
+- extendedWaitUntil:
+    visible: "Log it"
+    timeout: 15000
+- tapOn: "Log it"
+- extendedWaitUntil:
+    visible: "What did you think?"
+    timeout: 10000
+- tapOn: "Your rating.*"
+- scrollUntilVisible:
+    element:
+      id: "review"
+    direction: DOWN
+- tapOn:
+    id: "review"
+- inputText: "Rooftops and good company"
+- scrollUntilVisible:
+    element: "Save"
+    direction: DOWN
+- tapOn: "Save"
+- extendedWaitUntil:
+    notVisible: "What did you think?"
+    timeout: 15000
+- extendedWaitUntil:
+    visible: "You rated it .*"
+    timeout: 15000
+
+# Opening it again (the same button, which now says your rating) shows the words, and saving it as
+# it is keeps them.
+- tapOn: "You rated it .*"
+- extendedWaitUntil:
+    visible: "Edit last log"
+    timeout: 10000
+- tapOn: "Edit last log"
+- scrollUntilVisible:
+    element:
+      id: "review"
+    direction: DOWN
+- assertVisible:
+    id: "review"
+    text: "Rooftops and good company"
+- scrollUntilVisible:
+    element: "Save"
+    direction: DOWN
+- tapOn: "Save"
+- extendedWaitUntil:
+    notVisible: "What did you think?"
+    timeout: 15000
+- scrollUntilVisible:
+    element: "Rooftops and good company"
+    direction: DOWN
+
+# A profile bio, opened again from the profile.
+- openLink: ${'screenbuff://u/' + output.id}
+- extendedWaitUntil:
+    visible: "Edit profile"
+    timeout: 20000
+- tapOn: "Edit profile"
+- extendedWaitUntil:
+    visible:
+      id: "edit-profile-bio"
+    timeout: 20000
+- tapOn:
+    id: "edit-profile-bio"
+- inputText: "Maps and movies"
+- scrollUntilVisible:
+    element: "Save"
+    direction: DOWN
+- tapOn: "Save"
+- extendedWaitUntil:
+    visible: "Saved."
+    timeout: 20000
+- openLink: ${'screenbuff://u/' + output.id}
+# The form has the same words and an "Edit profile" heading, so wait until it's gone.
+- extendedWaitUntil:
+    notVisible:
+      id: "edit-profile-bio"
+    timeout: 20000
+- extendedWaitUntil:
+    visible: "Maps and movies"
+    timeout: 20000
+- tapOn: "Edit profile"
+- extendedWaitUntil:
+    visible:
+      id: "edit-profile-bio"
+      text: "Maps and movies"
+    timeout: 20000

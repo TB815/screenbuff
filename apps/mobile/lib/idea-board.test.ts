@@ -13,6 +13,7 @@ const idea = (id: number, over: Partial<Idea> = {}): Idea => ({
   authorSupporter: false,
   createdAt: "2026-12-18T00:00:00Z",
   isTeam: false,
+  hidden: false,
   ...over,
 });
 const page = (from: number) => Array.from({ length: IDEAS_PAGE_SIZE }, (_, i) => idea(from + i));

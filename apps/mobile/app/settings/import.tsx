@@ -5,6 +5,7 @@ import {
   getLatestImport,
   getUnmatched,
   IMPORT_POLL_MS,
+  kickChecks,
   kickPicks,
   ImportError,
   importSummary,
@@ -151,6 +152,8 @@ export default function ImportScreen() {
             void kickPicks(client).then((state) => {
               if (state === "failed") console.warn("Couldn't rebuild picks after import");
             });
+            // The reviews and lists that came in are waiting to be checked.
+            kickChecks(client);
           }
         }
       } catch {

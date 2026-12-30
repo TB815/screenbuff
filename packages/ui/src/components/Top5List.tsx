@@ -2,6 +2,7 @@ import { Text, XStack, YStack } from "tamagui";
 import { fontFamilies } from "../fonts";
 import { textLineHeight } from "../textLineHeight";
 import { fontSize, fontWeight, radius } from "../tokens";
+import { HeldNote, type HeldNotes } from "./HeldNote";
 import { RankNumeral } from "./RankNumeral";
 
 /** "S2 E7" from season 2, episode 7. */
@@ -12,7 +13,7 @@ export function episodeCode(season: number, episode: number): string {
 export interface Top5ListProps {
   /** Show title for the header. */
   show: string;
-  episodes: { title: string; code: string; note?: string | null }[];
+  episodes: { title: string; code: string; note?: string | null; notes?: HeldNotes }[];
 }
 
 /** A person's ranked Top 5 episodes: fat tilted numbers, #1 in marigold. */
@@ -60,6 +61,7 @@ export function Top5List({ show, episodes }: Top5ListProps) {
                 {ep.note}
               </Text>
             ) : null}
+            <HeldNote notes={ep.notes} />
           </YStack>
           <Text
             color="$textMuted"

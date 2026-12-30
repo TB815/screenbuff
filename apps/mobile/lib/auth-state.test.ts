@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { authStateFrom } from "./auth-state";
+import { authStateFrom, personFrom } from "./auth-state";
 
 const none = { profile: undefined, failedUserId: undefined };
 
@@ -63,5 +63,37 @@ describe("authStateFrom", () => {
     expect(authStateFrom({ userId: "b", profile: old, failedUserId: "a" })).toEqual({
       status: "loading",
     });
+  });
+});
+
+describe("a session check that takes too long", () => {
+  const waiting = { userId: undefined, profile: undefined, failedUserId: undefined };
+  it("is 'offline' (with Try again), never loading forever", () => {
+    expect(authStateFrom({ ...waiting, late: true })).toEqual({ status: "offline" });
+  });
+  it("doesn't matter once the session is there", () => {
+    const signedOut = authStateFrom({ ...waiting, userId: null, late: true });
+    expect(signedOut).toMatchObject({ status: "ready", signedIn: false });
+  });
+});
+
+describe("someone still setting up, when their profile can't be loaded again", () => {
+  const profile = { userId: "a", username: null, onboarded: false };
+  it("is offline: what we know may be old, and would send them back a step", () => {
+    const none = { userId: "a", profile, failedUserId: undefined };
+    expect(authStateFrom({ ...none, late: true })).toEqual({ status: "offline" });
+    expect(authStateFrom({ ...none, failedUserId: "a" })).toEqual({ status: "offline" });
+  });
+});
+
+describe("personFrom: whose data a screen loads", () => {
+  it("is not known while loading, so nothing is loaded for a visitor first", () => {
+    expect(personFrom({ status: "loading" })).toBeUndefined();
+  });
+  it("is the person, or null for someone signed out or when we can't connect", () => {
+    const ready = { status: "ready", username: "ann", onboarded: true } as const;
+    expect(personFrom({ ...ready, signedIn: true, userId: "ann" })).toBe("ann");
+    expect(personFrom({ ...ready, signedIn: false, userId: null })).toBeNull();
+    expect(personFrom({ status: "offline" })).toBeNull();
   });
 });

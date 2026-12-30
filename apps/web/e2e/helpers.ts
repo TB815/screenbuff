@@ -5,8 +5,8 @@ import { seenMessages, waitForCode } from "./mailpit";
 export const random = () => Math.random().toString(36).slice(2, 10);
 export const newEmail = () => `e2e_${random()}@example.test`;
 
-// Seed fixtures (supabase/seed.sql). The Long Intermission is left unrated for catalog.spec.ts,
-// so logging tests use Amélie Rêve.
+// Seed fixtures (supabase/seed.sql). Midnight Cartographers must stay unrated for
+// catalog.spec.ts, so never log it here.
 export const AMELIE = "/movie/900000003-amelie-reve";
 export const HARBOR = "/tv/900000002-harbor-lights";
 

@@ -445,6 +445,12 @@ verify_jwt = false
 [functions.recs]
 verify_jwt = false
 
+# checks: reads new text before others can see it. Called by a GitHub Actions cron job (x-cron-secret
+# header) and by the app with the person's token, which only wakes it. verify_jwt is off, as for
+# recs; the function checks the secret or the user's token itself.
+[functions.checks]
+verify_jwt = false
+
 # billing: supporter memberships through Stripe. Called by Stripe's webhook, which has no user JWT
 # (the function checks the Stripe-Signature header against the STRIPE_WEBHOOK_SECRET secret), and by
 # the website with the person's token, which the function checks itself, as for import.

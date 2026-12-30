@@ -59,6 +59,12 @@ export default function Guidelines() {
           older than a year stop counting.
         </Body>
       </Section>
+      <Section title="Automatic checks">
+        <Body color="$textSoft">
+          What you post may be checked automatically for things that break these rules, in some
+          cases by outside services.
+        </Body>
+      </Section>
       <Section title="How to report">
         <Body color="$textSoft">
           Use the flag on a review, comment or list, or &quot;Report&quot; in the ⋯ menu on a

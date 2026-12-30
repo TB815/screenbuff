@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { heldNotes } from "./checks";
 import type { ScreenbuffClient } from "./client";
 import {
   CommentError,
@@ -7,6 +8,7 @@ import {
   mentionsIn,
   validateComment,
 } from "./comments";
+import { CRISIS_LINE_COPY } from "./safety";
 
 describe("validateComment", () => {
   it("trims and accepts a normal comment", () => {
@@ -127,6 +129,20 @@ describe("getComments before the database update lands", () => {
     expect(selects[1]).toContain("removed_at");
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({ hidden: false, removed: true });
+  });
+
+  it("shows its author a comment a check removed as removed, and still says if they may be at risk", async () => {
+    const at = "2026-12-01T00:00:00Z";
+    const check = { kind: "comment", held_body: null, status: "rejected" };
+    const comment = { id: 1, body: "hi", created_at: at, held_at: at, author };
+    const read = async (needs_support: boolean) => {
+      const data = [{ ...comment, held: [{ ...check, needs_support }] }];
+      const [row] = await getComments(clientFor([], { data, error: null }, null), { logId: 5 });
+      expect(row?.removed).toBe(true);
+      return heldNotes(row?.held).lines;
+    };
+    expect(await read(false)).toEqual([]);
+    expect(await read(true)).toEqual([CRISIS_LINE_COPY]);
   });
 
   it("still throws other errors", async () => {

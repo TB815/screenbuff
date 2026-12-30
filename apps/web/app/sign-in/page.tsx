@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { publicEnv } from "../../lib/env";
+import { turnstileSiteKey } from "../../lib/turnstile";
 import { SignInForm } from "./SignInForm";
 
 export function generateMetadata(): Metadata {
@@ -19,6 +20,7 @@ export default async function SignInPage({
       googleEnabled={env.AUTH_GOOGLE_ENABLED}
       appleEnabled={env.AUTH_APPLE_ENABLED}
       oauthFailed={error === "oauth"}
+      siteKey={turnstileSiteKey()}
     />
   );
 }

@@ -1,6 +1,7 @@
 import {
   getList,
   getListExtras,
+  heldFormNotes,
   leaveList,
   listErrorCopy,
   parseListParam,
@@ -8,11 +9,12 @@ import {
   type ListExtras,
   type Loaded,
 } from "@screenbuff/db";
-import { Button } from "@screenbuff/ui";
+import { Button, HeldNote } from "@screenbuff/ui";
 import { useRouter } from "expo-router";
 import { useCallback, useState } from "react";
 import { YStack } from "tamagui";
 import { useAuth } from "../../lib/auth";
+import { withListNote, withListSettings } from "../../lib/saved-edits";
 import { supabase } from "../../lib/supabase";
 import { useLoaded } from "../../lib/useLoaded";
 import { Comments } from "../Comments";
@@ -50,7 +52,7 @@ export function ListScreen({ param }: { param: string | string[] | undefined }) 
       ? { id: state.userId, username: state.username }
       : null;
   const viewerId = viewer?.id ?? null;
-  const { loaded, reload, retry } = useLoaded(
+  const { loaded, reload, retry, change } = useLoaded(
     useCallback(() => loadList(param, viewerId), [param, viewerId]),
   );
   return (
@@ -59,7 +61,7 @@ export function ListScreen({ param }: { param: string | string[] | undefined }) 
       {loaded?.status === "not_found" ? <NotFound /> : null}
       {loaded?.status === "unavailable" ? <Unavailable onRetry={retry} /> : null}
       {loaded?.status === "ok" ? (
-        <ListBody data={loaded.data} viewer={viewer} reload={reload} />
+        <ListBody data={loaded.data} viewer={viewer} reload={reload} change={change} />
       ) : null}
     </Scroller>
   );
@@ -73,10 +75,13 @@ function ListBody({
   data: { list, isOwner, invited, pendingInvites, comments },
   viewer,
   reload,
+  change,
 }: {
   data: ListData;
   viewer: Viewer;
   reload: () => Promise<void>;
+  /** Shows something just saved at once, so its form opens with it even if loading again fails. */
+  change: (edit: (data: ListData) => ListData) => void;
 }) {
   const router = useRouter();
   const collaborating = !!viewer && list.collaborators.some((c) => c.id === viewer.id);
@@ -103,6 +108,7 @@ function ListBody({
         onChanged={() => void reload()}
         onReport={viewer && !isOwner ? () => setReporting(true) : undefined}
       />
+      <HeldNote notes={heldFormNotes(list.held)} />
       {reporting ? (
         <ReportFlow
           subject={{
@@ -123,6 +129,9 @@ function ListBody({
         ranked={list.isRanked}
         collaborative={list.isCollaborative}
         canEdit={list.canEdit}
+        onNoteSaved={(titleId, note) =>
+          change((data) => ({ ...data, list: withListNote(data.list, titleId, note) }))
+        }
         reload={reload}
       />
       {isOwner && viewer?.username ? (
@@ -138,6 +147,10 @@ function ListBody({
           collaborators={list.collaborators}
           pendingInvites={pendingInvites}
           onChanged={() => void reload()}
+          onEdited={(input) => {
+            change((data) => ({ ...data, list: withListSettings(data.list, input) }));
+            void reload();
+          }}
           onDeleted={() => router.replace(`/u/${viewer.username}?tab=lists`)}
         />
       ) : null}

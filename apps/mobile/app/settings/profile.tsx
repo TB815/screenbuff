@@ -1,8 +1,11 @@
 import { track } from "@screenbuff/analytics";
 import {
+  changedProfileDetails,
   changeUsername,
   cleanProfileDetails,
   getMyProfile,
+  heldFormNotes,
+  heldFormText,
   SafetyError,
   safetyErrorCopy,
   SAVE_FAILED_COPY,
@@ -13,10 +16,11 @@ import {
   usernameLockedCopy,
   usernameNextChangeAt,
   validateUsername,
+  withMyHeldProfile,
   type Loaded,
-  type Profile,
+  type MyProfile,
 } from "@screenbuff/db";
-import { Body, Button, CountedTextArea, Heading, TextField } from "@screenbuff/ui";
+import { Body, Button, CountedTextArea, Heading, HeldNote, TextField } from "@screenbuff/ui";
 import { useState } from "react";
 import { YStack } from "tamagui";
 import { ErrorText } from "../../components/ErrorText";
@@ -28,9 +32,13 @@ import { useLoaded } from "../../lib/useLoaded";
 
 const BIO_MAX = 300;
 
-async function loadMe(): Promise<Loaded<Profile>> {
-  const profile = await getMyProfile(supabase());
-  return profile ? { status: "ok", data: profile } : { status: "not_found" };
+/** Fails when a name or bio that is being checked can't be read: a form that opened blank would erase it. */
+async function loadMe(): Promise<Loaded<MyProfile>> {
+  const client = supabase();
+  const profile = await getMyProfile(client);
+  // "unavailable", so a refresh that finds no sign-in leaves an open form as it is.
+  if (!profile) return { status: "unavailable" };
+  return { status: "ok", data: await withMyHeldProfile(client, profile) };
 }
 
 /** Edit profile: display name, bio and username (once every 30 days). Same rules as the website. */
@@ -49,10 +57,12 @@ export default function EditProfile() {
 type Saved = { displayName: string; bio: string; username: string; changedAt: string | null };
 type Errors = { displayName?: string; bio?: string; username?: string; form?: string };
 
-function ProfileForm({ profile }: { profile: Profile }) {
+function ProfileForm({ profile }: { profile: MyProfile }) {
+  // The form stays with what it opened with, whatever loads again behind it.
+  const [held, setHeld] = useState(profile.held);
   const [saved, setSaved] = useState<Saved>({
-    displayName: profile.display_name ?? "",
-    bio: profile.bio ?? "",
+    displayName: heldFormText(profile.display_name, profile.held.displayName),
+    bio: heldFormText(profile.bio, profile.held.bio),
     username: profile.username ?? "",
     changedAt: profile.username_changed_at,
   });
@@ -84,17 +94,20 @@ function ProfileForm({ profile }: { profile: Profile }) {
       }
       usernameValue = check.value;
     }
-    const detailsChanged =
-      (details.value.display_name ?? "") !== saved.displayName.trim() ||
-      (details.value.bio ?? "") !== saved.bio.trim();
+    const changed = changedProfileDetails(details.value, saved);
 
     setBusy(true);
     setErrors({});
     const client = supabase();
     let nextSaved = saved;
     try {
-      if (detailsChanged) {
-        await updateProfileDetails(client, details.value);
+      if (Object.keys(changed).length > 0) {
+        await updateProfileDetails(client, changed);
+        // What was said about the old words doesn't go for the new ones.
+        setHeld({
+          displayName: "display_name" in changed ? null : held.displayName,
+          bio: "bio" in changed ? null : held.bio,
+        });
         nextSaved = {
           ...nextSaved,
           displayName: details.value.display_name ?? "",
@@ -141,6 +154,9 @@ function ProfileForm({ profile }: { profile: Profile }) {
         autoComplete="name"
         testID="edit-profile-name"
       />
+      {displayName === saved.displayName ? (
+        <HeldNote notes={heldFormNotes(held.displayName)} />
+      ) : null}
       <YStack gap={6}>
         <Body color="$textSoft" fontSize={14} fontWeight="500">
           Bio
@@ -154,6 +170,7 @@ function ProfileForm({ profile }: { profile: Profile }) {
           limitCopy="Bios can be up to 300 characters."
           testID="edit-profile-bio"
         />
+        {bio === saved.bio ? <HeldNote notes={heldFormNotes(held.bio)} /> : null}
         <ErrorText>{errors.bio}</ErrorText>
       </YStack>
       <YStack gap={6}>

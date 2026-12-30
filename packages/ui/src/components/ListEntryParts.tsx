@@ -4,6 +4,7 @@ import { fontFamilies } from "../fonts";
 import { textLineHeight } from "../textLineHeight";
 import { fontSize, fontWeight, layout } from "../tokens";
 import { focusRing } from "./focus";
+import { HeldNote } from "./HeldNote";
 import { IconButton } from "./IconButton";
 import type { ListEntryRowProps } from "./ListEntryRow";
 import { TextLink } from "./TextLink";
@@ -57,8 +58,12 @@ export function EntryYear({ year }: Pick<ListEntryRowProps, "year">) {
   );
 }
 
-/** The note and who added it, when there are any. */
-export function EntryNotes({ note, addedBy }: Pick<ListEntryRowProps, "note" | "addedBy">) {
+/** The note (and whether only you can see it) and who added it, when there are any. */
+export function EntryNotes({
+  note,
+  notes,
+  addedBy,
+}: Pick<ListEntryRowProps, "note" | "notes" | "addedBy">) {
   return (
     <>
       {note ? (
@@ -72,6 +77,7 @@ export function EntryNotes({ note, addedBy }: Pick<ListEntryRowProps, "note" | "
           {note}
         </Text>
       ) : null}
+      <HeldNote notes={notes} />
       {addedBy ? (
         <Text
           color="$textMuted"

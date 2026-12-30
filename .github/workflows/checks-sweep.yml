@@ -1,0 +1,48 @@
+# Every 10 minutes (off the busy top of the hour), wakes the live `checks` Edge Function, which reads
+# new text before others can see it. The app already wakes it after each post, so this picks up what was
+# missed, retries after an outage, sorts reports and looks for review bombing. The function answers 202
+# { "state": "accepted" } at once and does the work in the background, so this call takes a second or two.
+# While the checks are switched off in the database (check_settings), it answers 202 and does nothing.
+# Free because the repo is public. If it is ever made private, run it hourly instead: every run would
+# then count against GitHub Actions minutes.
+# Nothing is checked out or built.
+name: checks-sweep
+
+on:
+  schedule:
+    - cron: "3-53/10 * * * *"
+  # A "Run workflow" button on GitHub (Actions → checks-sweep).
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-sweep
+  cancel-in-progress: false
+
+jobs:
+  checks-sweep:
+    name: checks-sweep
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      # Like import-worker.yml, any unexpected answer fails the run and is printed (it never contains the
+      # secret, which is passed through the environment). That includes 404: the function isn't there. This
+      # file is live as soon as it is merged, some minutes before deploy-db ships the function, so the
+      # first run or two may fail. Network trouble and 5xx answers get two more tries; what the last try
+      # says is what counts.
+      - name: Wake the automatic checks
+        run: |
+          status="$(curl --silent --show-error --max-time 30 \
+            --retry 2 --retry-delay 5 --retry-all-errors \
+            --output "$RUNNER_TEMP/answer.txt" --write-out '%{http_code}' \
+            -X POST \
+            -H "x-cron-secret: ${CATALOG_CRON_SECRET}" \
+            https://sxgpbmbfyqaerxruxsej.supabase.co/functions/v1/checks)"
+          echo "Answer: $status"
+          cat "$RUNNER_TEMP/answer.txt"
+          echo
+          [ "$status" = "202" ]
+        env:
+          CATALOG_CRON_SECRET: ${{ secrets.CATALOG_CRON_SECRET }}

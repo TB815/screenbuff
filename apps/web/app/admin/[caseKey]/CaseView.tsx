@@ -3,9 +3,19 @@
 import { track } from "@screenbuff/analytics";
 import {
   act,
+  AUTOMATIC_CHECK_LABEL,
+  caseAfterRefusal,
+  caseButtons,
   caseContentLines,
+  caseHeading,
+  claudeNoteLine,
+  CheckChangedError,
+  decideCheck,
   dismiss,
+  hiddenByCheckLines,
+  isCheckCase,
   mostSeriousReason,
+  checkReasonLabel,
   REASON_LABELS,
   STAFF_FAILED,
   type ModCase,
@@ -34,20 +44,30 @@ function Block({ title, text }: { title: string; text: string[] }) {
   );
 }
 
-export function CaseView({ caseKey, data }: { caseKey: string; data: ModCase }) {
+export function CaseView({ caseKey, initial }: { caseKey: string; initial: ModCase }) {
   const router = useRouter();
+  const [data, setData] = useState(initial);
+  const [closed, setClosed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const { target, author } = data;
   const username = author.username ?? "unknown";
+  const claudeNote = claudeNoteLine(data.claudeNote);
+  // An automatic check, which is decided for exactly the words shown here.
+  const check = isCheckCase(data) ? data.check : null;
 
   async function finish(job: () => Promise<void>, action: string) {
     setBusy(true);
     setError(null);
     try {
       await job();
-    } catch {
-      setError(STAFF_FAILED);
+    } catch (e) {
+      if (check && e instanceof CheckChangedError) {
+        const now = await caseAfterRefusal(createClient(), caseKey, check);
+        if (now.latest) setData(now.latest);
+        setClosed(now.gone);
+        setError(now.message);
+      } else setError(STAFF_FAILED);
       setBusy(false);
       return;
     }
@@ -59,11 +79,13 @@ export function CaseView({ caseKey, data }: { caseKey: string; data: ModCase }) 
   const decide = ({ remove, strike }: ModDecision) =>
     finish(
       () =>
-        act(createClient(), caseKey, {
-          remove,
-          strike,
-          reason: mostSeriousReason(data.reports.map((r) => r.reason)),
-        }),
+        check
+          ? decideCheck(createClient(), check, { approve: false, strike })
+          : act(createClient(), caseKey, {
+              remove,
+              strike,
+              reason: mostSeriousReason(data.reports.map((r) => r.reason)),
+            }),
       strike ?? "remove",
     );
 
@@ -75,25 +97,45 @@ export function CaseView({ caseKey, data }: { caseKey: string; data: ModCase }) 
             Moderation
           </TextLink>
           <Heading render="h1" fontSize={28}>
-            {`Reported ${target.kind} by @${username}`}
+            {caseHeading(data)}
           </Heading>
         </YStack>
-        <Block title="As reported" text={caseContentLines(target.kind, data.snapshot)} />
-        <Block title="As it is now" text={caseContentLines(target.kind, data.currentContent)} />
-        <YStack gap={8} role="group" aria-label="Reports">
-          <Body color="$textMuted" fontWeight="600">
-            {data.reports.length === 1 ? "1 report" : `${data.reports.length} reports`}
+        {check ? null : (
+          <Block title="As reported" text={caseContentLines(target.kind, data.snapshot)} />
+        )}
+        <Block
+          title={check ? "What they wrote" : "As it is now"}
+          text={caseContentLines(target.kind, data.currentContent)}
+        />
+        {check ? (
+          <Body color="$textSoft">
+            {check.status === "rejected"
+              ? "You can add a strike, or undo it from Recent actions."
+              : `Why it's here: ${checkReasonLabel(check.reason)}`}
           </Body>
-          {data.reports.map((r, i) => (
-            <YStack key={i} gap={2}>
-              <Body>
-                {`${REASON_LABELS[r.reason] ?? r.reason}, from @${r.reporterUsername ?? "someone who left"} `}
-                <RelativeTime iso={r.createdAt} />
-              </Body>
-              {r.note ? <Body color="$textSoft">{r.note}</Body> : null}
-            </YStack>
-          ))}
-        </YStack>
+        ) : null}
+        {hiddenByCheckLines(data).map((line) => (
+          <Body key={line} color="$warning">
+            {line}
+          </Body>
+        ))}
+        {claudeNote ? <Block title={AUTOMATIC_CHECK_LABEL} text={[claudeNote]} /> : null}
+        {check && data.reports.length === 0 ? null : (
+          <YStack gap={8} role="group" aria-label="Reports">
+            <Body color="$textMuted" fontWeight="600">
+              {data.reports.length === 1 ? "1 report" : `${data.reports.length} reports`}
+            </Body>
+            {data.reports.map((r, i) => (
+              <YStack key={i} gap={2}>
+                <Body>
+                  {`${REASON_LABELS[r.reason] ?? r.reason}, from @${r.reporterUsername ?? "someone who left"} `}
+                  <RelativeTime iso={r.createdAt} />
+                </Body>
+                {r.note ? <Body color="$textSoft">{r.note}</Body> : null}
+              </YStack>
+            ))}
+          </YStack>
+        )}
         <YStack gap={2} role="group" aria-label="Author">
           <Body color="$textMuted" fontWeight="600">
             {`@${username}`}
@@ -109,15 +151,27 @@ export function CaseView({ caseKey, data }: { caseKey: string; data: ModCase }) 
             {error}
           </Body>
         ) : null}
-        <ModActionBar
-          // A fresh bar for each case, so "Also remove it" starts unticked.
-          key={caseKey}
-          username={username}
-          suggested={data.suggestedAction}
-          busy={busy}
-          onAction={(d) => void decide(d)}
-          onDismiss={() => void finish(() => dismiss(createClient(), caseKey), "dismiss")}
-        />
+        {closed ? null : (
+          <ModActionBar
+            kind={caseButtons(data)}
+            // A fresh bar for each case, so "Also remove it" starts unticked.
+            key={caseKey}
+            username={username}
+            // The check wasn't sure, so it suggests nothing (least of all for someone who may be at risk).
+            suggested={check?.status === "needs_staff" ? null : data.suggestedAction}
+            busy={busy}
+            onAction={(d) => void decide(d)}
+            onDismiss={() =>
+              void finish(
+                () =>
+                  check
+                    ? decideCheck(createClient(), check, { approve: true })
+                    : dismiss(createClient(), caseKey),
+                "dismiss",
+              )
+            }
+          />
+        )}
       </YStack>
     </Content>
   );

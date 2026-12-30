@@ -3,6 +3,7 @@ import {
   findIdea,
   ideaAuthorLabel,
   ideaHasSupporterBadge,
+  ideaHeldNotes,
   ideaStatusLabel,
   parseIdeaParam,
   timeAgo,
@@ -16,6 +17,7 @@ import {
   Button,
   EmptyState,
   Heading,
+  HeldNote,
   IconButton,
   IdeaStatusTag,
   IdeaVoteButton,
@@ -32,22 +34,29 @@ import { Scroller } from "../../components/Scroller";
 import { TopBar } from "../../components/TopBar";
 import { useAuth } from "../../lib/auth";
 import { supabase } from "../../lib/supabase";
-import { useIdeaVote, votes } from "../../lib/useIdeas";
+import { markMyIdeas, useIdeaVote, votes } from "../../lib/useIdeas";
 import { useLoaded } from "../../lib/useLoaded";
 
-async function loadIdea(param: string | string[] | undefined): Promise<Loaded<Idea>> {
+async function loadIdea(
+  param: string | string[] | undefined,
+  username: string | null,
+): Promise<Loaded<Idea>> {
   const id = typeof param === "string" ? parseIdeaParam(param) : null;
   const asked = votes.mark();
-  const idea = id === null ? null : await findIdea(supabase(), id);
-  return idea
-    ? { status: "ok", data: votes.apply([idea], asked)[0] ?? idea }
-    : { status: "not_found" };
+  const found = id === null ? null : await findIdea(supabase(), id);
+  if (!found) return { status: "not_found" };
+  const [idea = found] = votes.apply(await markMyIdeas([found], username), asked);
+  return { status: "ok", data: idea };
 }
 
 /** screenbuff://ideas/{id}, the same link as the website's. A merged idea shows the one it became. */
 export default function IdeaScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { loaded, reload, retry } = useLoaded(useCallback(() => loadIdea(id), [id]));
+  const { state } = useAuth();
+  const username = state.status === "ready" ? state.username : null;
+  const { loaded, reload, retry } = useLoaded(
+    useCallback(() => loadIdea(id, username), [id, username]),
+  );
   return (
     <Scroller top={<TopBar />} edges={["top", "bottom"]}>
       {loaded === null ? <Loading /> : null}
@@ -132,6 +141,7 @@ function IdeaBody({ idea, onChanged }: { idea: Idea; onChanged: () => void }) {
       </XStack>
       <ErrorText>{error}</ErrorText>
       {idea.body ? <Body color="$textSoft">{idea.body}</Body> : null}
+      <HeldNote notes={ideaHeldNotes(idea)} />
       {reporting ? (
         <ReportFlow
           subject={{

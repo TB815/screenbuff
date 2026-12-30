@@ -1,3 +1,4 @@
+import { heldMark, type HeldRow, type HeldText, kickChecks, readWithHeld } from "./checks";
 import type { ScreenbuffClient } from "./client";
 import type { Database } from "./database.types";
 import {
@@ -113,6 +114,7 @@ export async function postComment(
     }
     throw error;
   }
+  kickChecks(client);
   return data;
 }
 
@@ -137,6 +139,8 @@ export type CommentRow = {
   hidden: boolean;
   /** Screenbuff removed it. Only its author still sees it, as a notice. */
   removed: boolean;
+  /** Set on your own comment while it waits to be checked, or after a check, and others can't see it. */
+  held: HeldText | null;
 };
 
 /** Where the next page of comments starts: the last comment of the page before. */
@@ -149,11 +153,13 @@ export async function getComments(
   options: { before?: CommentCursor; limit?: number } = {},
 ): Promise<CommentRow[]> {
   const me = await currentUserIdOrNull(client);
-  const buildQuery = (authorColumns: string) => {
+  const buildQuery = (authorColumns: string, held: boolean) => {
     let query = client
       .from("comments")
       .select(
-        `id, body, created_at, hidden_at, removed_at, author:profiles!author_id(${authorColumns})`,
+        `id, body, created_at, hidden_at, removed_at, author:profiles!author_id(${authorColumns})${
+          held ? ", held_at, held:content_checks(kind, held_body, status, needs_support)" : ""
+        }`,
       )
       .order("created_at", { ascending: false })
       .order("id", { ascending: false })
@@ -173,12 +179,13 @@ export async function getComments(
     "logId" in target
       ? client.from("logs").select("owner:user_id").eq("id", target.logId).maybeSingle()
       : client.from("lists").select("owner:owner_id").eq("id", target.listId).maybeSingle();
-  const [firstTry, owner] = await Promise.all([buildQuery(AUTHOR_COLUMNS), ownerQuery]);
+  const read = (columns: string) => readWithHeld(me !== null, (held) => buildQuery(columns, held));
+  const [firstTry, owner] = await Promise.all([read(AUTHOR_COLUMNS), ownerQuery]);
   let comments = firstTry;
   // Remove after piece 9 is live: for the few minutes between Vercel deploying this code and the
   // database update (deploy-db) landing, profiles has no supporter column yet. Read without it.
   if (comments.error && isMissingColumn(comments.error)) {
-    comments = await buildQuery(USER_ROW_COLUMNS);
+    comments = await read(USER_ROW_COLUMNS);
   }
   if (comments.error) throw comments.error;
   if (owner.error) throw owner.error;
@@ -191,16 +198,24 @@ export async function getComments(
       created_at: string;
       hidden_at: string | null;
       removed_at: string | null;
+      held_at?: string | null;
+      held?: HeldRow[];
       author: UserRow;
     }[]
-  ).map((c) => ({
-    id: c.id,
-    body: c.body,
-    createdAt: c.created_at,
-    author: c.author,
-    canDelete: me !== null && (c.author.id === me || ownerId === me),
-    canHide: me !== null && ownerId === me,
-    hidden: (c.hidden_at ?? null) !== null && me !== null && ownerId === me,
-    removed: (c.removed_at ?? null) !== null,
-  }));
+  ).map((c) => {
+    const held = heldMark("comment", c.held, !!c.held_at);
+    // One that the check took down reads like one that staff took down.
+    const removedByCheck = held?.state === "removed";
+    return {
+      id: c.id,
+      body: c.body,
+      createdAt: c.created_at,
+      author: c.author,
+      canDelete: me !== null && (c.author.id === me || ownerId === me),
+      canHide: me !== null && ownerId === me,
+      hidden: (c.hidden_at ?? null) !== null && me !== null && ownerId === me,
+      removed: (c.removed_at ?? null) !== null || removedByCheck,
+      held,
+    };
+  });
 }

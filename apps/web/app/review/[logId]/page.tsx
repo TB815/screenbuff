@@ -1,9 +1,4 @@
-import {
-  getComments,
-  getReview,
-  parseReviewParam,
-  withoutSpoilers,
-} from "@screenbuff/db";
+import { getComments, getReview, isHeld, parseReviewParam, withoutSpoilers } from "@screenbuff/db";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { cache } from "react";
@@ -48,7 +43,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
         username: review.author.username,
         titleName: review.title.name,
         rating: review.rating,
-        review: review.review,
+        // Words that are still being checked stay out of previews and structured data.
+        review: isHeld(review.held) ? "" : review.review,
         containsSpoilers: review.containsSpoilers,
       },
       ownerIsPrivate,
@@ -72,7 +68,7 @@ export default async function ReviewPage({ params }: Props) {
             username: review.author.username,
             rating: review.rating,
             // Null for a spoiler review: its words stay out of the structured data too.
-            body: review.containsSpoilers ? null : review.review,
+            body: review.containsSpoilers || isHeld(review.held) ? null : review.review,
             title: review.title,
           })}
         />

@@ -1,6 +1,7 @@
 "use client";
 
-import { Button, CoachMark, Heading, Top5List, type Top5EditorEpisode } from "@screenbuff/ui";
+import { heldNotes, type Top5EditorPick } from "@screenbuff/db";
+import { Button, CoachMark, Heading, Top5List } from "@screenbuff/ui";
 import { YStack } from "tamagui";
 import { ShareButton } from "../ShareButton";
 
@@ -17,7 +18,7 @@ export function MyTop5({
   share,
 }: {
   show: string;
-  picks: Top5EditorEpisode[];
+  picks: Top5EditorPick[];
   coach: boolean;
   onDismissCoach(): void;
   onEdit(): void;
@@ -32,7 +33,12 @@ export function MyTop5({
       {picks.length > 0 ? (
         <Top5List
           show={show}
-          episodes={picks.map((p) => ({ title: p.title, code: p.code, note: p.note }))}
+          episodes={picks.map((p) => ({
+            title: p.title,
+            code: p.code,
+            note: p.note,
+            notes: heldNotes(p.held),
+          }))}
         />
       ) : null}
       {picks.length > 0 && share ? (

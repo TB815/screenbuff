@@ -4,6 +4,7 @@ import {
   ideaAuthorLabel,
   ideaErrorCopy,
   ideaHasSupporterBadge,
+  ideaHeldNotes,
   ideaStatusLabel,
   suggestIdea,
 } from "@screenbuff/db";
@@ -82,6 +83,7 @@ export default function Ideas() {
                 status={ideaStatusLabel(idea.status)}
                 author={ideaAuthorLabel(idea)}
                 supporter={ideaHasSupporterBadge(idea)}
+                notes={ideaHeldNotes(idea)}
               />
             </View>
           ))}

@@ -61,8 +61,11 @@ with i as (insert into public.logs (user_id, title_id, kind) select auth.uid(), 
 insert into f6_k select 'b_show', id from i;
 select public.save_top5((select show from f6_ids),
   (select jsonb_build_array(jsonb_build_object('episode_id', ep1), jsonb_build_object('episode_id', ep2)) from f6_ids));
+-- Only the importer can make an imported log.
+select set_config('screenbuff.importing', 'on', true);
 with i as (insert into public.logs (user_id, title_id, kind, source) select auth.uid(), m3, 'movie', 'import' from f6_ids returning id)
 insert into f6_k select 'b_import', id from i;
+select set_config('screenbuff.importing', 'off', true);
 insert into f6_k values ('b_list', public.create_list('Train Movies', null, false, false));
 select public.add_to_list((select id from f6_k where k = 'b_list'), (select m1 from f6_ids), null);
 select public.add_to_list((select id from f6_k where k = 'b_list'), (select m3 from f6_ids), null);

@@ -3,9 +3,15 @@ import { SUPPORT_EMAIL } from "@screenbuff/config";
 import { isBannedAuthError } from "@screenbuff/db";
 import { Body, Button, Heading, TextField, Wordmark } from "@screenbuff/ui";
 import { useState } from "react";
+import { Keyboard } from "react-native";
+import { ErrorText } from "../components/ErrorText";
+import { HumanCheck } from "../components/HumanCheck";
 import { Page } from "../components/Page";
 import { publicEnv } from "../lib/env";
+import { checkPage, createCodeRequest, createHumanCheck } from "../lib/human-check";
+import { orNull } from "../lib/or-null";
 import { supabase } from "../lib/supabase";
+import { reportUnexpected } from "../lib/telemetry";
 
 // Same words as the web sign-in screen.
 const copy = {
@@ -15,6 +21,7 @@ const copy = {
   wrongCode: "That code didn't work. Check your email or send a new one.",
   // Signed out, nobody can read their own standing, so there is no end date to show.
   suspended: `This account is suspended. If you think we got this wrong, email ${SUPPORT_EMAIL}.`,
+  checkFailed: "We couldn't check you're human. Try again.",
   resent: "We sent a new code. It works for 10 minutes.",
   // Shown if Google or Apple is switched on before it works inside the app.
   oauthNotReady: "That sign-in isn't ready in the app yet. Use your email for now.",
@@ -28,6 +35,22 @@ export default function SignIn() {
   const [error, setError] = useState<string | undefined>();
   const [notice, setNotice] = useState<string | undefined>();
   const [busy, setBusy] = useState(false);
+  // The bot check's words. They aren't about the email address, so they don't belong to its field.
+  const [checkFailed, setCheckFailed] = useState(false);
+  // Without a page the check is off: nothing is shown or loaded, and codes are sent straight away.
+  const [page] = useState(() => checkPage(env.SITE_URL, __DEV__));
+  const [check] = useState(createHumanCheck);
+  const [requestCode] = useState(() =>
+    createCodeRequest(
+      page ? check : null,
+      (address, captchaToken) =>
+        supabase().auth.signInWithOtp({
+          email: address,
+          options: { shouldCreateUser: true, ...(captchaToken ? { captchaToken } : {}) },
+        }),
+      reportUnexpected,
+    ),
+  );
 
   async function sendCode(resend = false) {
     const address = email.trim();
@@ -38,13 +61,20 @@ export default function SignIn() {
     setBusy(true);
     setError(undefined);
     setNotice(undefined);
-    const { error: sendError } = await supabase().auth.signInWithOtp({
-      email: address,
-      options: { shouldCreateUser: true },
-    });
+    setCheckFailed(false);
+    if (page) Keyboard.dismiss(); // It would cover the check.
+    const result = await requestCode(address);
+    // A double tap: the first one is still being dealt with.
+    if (result.kind === "busy") return;
     setBusy(false);
-    if (sendError) {
-      setError(isBannedAuthError(sendError) ? copy.suspended : copy.sendFailed);
+    if (result.kind === "cancelled") return;
+    if (result.kind === "check_failed") {
+      setCheckFailed(true);
+      return;
+    }
+    if (result.kind === "error") {
+      const banned = result.error !== null && isBannedAuthError(result.error);
+      setError(banned ? copy.suspended : copy.sendFailed);
       return;
     }
     setCode("");
@@ -61,23 +91,26 @@ export default function SignIn() {
     setBusy(true);
     setError(undefined);
     setNotice(undefined);
-    const { data, error: verifyError } = await supabase().auth.verifyOtp({
-      email: email.trim(),
-      token,
-      type: "email",
-    });
-    if (verifyError) {
+    setCheckFailed(false);
+    const answer = await orNull(
+      () => supabase().auth.verifyOtp({ email: email.trim(), token, type: "email" }),
+      reportUnexpected,
+    );
+    if (!answer || answer.error) {
       setBusy(false);
-      setError(isBannedAuthError(verifyError) ? copy.suspended : copy.wrongCode);
+      const banned = answer?.error && isBannedAuthError(answer.error);
+      setError(banned ? copy.suspended : copy.wrongCode);
       return;
     }
-    if (data.user) identify(data.user.id);
+    if (answer.data.user) identify(answer.data.user.id);
     track("signed_in", { method: "email_code" });
     // On success there's nothing to do here: the gate in _layout.tsx sees the new session and
     // moves on to Home, or to "Pick your username" first for someone new.
   }
 
-  return (
+  const checkFailure = <ErrorText>{checkFailed ? copy.checkFailed : null}</ErrorText>;
+
+  const form = (
     <Page>
       <Wordmark />
       {step === "email" ? (
@@ -95,6 +128,7 @@ export default function SignIn() {
             autoCorrect={false}
             testID="email"
           />
+          {checkFailure}
           <Button label="Send me a code" loading={busy} onPress={() => void sendCode()} />
           {env.AUTH_GOOGLE_ENABLED ? (
             <Button
@@ -126,6 +160,7 @@ export default function SignIn() {
             autoCorrect={false}
             testID="code"
           />
+          {checkFailure}
           {notice ? (
             <Body role="status" color="$textSoft">
               {notice}
@@ -147,10 +182,18 @@ export default function SignIn() {
               setStep("email");
               setError(undefined);
               setNotice(undefined);
+              setCheckFailed(false);
             }}
           />
         </>
       )}
     </Page>
+  );
+
+  return (
+    <>
+      {form}
+      {page ? <HumanCheck check={check} page={page} /> : null}
+    </>
   );
 }

@@ -1,6 +1,6 @@
-import { type ReactNode, useEffect, useRef } from "react";
+import { type ReactNode, type Ref, useEffect, useRef } from "react";
 import { KeyboardAvoidingView, Modal, Platform, ScrollView } from "react-native";
-import { Button as TamaguiButton, Text, View, XStack } from "tamagui";
+import { Button as TamaguiButton, Text, type TamaguiTextElement, View, XStack } from "tamagui";
 import { fontFamilies } from "../fonts";
 import { textLineHeight } from "../textLineHeight";
 import { fontSize, fontWeight, layout, radius } from "../tokens";
@@ -40,10 +40,25 @@ export function Sheet({ open, title, onClose, children }: SheetProps) {
 
 type Body = Omit<SheetProps, "open">;
 
-function Header({ title, onClose, size }: { title: string; onClose: () => void; size: number }) {
+export interface SheetHeaderProps {
+  title: string;
+  onClose: () => void;
+  size?: number;
+  /** To move a screen reader to the title. */
+  titleRef?: Ref<TamaguiTextElement>;
+}
+
+/** A sheet's title and Close button, for the one sheet that can't use `Sheet` (the bot check). */
+export function SheetHeader({
+  title,
+  onClose,
+  size = fontSize.heading,
+  titleRef,
+}: SheetHeaderProps) {
   return (
     <XStack alignItems="center" minHeight={layout.tapMin}>
       <Text
+        ref={titleRef}
         role="heading"
         flex={1}
         color="$text"
@@ -116,7 +131,7 @@ function NativeSheet({ title, onClose, children }: Body) {
           alignSelf="center"
           marginBottom={8}
         />
-        <Header title={title} onClose={onClose} size={fontSize.heading} />
+        <SheetHeader title={title} onClose={onClose} />
         <ScrollView keyboardShouldPersistTaps="handled">{children}</ScrollView>
       </View>
     </KeyboardAvoidingView>
@@ -206,7 +221,7 @@ function WebDialog({ title, onClose, children }: Body) {
         boxShadow="0 8px 24px rgba(0, 0, 0, 0.32)"
         outlineWidth={0}
       >
-        <Header title={title} onClose={onClose} size={fontSize.title} />
+        <SheetHeader title={title} onClose={onClose} size={fontSize.title} />
         {children}
       </View>
     </View>

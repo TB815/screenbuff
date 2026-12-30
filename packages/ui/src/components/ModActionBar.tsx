@@ -16,6 +16,12 @@ export interface ModDecision {
 }
 
 export interface ModActionBarProps {
+  /**
+   * "report": something people reported. "check": an automatic check to approve or remove (a strike
+   * always comes with removing). "risk": a check of someone who may be at risk, with no strikes at all.
+   * "removed": a check already took it down, so only a strike is left.
+   */
+  kind?: "report" | "check" | "risk" | "removed";
   /** Who the action lands on, without the @ (used in the confirm question). */
   username: string;
   /** The next step on the strike ladder. */
@@ -24,7 +30,7 @@ export interface ModActionBarProps {
   busy?: boolean;
   /** Remove and/or strike, in one call. */
   onAction: (decision: ModDecision) => void;
-  /** Close the case with no action. */
+  /** Close the case with no action ("Dismiss"), or "Approve" a check. */
   onDismiss: () => void;
 }
 
@@ -35,8 +41,16 @@ const STRIKES: { id: ModStrike; label: string }[] = [
   { id: "ban", label: "Ban" },
 ];
 
+const WITH_REMOVE: Record<ModStrike, string> = {
+  warn: "Remove and warn",
+  limit: "Remove and limit 7 days",
+  suspend: "Remove and suspend 14 days",
+  ban: "Remove and ban",
+};
+
 /** The moderation buttons for one case: one column, 44pt tall, with a confirm step for Suspend and Ban. */
 export function ModActionBar({
+  kind = "report",
   username,
   suggested,
   busy = false,
@@ -44,16 +58,21 @@ export function ModActionBar({
   onDismiss,
 }: ModActionBarProps) {
   const [confirming, setConfirming] = useState<"suspend" | "ban" | null>(null);
-  const [alsoRemove, setAlsoRemove] = useState(false);
+  const [tickedRemove, setAlsoRemove] = useState(false);
+  const check = kind === "check";
+  const alsoRemove = check || (kind === "report" && tickedRemove);
 
   if (confirming) {
     const question =
-      confirming === "ban" ? `Ban @${username} for good?` : `Suspend @${username} for 14 days?`;
+      (check ? "Remove this and " : "") +
+      (confirming === "ban"
+        ? `${check ? "ban" : "Ban"} @${username} for good?`
+        : `${check ? "suspend" : "Suspend"} @${username} for 14 days?`);
     return (
       <YStack gap={12}>
         <Body role="alert">{question}</Body>
         <Button
-          label={confirming === "ban" ? "Yes, ban" : "Yes, suspend"}
+          label={`Yes, ${check ? "remove and " : ""}${confirming}`}
           disabled={busy}
           onPress={() => {
             setConfirming(null);
@@ -127,18 +146,24 @@ export function ModActionBar({
 
   return (
     <YStack gap={8}>
-      {row("dismiss", "Dismiss", false, onDismiss)}
-      {row("remove", "Remove", false, () => onAction({ remove: true, strike: null }), true)}
-      <CheckboxRow
-        label="Also remove it when adding a strike"
-        checked={alsoRemove}
-        disabled={busy}
-        onChange={setAlsoRemove}
-      />
-      {STRIKES.map(({ id, label }) =>
+      {kind === "removed" ? null : (
+        <>
+          {row("dismiss", check || kind === "risk" ? "Approve" : "Dismiss", false, onDismiss)}
+          {row("remove", "Remove", false, () => onAction({ remove: true, strike: null }), true)}
+        </>
+      )}
+      {kind === "report" ? (
+        <CheckboxRow
+          label="Also remove it when adding a strike"
+          checked={tickedRemove}
+          disabled={busy}
+          onChange={setAlsoRemove}
+        />
+      ) : null}
+      {(kind === "risk" ? [] : STRIKES).map(({ id, label }) =>
         row(
           id,
-          label,
+          check ? WITH_REMOVE[id] : label,
           suggested === id,
           () =>
             id === "suspend" || id === "ban"

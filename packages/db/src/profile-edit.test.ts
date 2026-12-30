@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  changedProfileDetails,
   cleanProfileDetails,
   usernameCooldownErrorCopy,
   usernameLockedCopy,
@@ -35,6 +36,21 @@ describe("username dates in words", () => {
     expect(usernameCooldownErrorCopy(next)).toBe(
       "You can change your username again on December 30.",
     );
+  });
+});
+
+describe("changedProfileDetails", () => {
+  const saved = { displayName: "Ann", bio: "Waiting bio" };
+  it("leaves out what is the same, so waiting words keep their place", () => {
+    expect(changedProfileDetails({ display_name: "Annie", bio: "Waiting bio" }, saved)).toEqual({
+      display_name: "Annie",
+    });
+    expect(changedProfileDetails({ display_name: "Ann", bio: "Waiting bio" }, saved)).toEqual({});
+  });
+  it("sends a cleared field as nothing, and an empty one that stays empty not at all", () => {
+    expect(changedProfileDetails({ display_name: "Ann", bio: null }, saved)).toEqual({ bio: null });
+    const empty = { displayName: "", bio: "" };
+    expect(changedProfileDetails({ display_name: null, bio: null }, empty)).toEqual({});
   });
 });
 

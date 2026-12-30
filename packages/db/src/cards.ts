@@ -3,6 +3,7 @@
 import type { ScreenbuffClient } from "./client";
 import { USER_ROW_COLUMNS, type UserRow } from "./current-user";
 import { TITLE_CARD_COLUMNS, type TitleCard } from "./logs";
+import { isBlurred, readWithSpoilerAuto, type SpoilerMarks } from "./spoilers";
 
 export type LogCard = {
   logId: number;
@@ -13,6 +14,7 @@ export type LogCard = {
   rating: number | null;
   /** Null when there's no review, or a moderator removed its text. */
   review: string | null;
+  /** Covered, whether its author marked it or we did. */
   containsSpoilers: boolean;
 };
 
@@ -22,24 +24,25 @@ export type LogCard = {
  * rating-only card.
  */
 export async function getLogCard(client: ScreenbuffClient, logId: number): Promise<LogCard | null> {
-  const { data, error } = await client
-    .from("logs")
-    .select(
-      `id, kind, rating, review, contains_spoilers,
+  const { data, error } = await readWithSpoilerAuto((spoilerAuto) =>
+    client
+      .from("logs")
+      .select(
+        `id, kind, rating, review, contains_spoilers${spoilerAuto},
        author:profiles!logs_user_id_fkey!inner(${USER_ROW_COLUMNS}),
        title:titles!inner(${TITLE_CARD_COLUMNS}),
        season:seasons(season_number, name)`,
-    )
-    .eq("id", logId)
-    .maybeSingle();
+      )
+      .eq("id", logId)
+      .maybeSingle(),
+  );
   if (error) throw error;
   if (!data) return null;
-  const row = data as unknown as {
+  const row = data as unknown as SpoilerMarks & {
     id: number;
     kind: LogCard["kind"];
     rating: number | null;
     review: string | null;
-    contains_spoilers: boolean;
     author: UserRow;
     title: TitleCard;
     season: LogCard["season"];
@@ -52,7 +55,7 @@ export async function getLogCard(client: ScreenbuffClient, logId: number): Promi
     season: row.season,
     rating: row.rating,
     review: row.review,
-    containsSpoilers: row.contains_spoilers,
+    containsSpoilers: isBlurred(row),
   };
 }
 

@@ -86,12 +86,15 @@ from (values
   ('W7', 'bold', 50, true,  'not_interested'),     -- no log, 50 days: still open
   ('W8', 'bold', 40, false, null)                  -- logged, rated 5: win
 ) v(code, kind, ago, tapped, dismissed);
+-- Only the importer can make an imported log.
+select set_config('screenbuff.importing', 'on', true);
 insert into public.logs (user_id, title_id, kind, rating, source, created_at) values
   ('cccccccc-0000-0000-0000-0000000000c7', pg_temp.id('W1'), 'movie', 4,   'app',    now() - interval '15 days'),
   ('cccccccc-0000-0000-0000-0000000000c7', pg_temp.id('W2'), 'movie', 3,   'app',    now() - interval '70 days'),
   ('cccccccc-0000-0000-0000-0000000000c7', pg_temp.id('W3'), 'movie', 5,   'import', now() - interval '70 days'),
   ('cccccccc-0000-0000-0000-0000000000c7', pg_temp.id('W6'), 'movie', 4.5, 'app',    now() - interval '5 days'),
   ('cccccccc-0000-0000-0000-0000000000c7', pg_temp.id('W8'), 'movie', 5,   'app',    now() - interval '10 days');
+select set_config('screenbuff.importing', 'off', true);
 
 -- Decided in a different window than shown: A3 shown 35 days ago and won 10 days later (25 days ago);
 -- A4 shown 50 days ago, won 40 days ago; A5 shown 75 days ago, no log (a miss 15 days ago);

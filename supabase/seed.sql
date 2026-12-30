@@ -59,8 +59,8 @@ select t.id, p.id, 'crew', 'Director', 'Directing', 0
 from public.titles t, public.people p
 where t.tmdb_id in (900000001, 900000003) and t.media_type = 'movie' and p.tmdb_id = 900000010;
 
--- alice's one review, so following her puts something in the feed. Not of The Long Intermission
--- (a web test expects it to be unrated) or Harbor Lights (tests have alice log that show).
+-- alice's one review, so following her puts something in the feed. Not of Harbor Lights
+-- (tests have alice log that show) or Midnight Cartographers (a web test expects it to be unrated).
 insert into public.logs (user_id, title_id, kind, watched_on, rating, review, contains_spoilers, source)
 select '11111111-1111-1111-1111-111111111111', t.id, 'movie', current_date, 4,
        'A sweet, strange daydream of a film.', false, 'app'

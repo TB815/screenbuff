@@ -2,8 +2,11 @@
 
 import { track } from "@screenbuff/analytics";
 import {
+  changedProfileDetails,
   changeUsername,
   cleanProfileDetails,
+  heldFormNotes,
+  type MyProfile,
   SafetyError,
   safetyErrorCopy,
   SAVE_FAILED_COPY,
@@ -15,7 +18,7 @@ import {
   usernameNextChangeAt,
   validateUsername,
 } from "@screenbuff/db";
-import { Body, Button, CountedTextArea, Heading, TextField } from "@screenbuff/ui";
+import { Body, Button, CountedTextArea, Heading, HeldNote, TextField } from "@screenbuff/ui";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { YStack } from "tamagui";
@@ -28,6 +31,8 @@ const BIO_MAX = 300;
 type Props = {
   displayName: string;
   bio: string;
+  /** Whether the name and bio the form opens with are hidden from others. */
+  held: MyProfile["held"];
   username: string;
   usernameChangedAt: string | null;
 };
@@ -71,17 +76,15 @@ export function ProfileForm(props: Props) {
       }
       usernameValue = check.value;
     }
-    const detailsChanged =
-      (details.value.display_name ?? "") !== saved.displayName.trim() ||
-      (details.value.bio ?? "") !== saved.bio.trim();
+    const changed = changedProfileDetails(details.value, saved);
 
     setBusy(true);
     setErrors({});
     const supabase = createClient();
     let nextSaved = saved;
     try {
-      if (detailsChanged) {
-        await updateProfileDetails(supabase, details.value);
+      if (Object.keys(changed).length > 0) {
+        await updateProfileDetails(supabase, changed);
         nextSaved = {
           ...nextSaved,
           displayName: details.value.display_name ?? "",
@@ -130,6 +133,9 @@ export function ProfileForm(props: Props) {
           error={errors.displayName}
           autoComplete="name"
         />
+        {displayName === props.displayName ? (
+          <HeldNote notes={heldFormNotes(props.held.displayName)} />
+        ) : null}
         <YStack gap={6}>
           <Body color="$textSoft" fontSize={14} fontWeight="500">
             Bio
@@ -142,6 +148,7 @@ export function ProfileForm(props: Props) {
             maxLength={BIO_MAX}
             limitCopy="Bios can be up to 300 characters."
           />
+          {bio === props.bio ? <HeldNote notes={heldFormNotes(props.held.bio)} /> : null}
           {errors.bio ? (
             <Body role="alert" color="$danger">
               {errors.bio}

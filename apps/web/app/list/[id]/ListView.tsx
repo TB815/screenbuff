@@ -1,7 +1,13 @@
 "use client";
 
-import { leaveList, listErrorCopy, type ListDetail, type ListExtras } from "@screenbuff/db";
-import { Body, Button } from "@screenbuff/ui";
+import {
+  heldFormNotes,
+  leaveList,
+  listErrorCopy,
+  type ListDetail,
+  type ListExtras,
+} from "@screenbuff/db";
+import { Body, Button, HeldNote } from "@screenbuff/ui";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { YStack } from "tamagui";
@@ -61,6 +67,7 @@ export function ListView({
           signedIn={!!viewer}
           onReport={viewer && !isOwner ? () => setReporting(true) : undefined}
         />
+        <HeldNote notes={heldFormNotes(list.held)} />
         {reporting ? (
           <ReportFlow
             subject={{

@@ -7,6 +7,7 @@ import {
   ideaBoard,
   ideaErrorCopy,
   ideaHasSupporterBadge,
+  ideaHeldNotes,
   ideaStatusLabel,
   ideaTabFrom,
   ideaVoteLog,
@@ -17,6 +18,7 @@ import {
   voteIdea,
   withIdeaPage,
   withIdeaVote,
+  withMyHeldIdeas,
   type Idea,
   type IdeaTab,
   type IdeaVote,
@@ -40,10 +42,13 @@ const tabLabel = (tab: IdeaTab) => IDEA_TABS.find((t) => t.id === tab)?.label;
 export function IdeasView({
   initial,
   signedIn,
+  viewer,
 }: {
   /** The first page of the tab in the address; `ideas` is null when it couldn't be loaded. */
   initial: { tab: IdeaTab; ideas: Idea[] | null };
   signedIn: boolean;
+  /** The signed-in person's username, or null. */
+  viewer: string | null;
 }) {
   const router = useRouter();
   const [board, setBoard] = useState(() =>
@@ -87,7 +92,9 @@ export function IdeasView({
       window.history.replaceState(null, "", tab === "top" ? "/ideas" : `/ideas?tab=${tab}`);
     }
     try {
-      const answer = await listIdeas(createClient(), tab, page);
+      const client = createClient();
+      const ideas = await listIdeas(client, tab, page);
+      const answer = await withMyHeldIdeas(client, ideas, viewer).catch(() => ideas);
       if (!latest.isCurrent(request)) return;
       const found = votes.apply(answer, asked);
       setBoard((current) => withIdeaPage(current, page, found));
@@ -179,6 +186,7 @@ export function IdeasView({
                   status={ideaStatusLabel(idea.status)}
                   author={ideaAuthorLabel(idea)}
                   supporter={ideaHasSupporterBadge(idea)}
+                  notes={ideaHeldNotes(idea)}
                 />
               </View>
             ))}

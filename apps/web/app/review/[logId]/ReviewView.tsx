@@ -3,6 +3,9 @@
 import { track } from "@screenbuff/analytics";
 import { imageUrl, titlePath } from "@screenbuff/catalog";
 import {
+  clearAutoSpoiler,
+  heldNotes,
+  isHeld,
   likeReview,
   mutedMatch,
   seasonName,
@@ -113,6 +116,14 @@ export function ReviewView({
           rating={review.rating}
           text={text}
           spoiler={review.containsSpoilers}
+          onNotSpoiler={
+            review.autoBlurred && author.id === viewerId
+              ? async () => {
+                  await clearAutoSpoiler(createClient(), review.logId);
+                  router.refresh();
+                }
+              : undefined
+          }
           onReveal={onReveal}
           imported={review.source === "import"}
           likes={likes}
@@ -120,6 +131,7 @@ export function ReviewView({
           canLike={author.id !== viewerId}
           onLike={() => void toggleLike()}
           mutedPhrase={mutedMatch(text, mutedWords)}
+          notes={heldNotes(review.held)}
           onReport={viewerId && author.id !== viewerId ? () => setReporting(true) : undefined}
         />
         <XStack>
@@ -152,6 +164,7 @@ export function ReviewView({
           target={{ logId: review.logId }}
           comments={comments}
           signedIn={!!viewerId}
+          canPost={!isHeld(review.held)}
           viewerId={viewerId}
           ownerName={authorName}
         />

@@ -4,6 +4,7 @@ export type { Database } from "./database.types";
 export { routeFor } from "./gate";
 export type { GateState } from "./gate";
 export * from "./catalog";
+export * from "./checks";
 export * from "./logs";
 export * from "./top5";
 export * from "./favorites";
@@ -30,6 +31,7 @@ export * from "./feed";
 export * from "./home-empty";
 export * from "./reviews";
 export * from "./search-status";
+export * from "./spoilers";
 export {
   ActiveMembershipError,
   changeUsername,
@@ -41,6 +43,7 @@ export {
   usernameRedirect,
 } from "./profile";
 export {
+  changedProfileDetails,
   cleanProfileDetails,
   USERNAME_COOLDOWN_DAYS,
   usernameCooldownErrorCopy,

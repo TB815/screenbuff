@@ -11,6 +11,7 @@ import {
   IdeaError,
   ideaErrorCopy,
   ideaHasSupporterBadge,
+  ideaHeldNotes,
   IDEAS_PAGE_SIZE,
   ideaStatusLabel,
   ideaTabFrom,
@@ -28,6 +29,17 @@ import {
   withIdeaVote,
   type Idea,
 } from "./ideas";
+import { CRISIS_LINE_COPY } from "./safety";
+
+describe("ideaHeldNotes", () => {
+  it("says an idea was removed, with the 988 line only if its author may be at risk", () => {
+    const notes = (needsSupport: boolean) =>
+      ideaHeldNotes({ held: { state: "removed", text: null, needsSupport } });
+    const removed = "This idea was removed, so only you can see it.";
+    expect(notes(false)).toEqual({ lines: [removed], hidden: true });
+    expect(notes(true)).toEqual({ lines: [removed, CRISIS_LINE_COPY], hidden: true });
+  });
+});
 
 const row = {
   id: 7,
@@ -52,6 +64,7 @@ const idea = {
   authorSupporter: true,
   createdAt: "2026-12-18T00:00:00Z",
   isTeam: false,
+  hidden: false,
 };
 
 function stub(data: unknown, error: { message: string; code?: string } | null = null) {
@@ -102,6 +115,11 @@ describe("reading the board", () => {
       p_limit: IDEAS_PAGE_SIZE,
       p_offset: 2 * IDEAS_PAGE_SIZE,
     });
+  });
+  it("knows when your own idea is hidden from others", async () => {
+    const [mine] = await listIdeas(stub([{ ...row, held: true }]).client, "new");
+    expect(mine?.hidden).toBe(true);
+    expect((await listIdeas(stub([{ ...row, held: null }]).client, "new"))[0]?.hidden).toBe(false);
   });
   it("gets one idea, a merged idea's new id, or null", async () => {
     const { rpc, client } = stub(row);

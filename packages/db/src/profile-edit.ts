@@ -42,6 +42,19 @@ function length(text: string): number {
   return [...text].length;
 }
 
+/** Only what changed since `saved`: words that are waiting to be checked then keep their place. */
+export function changedProfileDetails(
+  details: ProfileDetails,
+  saved: { displayName: string; bio: string },
+): Partial<ProfileDetails> {
+  return {
+    ...((details.display_name ?? "") !== saved.displayName.trim()
+      ? { display_name: details.display_name }
+      : {}),
+    ...((details.bio ?? "") !== saved.bio.trim() ? { bio: details.bio } : {}),
+  };
+}
+
 /** Trims name and bio, turns empty into none, and checks the database's length limits. */
 export function cleanProfileDetails(input: {
   displayName: string;

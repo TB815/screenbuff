@@ -11,7 +11,10 @@ vi.mock("./social", () => ({
 }));
 
 function clientWith(result: { data: unknown; error: { code?: string; message: string } | null }) {
-  return { rpc: async () => result } as unknown as ScreenbuffClient;
+  return {
+    rpc: async () => result,
+    auth: { getSession: async () => ({ data: { session: null }, error: null }) },
+  } as unknown as ScreenbuffClient;
 }
 
 describe("getProfileAccess before the database update lands", () => {

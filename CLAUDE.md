@@ -15,14 +15,14 @@ Name chosen 2026-11-19 (working name was "Marquee"); see the private naming note
 - Logging core (piece 2) is done and live. Its plan: `docs/superpowers/plans/2026-11-25-logging-core.md`.
 - Lists & social (piece 3) is done and live (two-account live check waits for real sign-up emails; see `docs/runbook.md`). Its plan: `docs/superpowers/plans/2026-11-26-lists-and-social.md`.
 - Import & export (piece 4) is done and live (2026-12-10). Its plan: `docs/superpowers/plans/2026-12-09-import-export.md`. Its hands-on checks (big import, real Letterboxd/IMDb/Trakt files, phone) wait for the full app test before launch: step 6 of the going-live checklist in `docs/runbook.md`.
-- Safety tools (piece 5 part 1) are done and live (2026-12-11; PRs #18, #20, #19). Moderator account: tylerb. Its plan: `docs/superpowers/plans/2026-12-10-safety-tools.md`. Part 2 (automatic AI checks: OpenAI/Anthropic screening, spoiler detection, review-bomb alerts, Turnstile) needs OpenAI, Anthropic and Cloudflare accounts first.
+- Safety tools (piece 5 part 1) are done and live (2026-12-11; PRs #18, #20, #19). Moderator account: tylerb. Its plan: `docs/superpowers/plans/2026-12-10-safety-tools.md`. Part 2 (automatic checks: OpenAI/Anthropic screening, spoiler blurring, review-bomb alerts, Turnstile) is built, pending merge, with everything switched off. Design: `docs/superpowers/specs/2026-12-19-automatic-checks-design.md`. Plan: `docs/superpowers/plans/2026-12-19-automatic-checks.md`. Switching it on: "Automatic checks (piece 5, part 2)" in `docs/runbook.md`.
 - Stats, Wrapped, share cards and SEO (piece 7) is done and live (2026-12-12; PRs #22, #23). Its plan: `docs/superpowers/plans/2026-12-12-stats-wrapped-sharing-seo.md`. Its hands-on checks (real phones, link previews) are in step 6 of the going-live checklist in `docs/runbook.md`; turning on search engines is step 8.
-- Edit profile and username changes (a gap from the original plan) are done and live (#25). Plan: `docs/superpowers/plans/2026-12-12-profile-editing.md`. Profile pictures wait for piece 5 part 2's image checks.
+- Edit profile and username changes (a gap from the original plan) are done and live (#25). Plan: `docs/superpowers/plans/2026-12-12-profile-editing.md`. Profile pictures still need automatic image checks, which aren't built (piece 5 part 2 leaves them out).
 - Recommendations (piece 6) is done and live (2026-12-14; PRs #27, #28). Design: `docs/superpowers/specs/2026-12-12-recommendations-design.md`. Plan: `docs/superpowers/plans/2026-12-13-recommendations.md`. The OpenAI key is already saved in GitHub (secret `OPENAI_API_KEY`). Runbook section: "Recommendations (piece 6)".
 - Launch test checklist (go through together near launch): `docs/launch-test-checklist.md`.
 - Where to watch (piece 8) is done and live (2026-12-17; PR #29): labels on every title page, "My streaming services" in Settings, and the watchlist's "On my services" filter. Design: `docs/superpowers/specs/2026-12-16-where-to-watch-design.md`. Plan: `docs/superpowers/plans/2026-12-16-where-to-watch.md`. No showtimes or streaming-app buttons at launch (Tyler's decisions, 2026-12-14; see the private pricing notes).
-- Supporters and ideas (piece 9) is built, pending merge (2026-12-19): the Ideas board (`/ideas`), and the supporter membership (badge, More stats, early access; Stripe on the website only) with sales switched off. Design: `docs/superpowers/specs/2026-12-17-supporters-and-ideas-design.md`. Plan: `docs/superpowers/plans/2026-12-17-supporters-and-ideas.md`. Opening sales: "Before you turn sales on" in `docs/runbook.md`. Never run against a real Stripe account yet.
-- Still to come: pieces 5 part 2 and 10 (listed below). Business items are discussed together once the build is done.
+- Supporters and ideas (piece 9) is done and live (2026-12-19; PR #30): the Ideas board (`/ideas`), and the supporter membership (badge, More stats, early access; Stripe on the website only) with sales switched off. Design: `docs/superpowers/specs/2026-12-17-supporters-and-ideas-design.md`. Plan: `docs/superpowers/plans/2026-12-17-supporters-and-ideas.md`. Opening sales: "Before you turn sales on" in `docs/runbook.md`. Never run against a real Stripe account yet.
+- Still to come: piece 10 (listed below). Business items are discussed together once the build is done.
 
 ## Next steps
 1. Business items, which are still open:
@@ -33,5 +33,4 @@ Name chosen 2026-11-19 (working name was "Marquee"); see the private naming note
 2. Pricing research for streaming data, showtimes and box office: done (2026-12-14), in the private pricing notes (`G:\Screenbuff-private\business\data-pricing-research.md`, outside the repo).
 3. Write implementation plans one piece at a time (superpowers:writing-plans). Pieces left:
    0 Business/pricing ·
-   5 Moderation (part 2) ·
    10 Launch prep

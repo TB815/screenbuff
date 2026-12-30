@@ -1,92 +1,73 @@
 import { identify } from "@screenbuff/analytics";
 import { getMyProfile } from "@screenbuff/db";
-import type { Session } from "@supabase/supabase-js";
 import {
   createContext,
-  useCallback,
   useContext,
   useEffect,
   useMemo,
   useState,
+  useSyncExternalStore,
   type ReactNode,
 } from "react";
 import { AppState } from "react-native";
-import { authStateFrom, type AuthState, type LoadedProfile } from "./auth-state";
+import type { AuthState } from "./auth-state";
+import { createAuthStore } from "./auth-store";
+import { readSession } from "./renewal";
 import { supabase } from "./supabase";
 
 export type { AuthState } from "./auth-state";
 
 interface AuthContextValue {
   state: AuthState;
-  /** Loads the profile again: after choosing a username, finishing setup, or "Try again" offline. */
+  /** Loads the profile again: after choosing a username or finishing setup. */
   refreshProfile: () => Promise<void>;
+  /** "Try again" on the offline screen: asks for the session or the profile again. */
+  tryAgain: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 /** Keeps track of who is signed in, whether they have a username yet and whether setup is done. */
 export function AuthProvider({ children }: { children: ReactNode }) {
-  // undefined until Supabase has read the saved session from secure storage.
-  const [session, setSession] = useState<Session | null | undefined>(undefined);
-  const [profile, setProfile] = useState<LoadedProfile | undefined>();
-  // Tied to a user, so a failure for one person never shows for the next.
-  const [failedUserId, setFailedUserId] = useState<string | undefined>();
+  const [store] = useState(() =>
+    createAuthStore({
+      readSession: (options) => readSession(supabase().auth, options),
+      readProfile: () => getMyProfile(supabase()),
+      // The id only, never the email.
+      onPerson: identify,
+    }),
+  );
+  const state = useSyncExternalStore(store.subscribe, store.get);
 
   useEffect(() => {
     const auth = supabase().auth;
+    const stopWait = store.start();
     // Fires once with the saved session, then on every sign-in, sign-out and token refresh.
-    const { data } = auth.onAuthStateChange((_event, next) => setSession(next));
+    const { data } = auth.onAuthStateChange((event, next) => {
+      if (event === "INITIAL_SESSION" && !next) return store.noFirstSession();
+      store.session(next?.user.id ?? null);
+    });
 
     // Refresh the session while the app is on screen and pause it in the background, so a
     // phone that was asleep for hours gets a fresh session as soon as the app is opened.
-    const onAppState = (state: string | null | undefined) => {
-      if (state === "active") void auth.startAutoRefresh();
+    const onAppState = (appState: string | null | undefined) => {
+      if (appState === "active") void auth.startAutoRefresh();
       else void auth.stopAutoRefresh();
     };
     onAppState(AppState.currentState);
     const appState = AppState.addEventListener("change", onAppState);
 
     return () => {
+      stopWait();
       data.subscription.unsubscribe();
       appState.remove();
     };
-  }, []);
+  }, [store]);
 
-  const loadProfile = useCallback(async (userId: string) => {
-    // Clearing the failure first shows "loading" again while we retry.
-    setFailedUserId(undefined);
-    try {
-      // Throws when it can't check (no connection): that becomes "offline", not "no username".
-      const loaded = await getMyProfile(supabase());
-      setProfile({
-        userId,
-        username: loaded?.username ?? null,
-        onboarded: !!loaded?.onboarded_at,
-      });
-    } catch {
-      setFailedUserId(userId);
-    }
-  }, []);
-
-  const userId = session === undefined ? undefined : (session?.user.id ?? null);
-  useEffect(() => {
-    if (userId) {
-      // The id only, never the email.
-      identify(userId);
-      void loadProfile(userId);
-    }
-  }, [userId, loadProfile]);
-
-  const refreshProfile = useCallback(async () => {
-    if (userId) await loadProfile(userId);
-  }, [userId, loadProfile]);
-
-  const state = useMemo(
-    () => authStateFrom({ userId, profile, failedUserId }),
-    [userId, profile, failedUserId],
+  const value = useMemo(
+    () => ({ state, refreshProfile: store.refreshProfile, tryAgain: store.tryAgain }),
+    [state, store],
   );
-
-  const value = useMemo(() => ({ state, refreshProfile }), [state, refreshProfile]);
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 

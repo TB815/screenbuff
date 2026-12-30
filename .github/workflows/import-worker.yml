@@ -2,8 +2,8 @@
 # Function so any import whose chain of background runs stopped (a lost call, a crash) picks up
 # again. This is only a rescue: the app kicks each new import, and each run starts the next one
 # itself. The function answers 202 { "state": "accepted" } at once and does the work in the
-# background, so this call takes a second or two. Hourly, not more often, because the repo is
-# private and every run counts against GitHub Actions minutes.
+# background, so this call takes a second or two. Hourly is plenty for a rescue. (Runs are
+# free while the repo is public; in a private one each would count against GitHub Actions minutes.)
 # Nothing is checked out or built.
 name: import-worker
 

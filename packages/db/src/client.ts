@@ -7,7 +7,7 @@ export type ScreenbuffClient = SupabaseClient<Database>;
 // Mobile passes secure storage for the session; the web app uses @supabase/ssr in its own code.
 export function createScreenbuffClient(
   env: PublicEnv,
-  options?: { storage?: SupportedStorage },
+  options?: { storage?: SupportedStorage; fetch?: typeof fetch },
 ): ScreenbuffClient {
   return createClient<Database>(env.SUPABASE_URL, env.SUPABASE_ANON_KEY, {
     auth: options?.storage
@@ -20,5 +20,6 @@ export function createScreenbuffClient(
           detectSessionInUrl: false,
         }
       : {},
+    ...(options?.fetch ? { global: { fetch: options.fetch } } : {}),
   });
 }

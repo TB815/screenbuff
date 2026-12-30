@@ -10,8 +10,12 @@ export interface ModCaseCardProps {
   /** The label of the most serious reason, e.g. "Harassment or hate". */
   topReason: string;
   reportCount: number;
-  /** The author's username, without the @. */
-  username: string;
+  /** Where the case came from when nobody reported it ("Automatic check"): shown in place of the count. */
+  source?: string;
+  /** An automatic note about the case, e.g. "Claude thinks: ...". */
+  note?: string | null;
+  /** The author's username, without the @. Left out when the case is about no one. */
+  username?: string;
   /** Left out when the queue does not know it. */
   strikes?: number;
   onPress: () => void;
@@ -24,11 +28,13 @@ export function ModCaseCard({
   preview,
   topReason,
   reportCount,
+  source,
+  note,
   username,
   strikes,
   onPress,
 }: ModCaseCardProps) {
-  const reports = plural(reportCount, "report");
+  const reports = source ?? plural(reportCount, "report");
   const strikeText = strikes === undefined ? null : plural(strikes, "strike");
   const small = {
     color: "$textMuted",
@@ -39,7 +45,7 @@ export function ModCaseCard({
   return (
     <TamaguiButton
       role="button"
-      aria-label={`${topReason}, ${reports}, @${username}${strikeText ? `, ${strikeText}` : ""}: ${preview}`}
+      aria-label={`${topReason}, ${reports}${username ? `, @${username}` : ""}${strikeText ? `, ${strikeText}` : ""}: ${preview}${note ? `. ${note}` : ""}`}
       onPress={onPress}
       width="100%"
       minHeight={layout.tapMin}
@@ -84,14 +90,21 @@ export function ModCaseCard({
         </XStack>
         <Text {...small}>{reports}</Text>
       </XStack>
-      <YStack>
-        <XStack gap={10} flexWrap="wrap">
-          <Text {...small} color="$textSoft" fontWeight={fontWeight.semibold}>
-            {`@${username}`}
-          </Text>
-          {strikeText ? <Text {...small}>{strikeText}</Text> : null}
-        </XStack>
-      </YStack>
+      {note ? (
+        <Text {...small} color="$textSoft">
+          {note}
+        </Text>
+      ) : null}
+      {username ? (
+        <YStack>
+          <XStack gap={10} flexWrap="wrap">
+            <Text {...small} color="$textSoft" fontWeight={fontWeight.semibold}>
+              {`@${username}`}
+            </Text>
+            {strikeText ? <Text {...small}>{strikeText}</Text> : null}
+          </XStack>
+        </YStack>
+      ) : null}
     </TamaguiButton>
   );
 }

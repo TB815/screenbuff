@@ -2,11 +2,12 @@
 
 import { identify, track } from "@screenbuff/analytics";
 import { SUPPORT_EMAIL } from "@screenbuff/config";
-import { isBannedAuthError } from "@screenbuff/db";
+import { isBannedAuthError, isCaptchaError } from "@screenbuff/db";
 import { Body, Button, Heading, TextField, Wordmark } from "@screenbuff/ui";
-import { useState, type KeyboardEvent } from "react";
+import { useRef, useState, type KeyboardEvent } from "react";
 import { createClient } from "../../lib/supabase/browser";
 import { Page } from "../components/Page";
+import { HumanCheck, type HumanCheckHandle } from "../components/Turnstile";
 
 const copy = {
   badEmail: "Enter your email address, like name@example.com.",
@@ -25,6 +26,8 @@ interface Props {
   googleEnabled: boolean;
   appleEnabled: boolean;
   oauthFailed: boolean;
+  /** Turns on the bot check before a code is sent. Unset: no check, and nothing from Cloudflare. */
+  siteKey: string | undefined;
 }
 
 // Lets Enter in a field do the same as the main button.
@@ -34,7 +37,7 @@ function onEnter(action: () => void) {
   };
 }
 
-export function SignInForm({ googleEnabled, appleEnabled, oauthFailed }: Props) {
+export function SignInForm({ googleEnabled, appleEnabled, oauthFailed, siteKey }: Props) {
   const [step, setStep] = useState<"email" | "code">("email");
   const [email, setEmail] = useState("");
   const [code, setCode] = useState("");
@@ -43,8 +46,12 @@ export function SignInForm({ googleEnabled, appleEnabled, oauthFailed }: Props) 
   );
   const [notice, setNotice] = useState<string | undefined>();
   const [busy, setBusy] = useState(false);
+  const [checkFailed, setCheckFailed] = useState(false);
+  const check = useRef<HumanCheckHandle>(null);
 
   async function sendCode(resend = false) {
+    // The bot check can take a while, and Enter still works meanwhile: one request at a time.
+    if (siteKey && busy) return;
     const address = email.trim();
     if (!/^\S+@\S+\.\S+$/.test(address)) {
       setError(copy.badEmail);
@@ -53,21 +60,40 @@ export function SignInForm({ googleEnabled, appleEnabled, oauthFailed }: Props) 
     setBusy(true);
     setError(undefined);
     setNotice(undefined);
+    setCheckFailed(false);
+    let captchaToken: string | undefined;
+    if (siteKey) {
+      const result = (await check.current?.getToken()) ?? { kind: "unavailable" };
+      if (result.kind === "cancelled") return;
+      // No token (the check wasn't passed, or an ad blocker stopped it): ask anyway. Supabase is what
+      // enforces the check: with its setting on it refuses, and with it off nobody is locked out for
+      // nothing.
+      if (result.kind === "token") captchaToken = result.token;
+    }
     const { error: sendError } = await createClient().auth.signInWithOtp({
       email: address,
-      options: { shouldCreateUser: true },
+      options: { shouldCreateUser: true, ...(captchaToken ? { captchaToken } : {}) },
     });
     setBusy(false);
     if (sendError) {
+      // That token is used up, whatever went wrong.
+      if (captchaToken) check.current?.prepare();
+      if (siteKey && isCaptchaError(sendError)) {
+        setCheckFailed(true);
+        return;
+      }
       setError(isBannedAuthError(sendError) ? copy.suspended : copy.sendFailed);
       return;
     }
+    // The address may have been edited while the bot check ran: keep the one the code went to.
+    if (siteKey) setEmail(address);
     setCode("");
     setStep("code");
     if (resend) setNotice(copy.resent);
   }
 
   async function verifyCode() {
+    if (siteKey && busy) return; // As in sendCode: a new code may be on its way.
     const token = code.replace(/\s/g, "");
     if (!/^\d{6}$/.test(token)) {
       setError(copy.badCode);
@@ -76,6 +102,7 @@ export function SignInForm({ googleEnabled, appleEnabled, oauthFailed }: Props) 
     setBusy(true);
     setError(undefined);
     setNotice(undefined);
+    setCheckFailed(false);
     const { data, error: verifyError } = await createClient().auth.verifyOtp({
       email: email.trim(),
       token,
@@ -134,6 +161,16 @@ export function SignInForm({ googleEnabled, appleEnabled, oauthFailed }: Props) 
               onPress={() => void continueWith("apple")}
             />
           ) : null}
+          {siteKey ? (
+            <HumanCheck
+              key="email"
+              ref={check}
+              siteKey={siteKey}
+              startNow
+              failed={checkFailed}
+              onTicked={() => setCheckFailed(false)}
+            />
+          ) : null}
         </>
       ) : (
         <>
@@ -170,8 +207,20 @@ export function SignInForm({ googleEnabled, appleEnabled, oauthFailed }: Props) 
               setStep("email");
               setError(undefined);
               setNotice(undefined);
+              setCheckFailed(false);
             }}
           />
+          {/* A new code needs its own check, which waits until one is asked for. */}
+          {siteKey ? (
+            <HumanCheck
+              key="code"
+              ref={check}
+              siteKey={siteKey}
+              startNow={false}
+              failed={checkFailed}
+              onTicked={() => setCheckFailed(false)}
+            />
+          ) : null}
         </>
       )}
     </Page>

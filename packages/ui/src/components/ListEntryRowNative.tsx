@@ -15,6 +15,7 @@ export function ListEntryRowNative({
   imageUrl,
   year,
   note,
+  notes,
   addedBy,
   onPressTitle,
   editable,
@@ -72,9 +73,9 @@ export function ListEntryRowNative({
           </YStack>
         </Pressable>
       </XStack>
-      {note || addedBy ? (
+      {note || notes?.lines.length || addedBy ? (
         <YStack gap={2} paddingTop={6} paddingLeft={draggable ? 10 : 0}>
-          <EntryNotes note={note} addedBy={addedBy} />
+          <EntryNotes note={note} notes={notes} addedBy={addedBy} />
         </YStack>
       ) : null}
       {editable ? (

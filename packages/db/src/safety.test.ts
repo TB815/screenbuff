@@ -3,10 +3,25 @@ import { commentErrorCopy } from "./comments";
 import {
   REPORT_REASONS,
   SafetyError,
+  isCaptchaError,
   reportErrorCopy,
   safetyErrorCopy,
   safetyErrorFrom,
 } from "./safety";
+
+describe("isCaptchaError", () => {
+  it("recognizes a refused or unfinished bot check, and nothing else", () => {
+    expect(isCaptchaError({ code: "captcha_failed", message: "request disallowed" })).toBe(true);
+    expect(
+      isCaptchaError({
+        code: "unexpected_failure",
+        message: "captcha verification process failed",
+      }),
+    ).toBe(true);
+    expect(isCaptchaError({ code: "over_email_send_rate_limit", message: "wait" })).toBe(false);
+    expect(isCaptchaError({ code: "user_banned", message: "User is banned" })).toBe(false);
+  });
+});
 
 describe("safety error copy", () => {
   it("says who the comment limit is about", () => {

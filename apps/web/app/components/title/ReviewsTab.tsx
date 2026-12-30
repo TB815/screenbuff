@@ -2,14 +2,19 @@
 
 import { track } from "@screenbuff/analytics";
 import {
+  clearAutoSpoiler,
   getTitleReviews,
+  heldNotes,
+  isHeld,
   likeReview,
   mutedMatch,
+  type myMarkedReviews,
   REVIEWS_PAGE_SIZE,
   unlikeReview,
   type TitleReview,
   watchedLabel,
   withLike,
+  withMyReviews,
 } from "@screenbuff/db";
 import { Body, Button, EmptyState, ReviewCard } from "@screenbuff/ui";
 import { useRouter } from "next/navigation";
@@ -21,15 +26,18 @@ import { ReportFlow, useMutedWords, type ReportSubject } from "../safety";
 
 /**
  * Reviews for a title, most liked first, 20 at a time. You can like other people's reviews
- * (signed out, the heart goes to sign-in); your own have no like button.
+ * (signed out, the heart goes to sign-in); your own have no like button. A review of yours that is
+ * still being checked comes first: only you can see it.
  */
 export function ReviewsTab({
   titleId,
   initial,
+  mine,
   viewerId,
 }: {
   titleId: number;
   initial: TitleReview[];
+  mine: ReturnType<typeof myMarkedReviews>;
   /** The signed-in person, or null. */
   viewerId: string | null;
 }) {
@@ -90,13 +98,14 @@ export function ReviewsTab({
     }
   }
 
-  if (reviews.length === 0) {
+  const shown = withMyReviews(reviews, mine);
+  if (shown.length === 0) {
     return <EmptyState title="No reviews yet">Be the first to say what you thought.</EmptyState>;
   }
   return (
     <YStack gap={24}>
       <Grid>
-        {reviews.map((r) => (
+        {shown.map((r) => (
           <ReviewCard
             key={r.log_id}
             author={r.display_name || `@${r.username}`}
@@ -106,13 +115,23 @@ export function ReviewsTab({
             rating={r.rating}
             text={r.review}
             spoiler={r.contains_spoilers}
+            onNotSpoiler={
+              r.auto_blurred
+                ? async () => {
+                    await clearAutoSpoiler(createClient(), r.log_id);
+                    router.refresh();
+                  }
+                : undefined
+            }
             imported={r.source === "import"}
-            href={`/review/${r.log_id}`}
+            // Nobody can comment on it until it's checked.
+            href={isHeld(r.held) ? undefined : `/review/${r.log_id}`}
             likes={r.like_count}
             liked={r.liked_by_me}
             canLike={r.user_id !== viewerId}
             onLike={() => void toggleLike(r)}
             mutedPhrase={mutedMatch(r.review, mutedWords)}
+            notes={heldNotes(r.held)}
             onReport={
               viewerId && r.user_id !== viewerId
                 ? () =>

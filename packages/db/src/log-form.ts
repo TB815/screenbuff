@@ -1,10 +1,13 @@
 // The logic behind the log sheet, the Top 5 editor and the episode list, shared by the web
 // (LogDialog, Top5Dialog, EpisodesTab, TitlePage) and the app (LogSheet, Top5Screen,
 // EpisodesTab, TitleScreen). Only the layout differs per platform.
-import type { SeasonWithEpisodes } from "./catalog";
+import type { SeasonWithEpisodes, TitleReview } from "./catalog";
+import { HELD_REMOVED_COPY, heldFormText, type HeldNotes, type HeldText, isHeld } from "./checks";
+import type { UserRow } from "./current-user";
 import { formatRating } from "./rating";
 import { watchedLabel } from "./format";
 import type { Log, LogInput } from "./logs";
+import { autoBlurred, isBlurred } from "./spoilers";
 import type { Top5Pick, Top5Reason, Top5Row, Top5Check } from "./top5";
 
 /** The words shown when a save fails for a reason we can't explain (usually the connection). */
@@ -30,6 +33,47 @@ export function myTitleLogs(myLogs: readonly Log[], tv: boolean): MyTitleLogs {
     myRating: latest?.rating ?? null,
     showLog: tv ? (myLogs.find((log) => log.kind === "show") ?? null) : null,
   };
+}
+
+/** One of your own reviews on a title page, with what there is to tell you about it. */
+export type MyReview = TitleReview & {
+  held: HeldText | null;
+  /** Only we covered it: say why, with "Not a spoiler". */
+  auto_blurred?: boolean;
+};
+
+/**
+ * Your reviews of the whole title that have something to tell you (see MyReview), in the shape of the Reviews
+ * tab. Likes an earlier version may have aren't counted here. Show them with withMyReviews.
+ */
+export function myMarkedReviews(
+  myLogs: readonly Log[],
+  me: Pick<UserRow, "id" | "username" | "display_name" | "avatar_url" | "supporter">,
+): MyReview[] {
+  return myLogs.flatMap((log) => {
+    if (log.kind === "season" || log.review === null) return [];
+    if (!log.held && !autoBlurred(log)) return [];
+    return [
+      {
+        log_id: log.id,
+        user_id: me.id,
+        username: me.username ?? "",
+        display_name: me.display_name ?? "",
+        avatar_url: me.avatar_url ?? "",
+        supporter: me.supporter ?? false,
+        rating: log.rating ?? 0,
+        review: log.review,
+        contains_spoilers: isBlurred(log),
+        is_rewatch: log.is_rewatch,
+        watched_on: log.watched_on,
+        source: log.source,
+        like_count: 0,
+        liked_by_me: false,
+        held: log.held ?? null,
+        auto_blurred: autoBlurred(log) || undefined,
+      },
+    ];
+  });
 }
 
 /** Your review of one season, which "Review this season" opens prefilled. */
@@ -120,11 +164,14 @@ export interface TitleLoggedEvent {
 /**
  * The form turned into what saveLog takes, and the analytics event to send once it's saved.
  * A blank review is no review, and "Contains spoilers" only counts when there's text.
- * `isNew` is false when editing a saved log: then `event` is null, so each log counts once.
+ * `isNew` is false when editing a saved log: then `event` is null, so each log counts once. Pass the
+ * review the form `opened` with: if it is still the same, it is left out of the save, so a review
+ * that is waiting to be checked keeps its place.
  */
 export function logFromForm(
   form: LogFormState,
   isNew: boolean,
+  opened?: string,
 ): { input: LogInput; event: TitleLoggedEvent | null } {
   const reviewed = form.review.trim().length > 0;
   const spoiler = reviewed && form.spoilers;
@@ -135,7 +182,7 @@ export function logFromForm(
       seasonId: form.seasonId,
       watchedOn: form.watchedOn,
       rating: form.rating,
-      review: reviewed ? form.review : null,
+      review: !isNew && form.review === opened ? undefined : reviewed ? form.review : null,
       containsSpoilers: spoiler,
       isRewatch: form.rewatch,
       liked: form.liked,
@@ -169,6 +216,8 @@ export interface Top5EditorPick {
   title: string;
   code: string;
   note: string | null;
+  /** Your own note that others can't see yet (or that was removed). */
+  held?: HeldText | null;
 }
 
 /** An episode's name, or "Episode 3" when TMDB has none. */
@@ -200,9 +249,54 @@ export function top5EditorPicks(
         title: episodeName(ep),
         code: code(ep.season_number, ep.episode_number),
         note: pick.note,
+        held: pick.held,
       },
     ];
   });
+}
+
+/**
+ * The Reviews tab as you see it: your waiting reviews first (the public list doesn't have them), then
+ * the public ones. A review that was let through meanwhile is in both, and then only the public one
+ * counts. `mine` comes from myMarkedReviews.
+ */
+export function withMyReviews<T extends TitleReview>(
+  reviews: readonly T[],
+  mine: readonly MyReview[],
+): MyReview[] {
+  const listed = new Set(reviews.map((r) => r.log_id));
+  const marks = new Map(mine.filter((r) => !isHeld(r.held)).map((r) => [r.log_id, r]));
+  return [
+    ...mine.filter((r) => isHeld(r.held) && !listed.has(r.log_id)),
+    ...reviews.map((r) => {
+      const mark = marks.get(r.log_id);
+      return { ...r, held: mark?.held ?? null, auto_blurred: mark?.auto_blurred };
+    }),
+  ];
+}
+
+/**
+ * The picks as the editor opens with them: a note that was removed is in its field too, because
+ * saving replaces every note, and a blank one would erase it.
+ */
+export function top5EditorDraft<T extends Pick<Top5EditorPick, "note" | "held">>(
+  picks: readonly T[],
+): T[] {
+  return picks.map((p) => ({ ...p, note: heldFormText(p.note, p.held) || null }));
+}
+
+/** Which removed notes are still in their fields as they were. `draft` is what the editor opened with. */
+export function removedTop5Notes(
+  draft: readonly Pick<Top5EditorPick, "id" | "title" | "note" | "held">[],
+  picks: readonly Pick<Top5EditorPick, "id" | "note">[],
+): HeldNotes {
+  const removed = draft.filter(
+    (d) => d.held?.state === "removed" && picks.some((p) => p.id === d.id && p.note === d.note),
+  );
+  return {
+    lines: removed.map((d) => `Your note on ${d.title}: ${HELD_REMOVED_COPY}`),
+    hidden: true,
+  };
 }
 
 /** What saveTop5 takes: a blank note is no note. */
