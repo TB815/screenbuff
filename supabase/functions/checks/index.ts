@@ -1,6 +1,7 @@
 // `checks` Edge Function: reads new text before others can see it. verify_jwt is off
 // (supabase/config.toml) because it is called two ways and checks each itself:
-//   - by a regular GitHub Actions sweep, with the CATALOG_CRON_SECRET secret in the x-cron-secret header;
+//   - by a regular sweep (the database's timer, and GitHub Actions as its backup), with the
+//     CATALOG_CRON_SECRET secret in the x-cron-secret header;
 //   - by the app with a signed-in person's own token, right after they post. That only wakes the queue.
 // Both get the same 202 { state: "accepted" } at once, which says nothing about what is waiting, and the
 // work goes on in the background (EdgeRuntime.waitUntil). New work is started for up to 40 seconds for
