@@ -262,7 +262,7 @@ What it does:
 - **New posts wait a moment.** A new review, comment, list, note, idea, name or bio is visible only to its writer until it passes, usually within seconds. Star ratings show straight away. Posts by staff (you) are never held.
 - **The free check reads everything.** It is OpenAI's moderation service, and it costs nothing. Posts that are clearly fine appear. Unclear ones come to your Moderation queue as **Automatic check**, with **Approve** and **Remove**.
 - **Claude is an optional, paid extra** with its own switch. It reads unclear posts first, so fewer reach you. It also blurs spoilers people forgot to mark, and adds a note to reports.
-- **Unusual ratings.** If many new accounts suddenly push one title's score up or down, their ratings are left out until you decide.
+- **Unusual ratings.** If many new accounts suddenly push one title's score up or down, their ratings are left out until you decide. For imported ratings you only get an alert.
 - **No automatic punishment.** A check can hide a post. Only you can give a strike.
 - **A bot check at sign-in** (Cloudflare Turnstile) is separate, with its own switches.
 
@@ -330,7 +330,7 @@ If you skip steps 2 and 3, those posts stay hidden from everyone but their write
 Good to know:
 
 - Posts the checks removed, and posts waiting for you, stay hidden. You can still decide them in Moderation.
-- "Unusual ratings" cases stay open, with those ratings left out, until you decide them.
+- "Unusual ratings" cases stay open, with those ratings left out (imported ones still count), until you decide them.
 - From then on new posts are public at once, as before. Reports still work.
 - When you switch on again, the free check may read the same words a second time. That costs nothing.
 
@@ -420,9 +420,14 @@ A post that can't be read goes to your queue by itself after a few tries, with "
 
 ### Unusual ratings (review bombing)
 
-A title is flagged when all of this is true within 24 hours: at least 30 people rated it, at least 5 times more than usual, at least 70% of them at one end (1 star or less, or 4.5 and up), and at least half have new accounts. Imported ratings never count here. This uses neither OpenAI nor Claude.
+A title is flagged when all of this is true within 24 hours: at least 30 people rated it, at least 5 times more than usual, at least 70% of them at one end (2 stars or less, or 4.5 and up), and at least half have new accounts. Ratings given in the app and imported ones are looked at separately. This uses neither OpenAI nor Claude.
 
-The new accounts' ratings are then left out of the title's score, and you get an **Unusual ratings** case with the numbers:
+You get an **Unusual ratings** case with the numbers. What happens to the score until you decide:
+
+- **Given in the app:** the new accounts' ratings are left out.
+- **Imported:** this is only an alert, and they all still count. The case says "imported". Many honest people import at launch, and a film lots of people dislike can set it off too.
+
+Your two answers, for both kinds:
 
 - **Count them** if it looks like honest excitement.
 - **Keep them out** if it looks organized.
@@ -508,7 +513,7 @@ Go down this list with Claude. **Each step needs your yes**, and you can stop af
 
 #### For Claude / developers
 
-- **Migrations:** `20261220000000_checks_hold`, `20261220000001_checks_results`, `20261220000002_checks_spoilers_triage`, `20261220000003_rating_holds`, `20261230000000_at_risk_reports`, `20261231000000_checks_timer`. All settings are in the one row of `check_settings`; the review-bombing numbers are its `ratings_*` columns.
+- **Migrations:** `20261220000000_checks_hold`, `20261220000001_checks_results`, `20261220000002_checks_spoilers_triage`, `20261220000003_rating_holds`, `20261230000000_at_risk_reports`, `20261231000000_checks_timer`, `20261231000001_import_waves`. All settings are in the one row of `check_settings`; the review-bombing numbers are its `ratings_*` columns.
 - **Function:** `supabase/functions/checks`, logic in `packages/catalog/src/handlers/checks.ts` (cut-offs in `THRESHOLDS`). It answers 202 to the sweep (`x-cron-secret`) and to any signed-in person, and works in the background.
 - **Timer:** the pg_cron job `checks-wake` runs `checks_wake()`, which posts to the function with pg_net. Its address and secret are in Vault (`checks_url`, `checks_cron_secret`), saved by the last step of `deploy-db.yml`. To change `CATALOG_CRON_SECRET`, change it in GitHub and run **deploy-db**. Never add `net` to the exposed API schemas. `cron.job_run_details` shows whether the job itself ran.
 - **`mod_checks_status()`** gives the same `waiting` number, but only to signed-in staff, so it is refused in the SQL editor. `check_settings` and `content_checks` can be read there.

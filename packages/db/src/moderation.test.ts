@@ -354,6 +354,20 @@ describe("unusual ratings", () => {
     expect(lines[1]).toBe("40 of them (98%) gave 4.5 stars or more.");
     expect(lines[3]).toContain("the 1 rating from new accounts doesn't count");
   });
+  it("says when they were imported, and that they count until staff decide", async () => {
+    const lines = ratingsCaseLines(await load({ stats: { ...stats, imported: true } }));
+    expect(lines).toEqual([
+      "41 people imported a rating for it in that time. It usually gets about 1.5 imported ratings a day.",
+      "36 of them (88%) gave 1 star or less.",
+      "30 of them (73%) have new accounts.",
+      "They all count toward the score for now. If you keep them out, the 31 imported ratings from new accounts stop counting. Nobody who rated it is told.",
+    ]);
+    const one = await load({ stats: { ...stats, usual_per_day: 0, imported: true }, left_out: 1 });
+    expect(ratingsCaseLines(one)[0]).toContain("It had almost no imported ratings before.");
+    expect(ratingsCaseLines(one)[3]).toContain(
+      "the 1 imported rating from new accounts stops counting",
+    );
+  });
   it("leaves out a missing year, and gives the window in the reader's own time", async () => {
     const found = await load({ year: null });
     expect(found.title).toBe("Heat");

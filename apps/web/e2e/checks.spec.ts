@@ -584,7 +584,7 @@ test("staff decide about unusual ratings", async ({ browser }) => {
 
     await openCase();
     await expect(page.getByText("31 people rated it in that time.")).toBeVisible();
-    await expect(page.getByText("30 of them (97%) gave 1 star or less.")).toBeVisible();
+    await expect(page.getByText("30 of them (97%) gave 2 stars or less.")).toBeVisible();
     await expect(page.getByText("30 of them (97%) have new accounts.")).toBeVisible();
     await expect(page.getByText(/^From .+ to .+\.$/)).toBeVisible();
     await page.getByRole("button", { name: "Count them" }).click();
