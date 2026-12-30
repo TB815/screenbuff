@@ -1,6 +1,7 @@
-# Every 10 minutes (off the busy top of the hour), wakes the live `checks` Edge Function, which reads
-# new text before others can see it. The app already wakes it after each post, so this picks up what was
-# missed, retries after an outage, sorts reports and looks for review bombing. The function answers 202
+# The backup for the database's own timer (supabase/migrations/20261231000000_checks_timer.sql), which does
+# the same every 10 minutes. This one asks for every 10 minutes too, but GitHub often runs it hours late.
+# It wakes the live `checks` Edge Function, which reads new text before others can see it. The app already
+# wakes it after each post, so this picks up what was missed, retries after an outage, sorts reports and looks for review bombing. The function answers 202
 # { "state": "accepted" } at once and does the work in the background, so this call takes a second or two.
 # While the checks are switched off in the database (check_settings), it answers 202 and does nothing.
 # Free because the repo is public. If it is ever made private, run it hourly instead: every run would

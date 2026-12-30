@@ -1693,6 +1693,9 @@ isOneToOne: false
 "checks_triage_save":
 { Args: { "p_case_key": string,"p_hash": string,"p_note": string,"p_severity": number }; Returns: boolean
                            },
+"checks_wake":
+{ Args: Record<PropertyKey, never>; Returns: number
+                           },
 "claim_import_job":
 { Args: { "p_job"?: number,"p_lease_seconds"?: number }; Returns: number
                            },
@@ -2119,6 +2122,9 @@ isOneToOne: false
               "avatar_url": string,"display_name": string,"kind": string,"list_count": number,"list_id": number,"list_name": string,"owner_username": string,"score": number,"user_id": string,"username": string
             }[]
                            },
+"set_checks_timer":
+{ Args: { "p_secret": string,"p_url": string }; Returns: undefined
+                           },
 "set_early_access":
 { Args: { "p_on": boolean }; Returns: undefined
                            },
@@ -2198,6 +2204,9 @@ isOneToOne: false
                            },
 "text_needs_check":
 { Args: { "p_user": string }; Returns: boolean
+                           },
+"timer_history_trim":
+{ Args: Record<PropertyKey, never>; Returns: undefined
                            },
 "title_rating_summary":
 { Args: { "p_title_id": number }; Returns: {
