@@ -206,7 +206,7 @@ delete from public.staff where user_id = (select id from public.profiles where u
 3. Open a case. Read the content, the reasons and notes, and the author's history (account age, past actions, other open reports). The content shown is a saved copy, so you can still read it if the author edits or deletes it.
 4. Choose one:
    - **Dismiss** if it's fine. The case closes and nothing happens to the author.
-   - **Remove** to take the content down without punishing the author. If the reason is **Someone may be at risk**, they get a kind notice with the 988 line instead of the one about the guidelines.
+   - **Remove** to take the content down without punishing the author. If the reason is **Someone may be at risk**, they get a kind notice with the 988 line instead of the one about the guidelines. They get the same kind notice, whatever reason you pick, when the case says **The check thinks someone may be at risk.**
    - When an **Automatic check** says someone may be at risk, there is only **Approve** and **Remove**. That person broke no rule, so no strike is possible. In a case that people reported, the strikes are there, because encouraging self-harm does break the rules.
    - **Warn**, **Limit 7 days**, **Suspend 14 days** or **Ban** to give the author a strike. The screen marks the suggested next step with "suggested", based on strikes in the last 12 months: warning, then limit, then suspend, then ban. You can pick any step. Something illegal can go straight to **Ban**.
    - Tick **Also remove it when adding a strike** to remove the content and add the strike in one tap.
@@ -458,8 +458,6 @@ Go down this list with Claude. **Each step needs your yes**, and you can stop af
 4. **Measure the free check, at no cost.** Claude writes made-up sample reviews (ordinary, violent plots, films about suicide, nasty, spammy) and prepares a small script, which you run with your own OpenAI key. Together you look at the scores, and Claude adjusts the four cut-offs if needed: 0.5 for someone at risk, 0.2 for sexual content about children, 0.98 for a threat that is hidden without a person when Claude can't be asked, and 0.3 for naming a reason. They are guesses until then. **Changed cut-offs are new code:** they must be merged, and `deploy-db` must be green, before you go on to step 5.
 5. **Turn the checks on, with Claude still off.** From here on, posts are sent to OpenAI. While only you and your own test accounts use the app, that is fine. **Before real people use it with the checks on, a privacy policy must be published** that names OpenAI, Anthropic and Cloudflare Turnstile and says what each one gets (see "What is sent to outside services" above). If it isn't ready when your test is done, turn the checks off again (all three steps under "Off").
 
-   **Not ready yet: ask Claude to finish one fix before this step.** If a post is marked "Someone may be at risk" but was reported for something else, like spam, and you remove it from that report, its writer still gets the usual "broke the guidelines" message without the 988 line. Claude needs to make that removal send the kind message too, and make the report say that someone may be at risk. Remove this paragraph once that is live.
-
    Use the "On" command above. Then test with an ordinary account, **not `tylerb`**, because staff posts are never held:
    - Write a friendly review. The website in a private window should show it within a minute.
    - Write the same harmless comment on three different reviews. The third should reach your queue as an **Automatic check**. Until you approve it, only its writer sees it. Press **Approve** and check that it appears.
@@ -502,7 +500,7 @@ Go down this list with Claude. **Each step needs your yes**, and you can stop af
 
 #### For Claude / developers
 
-- **Migrations:** `20261220000000_checks_hold`, `20261220000001_checks_results`, `20261220000002_checks_spoilers_triage`, `20261220000003_rating_holds`. All settings are in the one row of `check_settings`; the review-bombing numbers are its `ratings_*` columns.
+- **Migrations:** `20261220000000_checks_hold`, `20261220000001_checks_results`, `20261220000002_checks_spoilers_triage`, `20261220000003_rating_holds`, `20261230000000_at_risk_reports`. All settings are in the one row of `check_settings`; the review-bombing numbers are its `ratings_*` columns.
 - **Function:** `supabase/functions/checks`, logic in `packages/catalog/src/handlers/checks.ts` (cut-offs in `THRESHOLDS`). It answers 202 to the sweep (`x-cron-secret`) and to any signed-in person, and works in the background.
 - **`mod_checks_status()`** gives the same `waiting` number, but only to signed-in staff, so it is refused in the SQL editor. `check_settings` and `content_checks` can be read there.
 - **One question per text:** `claude_asked` remembers every question by post and words, and outlives switching off, so Claude isn't asked twice about the same words on the same post.

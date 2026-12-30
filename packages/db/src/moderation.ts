@@ -87,6 +87,8 @@ export type ModCase = {
   claudeNote: string | null;
   /** Whether a check keeps it from everyone but its author. The words above are shown to staff anyway. */
   hidden: boolean;
+  /** A reported case whose check says that the writer may be at risk. Removing it sends the kind notice. */
+  atRisk: boolean;
   /** On a profile (or a check of its name or bio): the parts that are hidden. */
   hiddenParts: ProfilePart[];
   /** And the parts whose check is still open while everyone can see them. */
@@ -158,6 +160,7 @@ type CaseJson = {
   check?: CaseCheck | null;
   triage?: { note: string; severity: number } | null;
   hidden?: boolean;
+  at_risk?: boolean;
   hidden_parts?: ProfilePart[];
   open_parts?: ProfilePart[];
 };
@@ -193,6 +196,7 @@ export async function getCase(client: ScreenbuffClient, key: string): Promise<Mo
     check: c.check ?? null,
     claudeNote: c.triage?.note ?? null,
     hidden: c.hidden ?? false,
+    atRisk: c.at_risk ?? false,
     hiddenParts: c.hidden_parts ?? [],
     openParts: c.open_parts ?? [],
   };
@@ -561,8 +565,13 @@ export function caseButtons(c: ModCase): "report" | "check" | "risk" | "removed"
   return c.check?.reason === "risk" ? "risk" : "check";
 }
 
-/** Whether others can see what the case is about, when a check has a say in it. */
+/** What an automatic check has to say about a case: whether someone may be at risk, and who can see it. */
 export function hiddenByCheckLines(c: ModCase): string[] {
+  const visibility = visibilityLines(c);
+  return c.atRisk ? ["The check thinks someone may be at risk.", ...visibility] : visibility;
+}
+
+function visibilityLines(c: ModCase): string[] {
   const removed = c.check?.status === "rejected";
   if (isCheckCase(c)) {
     if (removed) return ["The check removed this by itself, so only its author can see it."];

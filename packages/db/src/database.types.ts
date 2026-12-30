@@ -1567,6 +1567,9 @@ isOneToOne: false
 "cancel_import":
 { Args: { "p_job": number }; Returns: undefined
                            },
+"case_at_risk":
+{ Args: { "p_key": string,"p_kind": string,"p_user": string }; Returns: boolean
+                           },
 "case_text":
 { Args: { "p_kind": string,"p_snapshot": Json }; Returns: string
                            },

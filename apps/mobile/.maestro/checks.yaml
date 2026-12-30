@@ -3,7 +3,6 @@
 # the other flows' reviews and comments too, so this covers the forms with the checks off. What
 # they show while something is being checked is covered by the unit tests, and on the website by
 # apps/web/e2e/checks.spec.ts.
-# NEVER RUN YET (Maestro only runs in CI): remove this line after its first CI pass.
 # Uses the seed fixtures in supabase/seed.sql (Midnight Cartographers is movie 900000064).
 appId: app.screenbuff
 name: checks
