@@ -226,6 +226,26 @@ describe("automatic checks", () => {
     expect(hiddenByCheckLines(found)).toEqual(line ? [line] : []);
   });
 
+  it("says when a check thinks the writer of a reported post may be at risk", async () => {
+    const line = "The check thinks someone may be at risk.";
+    const lines = async (kind: string, more: object) => {
+      const key = `${kind}:5`;
+      const target = { case_key: key, kind, id: "5" };
+      const data = { ...base, target, current_content: {}, ...more };
+      return hiddenByCheckLines(await getCase(fake({ mod_case: { data } }).client, key));
+    };
+    const risk = { ...check, reason: "risk" };
+    expect(await lines("review", { at_risk: true, check: risk, hidden: true })).toEqual([
+      line,
+      HIDING,
+    ]);
+    expect(await lines("profile", { at_risk: true, check: null, open_parts: ["bio"] })).toEqual([
+      line,
+      "An automatic check is still open on their bio, but it isn't hidden.",
+    ]);
+    expect(await lines("review", { check, hidden: true })).toEqual([HIDING]);
+  });
+
   it.each([
     ["check:7", "needs_staff", "harassment", "check"],
     ["check:7", "needs_staff", null, "check"],

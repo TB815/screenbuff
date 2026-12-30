@@ -634,6 +634,49 @@ delete from public.logs where id in (public.cr_id('rk'), public.cr_id('rk1'), pu
 delete from public.comments where id = public.cr_id('rk_com');
 delete from public.reports;
 
+-- Reported for something else while the post's own check says its writer may be at risk: the check counts, so
+-- the notice is the kind one. Staff keep the strikes, like in any reported case.
+select public.cr_review('rk4', 1, 'CR reported four'), public.cr_review('rk5', 1, 'CR reported five'), public.cr_review('rk6', 1, 'CR reported six');
+select public.cr_as(1);
+insert into cr values ('rk_com2', public.post_comment(public.cr_id('r1'), null, 'CR reported comment'));
+select public.cr_as(null);
+update public.profiles set display_name = 'CR reported name', bio = 'CR reported bio' where id = public.cr_uid(1);
+create temp table ro as select id, kind, version, log_id from public.content_checks
+  where log_id in (public.cr_id('rk4'), public.cr_id('rk5'), public.cr_id('rk6')) or comment_id = public.cr_id('rk_com2')
+     or (user_id = public.cr_uid(1) and kind in ('display_name', 'bio'));
+select public.checks_finish(id, version, 'approve', null) from ro;
+select public.cr_as(3);
+select public.report_content('review', public.cr_id(k)::text, 'spam', null) from unnest(array['rk4', 'rk5', 'rk6']) as k;
+select public.report_content('comment', public.cr_id('rk_com2')::text, 'spam', null), public.report_content('profile', 'cr_anna', 'spam', null);
+select public.cr_as(null);
+-- Read again later: at risk, except rk6 (another reason) and the name (nothing wrong).
+update public.content_checks set status = 'needs_staff', reason = case when log_id = public.cr_id('rk6') then 'harassment' else 'risk' end
+  where id in (select id from ro where kind <> 'display_name');
+select public.cr_as(4);
+create temp table ro_keys as
+  select 'review:' || public.cr_id('rk4') as k, true as risk union all select 'review:' || public.cr_id('rk6'), false
+  union all select 'comment:' || public.cr_id('rk_com2'), true union all select 'profile:' || public.cr_uid(1), true;
+select is((public.mod_case(k) ->> 'at_risk')::boolean, risk, 'risk_other_report: the report says so: ' || split_part(k, ':', 1) || ' ' || risk) from ro_keys;
+select public.mod_act('review:' || public.cr_id('rk4'), true, null, 'spam');
+select is(public.cr_last_notice(1), public.cr_kind_notice('review of ' || public.cr_m1()), 'risk_other_report: a review gets the kind notice');
+select is((select action || ':' || reason from public.moderation_actions order by id desc limit 1), 'remove:self_harm', 'risk_other_report: recorded as what it was');
+select public.mod_act('comment:' || public.cr_id('rk_com2'), true, null, 'spam');
+select is(public.cr_last_notice(1), public.cr_kind_notice('comment'), 'risk_other_report: a comment too');
+select public.mod_act('review:' || public.cr_id('rk5'), true, 'warn', 'spam');
+select is(public.cr_last_notice(1), public.cr_kind_notice('review of ' || public.cr_m1()) || ' Please keep it friendly. Another break may limit your account.',
+  'risk_other_report: a strike is still possible');
+select public.mod_undo((select max(id) from public.moderation_actions));
+select public.mod_act('review:' || public.cr_id('rk6'), true, null, 'spam');
+select is(public.cr_last_notice(1), public.mod_removal_notice('review of ' || public.cr_m1(), 'spam'), 'risk_other_report: the usual notice when the check says something else');
+select public.mod_act('profile:' || public.cr_uid(1), true, null, 'spam');
+select is(public.cr_last_notice(1), public.cr_kind_notice('profile name and bio'), 'risk_other_report: a profile whose bio says so');
+select public.mod_undo((select max(id) from public.moderation_actions));
+select public.cr_as(null);
+delete from public.logs where id in (public.cr_id('rk4'), public.cr_id('rk5'), public.cr_id('rk6'));
+delete from public.comments where id = public.cr_id('rk_com2');
+update public.profiles set display_name = null, bio = null where id = public.cr_uid(1);
+delete from public.reports;
+
 -- ---------------------------------------------------------------- case_hidden
 -- Everything of ann's is reported while it is public. Then a check opens on it, first without hiding it.
 select public.cr_review('ch', 1, 'CR case review');
