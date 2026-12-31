@@ -1,5 +1,8 @@
 import { test } from "@playwright/test";
-import { setChecks } from "./checks-db";
+import { setChecks, setJoin } from "./checks-db";
 
-// Runs after checks.spec.ts whatever happened there, so the switch is never left on.
-test("switch the automatic checks off again", () => setChecks(false));
+// Runs after checks.spec.ts and join.spec.ts whatever happened there, so neither switch is left on.
+test("switch the automatic checks and the join step off again", () => {
+  setChecks(false);
+  setJoin(false);
+});

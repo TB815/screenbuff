@@ -45,6 +45,28 @@ export function setChecks(on: boolean): void {
 }
 
 /**
+ * Publishes short stand-ins for the terms and the privacy policy and turns the join step on, or turns it
+ * off and takes them away. For the whole local database, so only the "checks" project may turn it on.
+ */
+export function setJoin(on: boolean): void {
+  sql(
+    "select public.legal_set_join(false); delete from public.join_agreements; delete from public.legal_pages",
+  );
+  if (!on) return;
+  sql(
+    `select public.legal_publish('terms', 'Terms of Service', E'## 1. Rules\\n\\nBe **kind**. See our [Privacy Policy](privacy) and [Supporter Terms](supporter-terms).');
+     select public.legal_publish('privacy', 'Privacy Policy', E'We keep little.\\n\\n| What | How long |\\n|---|---|\\n| Mail | A year |');
+     select public.legal_set_join(true)`,
+  );
+}
+
+/** Whether an account with this email address exists. */
+export function accountExists(email: string): boolean {
+  if (!/^[\w.]+@example\.test$/.test(email)) throw new Error("Not a test address.");
+  return sql(`select count(*) from auth.users where email = '${email}'`) === "1";
+}
+
+/**
  * Opens a check on a review or idea that is already public, the way older posts get theirs, and leaves
  * it with staff. The post stays public.
  */

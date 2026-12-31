@@ -10,12 +10,15 @@ export type AuthState =
       username: string | null;
       /** True once setup is finished or skipped (profiles.onboarded_at is set). */
       onboarded: boolean;
+      /** Still has to go through the join step (needsToAgree). */
+      needsAgreement: boolean;
     };
 
 export interface LoadedProfile {
   userId: string;
   username: string | null;
   onboarded: boolean;
+  needsAgreement: boolean;
 }
 
 export interface AuthInputs {
@@ -44,13 +47,20 @@ export function authStateFrom({
 }: AuthInputs): AuthState {
   if (userId === undefined) return { status: late ? "offline" : "loading" };
   if (userId === null) {
-    return { status: "ready", signedIn: false, userId: null, username: null, onboarded: false };
+    return {
+      status: "ready",
+      signedIn: false,
+      userId: null,
+      username: null,
+      onboarded: false,
+      needsAgreement: false,
+    };
   }
   const stuck = late || failedUserId === userId;
   // Only trust a profile loaded for this same person. While they are still setting up it may be old
-  // (they just saved a username), so once a load has gone wrong, wait for an answer, also while trying
-  // again: the old one would send them back a step.
-  const setUp = !!profile?.username && profile.onboarded;
+  // (they just agreed to the terms, or saved a username), so once a load has gone wrong, wait for an
+  // answer, also while trying again: the old one would send them back a step.
+  const setUp = !!profile?.username && profile.onboarded && !profile.needsAgreement;
   if (profile?.userId === userId && (setUp || (!stuck && !stale))) {
     return {
       status: "ready",
@@ -58,6 +68,7 @@ export function authStateFrom({
       userId,
       username: profile.username,
       onboarded: profile.onboarded,
+      needsAgreement: profile.needsAgreement,
     };
   }
   return { status: stuck ? "offline" : "loading" };

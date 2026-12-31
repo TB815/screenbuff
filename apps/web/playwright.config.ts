@@ -28,16 +28,16 @@ export default defineConfig({
     {
       name: "chromium",
       use: { ...devices["Desktop Chrome"] },
-      testIgnore: /checks\.(spec|setup|teardown)\.ts$/,
+      testIgnore: /(checks|join)\.(spec|setup|teardown)\.ts$/,
       dependencies: ["checks off first"],
     },
-    // The automatic checks are one switch for the whole local database, so these run by themselves once
-    // everything else is done, one at a time, and the switch is turned off again whatever happens.
+    // The automatic checks and the join step are switches for the whole local database, so these run by themselves once
+    // everything else is done, one at a time, and the switches are turned off again whatever happens.
     // Only these: playwright test --project=checks --no-deps
     {
       name: "checks",
       use: { ...devices["Desktop Chrome"] },
-      testMatch: /checks\.spec\.ts$/,
+      testMatch: /(checks|join)\.spec\.ts$/,
       dependencies: ["chromium"],
       teardown: "checks off",
       fullyParallel: false,

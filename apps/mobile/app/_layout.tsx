@@ -63,6 +63,7 @@ function Gate({ fontsReady }: { fontsReady: boolean }) {
             signedIn: state.signedIn,
             hasUsername: state.username !== null,
             hasOnboarded: state.onboarded,
+            needsAgreement: state.needsAgreement,
           },
           pathname,
         )

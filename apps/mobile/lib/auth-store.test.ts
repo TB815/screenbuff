@@ -13,8 +13,12 @@ function pending<T>() {
   });
   return { promise, answer, fail };
 }
-type Row = { username: string | null; onboarded_at: string | null } | null;
-const done = (username: string): Row => ({ username, onboarded_at: "2026-12-01" });
+type Row = { username: string | null; onboarded_at: string | null; needsAgreement: boolean } | null;
+const done = (username: string): Row => ({
+  username,
+  onboarded_at: "2026-12-01",
+  needsAgreement: false,
+});
 
 function setUp() {
   const profiles: ReturnType<typeof pending<Row>>[] = [];
@@ -134,7 +138,7 @@ describe("a profile that takes too long", () => {
     void store.tryAgain();
     profiles[1]?.answer(done("ann"));
     await settle();
-    profiles[0]?.answer({ username: null, onboarded_at: null });
+    profiles[0]?.answer({ username: null, onboarded_at: null, needsAgreement: false });
     await settle();
     expect(store.get()).toMatchObject({ status: "ready", username: "ann" });
   });
@@ -142,7 +146,7 @@ describe("a profile that takes too long", () => {
   it("waits for the new username in onboarding instead of going back to picking one", async () => {
     const { store, profiles } = setUp();
     store.session("ann");
-    profiles[0]?.answer({ username: null, onboarded_at: null });
+    profiles[0]?.answer({ username: null, onboarded_at: null, needsAgreement: false });
     await settle();
     let finished = false;
     void store.refreshProfile().then(() => (finished = true));
@@ -150,7 +154,7 @@ describe("a profile that takes too long", () => {
     await tooLong();
     expect(finished).toBe(false);
     expect(store.get().status).toBe("offline");
-    profiles[1]?.answer({ username: "ann", onboarded_at: null });
+    profiles[1]?.answer({ username: "ann", onboarded_at: null, needsAgreement: false });
     await settle();
     expect(finished).toBe(true);
     expect(store.get()).toMatchObject({ status: "ready", username: "ann" });
@@ -238,6 +242,7 @@ describe("setup when the connection drops", () => {
         signedIn: state.signedIn,
         hasUsername: state.username !== null,
         hasOnboarded: state.onboarded,
+        needsAgreement: state.needsAgreement,
       };
       const target = appRouteFor(gate, visited.at(-1) ?? "");
       if (target) go(target);
@@ -245,8 +250,8 @@ describe("setup when the connection drops", () => {
     store.subscribe(follow);
     return { ...all, visited, go };
   };
-  const noUsername: Row = { username: null, onboarded_at: null };
-  const named: Row = { username: "ann", onboarded_at: null };
+  const noUsername: Row = { username: null, onboarded_at: null, needsAgreement: false };
+  const named: Row = { username: "ann", onboarded_at: null, needsAgreement: false };
   const offline = new Error("no connection");
 
   /** Right after "Save username": the screen loads the profile again, then moves on. */
@@ -345,7 +350,7 @@ describe("setup when the connection drops", () => {
     void store.tryAgain();
     profiles[2]?.answer(done("ann"));
     await settle();
-    expect(store.get()).toMatchObject({ status: "ready", onboarded: true });
+    expect(store.get()).toMatchObject({ status: "ready", onboarded: true, needsAgreement: false });
     expect(visited).toEqual(["/welcome/services", "/welcome/import"]);
   });
 

@@ -10,6 +10,7 @@ import { useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import { Modal } from "react-native";
 import { YStack } from "tamagui";
+import { LegalLinks } from "../../components/LegalLinks";
 import { Page } from "../../components/Page";
 import { PrivateAccountSwitch } from "../../components/PrivateAccountSwitch";
 import { SupporterSection } from "../../components/SupporterSection";
@@ -130,6 +131,7 @@ export default function AccountSettings() {
           every page's footer, the app here. */}
       <YStack role="region" aria-label="About" gap={12} paddingTop={12}>
         <Heading fontSize={20}>About</Heading>
+        <LegalLinks />
         <TmdbAttribution />
       </YStack>
       <Button

@@ -71,3 +71,5 @@ export * from "./ideas";
 export * from "./supporter";
 export * from "./supporter-badges";
 export * from "./delete-account";
+export * from "./join";
+export * from "./legal";

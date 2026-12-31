@@ -1,5 +1,5 @@
 import { identify } from "@screenbuff/analytics";
-import { getMyProfile } from "@screenbuff/db";
+import { getMyProfile, needsToAgree } from "@screenbuff/db";
 import {
   createContext,
   useContext,
@@ -32,7 +32,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [store] = useState(() =>
     createAuthStore({
       readSession: (options) => readSession(supabase().auth, options),
-      readProfile: () => getMyProfile(supabase()),
+      readProfile: async () => {
+        const [profile, needsAgreement] = await Promise.all([
+          getMyProfile(supabase()),
+          needsToAgree(supabase()),
+        ]);
+        return profile && { ...profile, needsAgreement };
+      },
       // The id only, never the email.
       onPerson: identify,
     }),

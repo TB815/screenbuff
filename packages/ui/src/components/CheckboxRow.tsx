@@ -46,7 +46,10 @@ export function CheckboxRow({ label, checked, disabled, onChange }: CheckboxRowP
       >
         {checked ? <Icon name="check" size={14} color="$onAccent" /> : null}
       </View>
-      <Body flex={1}>{label}</Body>
+      {/* A button centers its text on the web. */}
+      <Body flex={1} textAlign="left">
+        {label}
+      </Body>
     </TamaguiButton>
   );
 }

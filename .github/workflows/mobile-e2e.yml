@@ -186,6 +186,8 @@ jobs:
             adb install -r apps/mobile/android/app/build/outputs/apk/release/app-release.apk
             adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS || true
             maestro test --format junit --output maestro-report.xml apps/mobile/.maestro/
+            docker exec -i supabase_db_screenbuff psql -U postgres -d postgres -q -v ON_ERROR_STOP=1 < apps/mobile/.maestro-join/switch-on.sql
+            maestro test --format junit --output maestro-join-report.xml apps/mobile/.maestro-join/
 
       - name: Upload Maestro report
         if: always()
@@ -194,6 +196,7 @@ jobs:
           name: maestro-report
           path: |
             maestro-report.xml
+            maestro-join-report.xml
             ~/.maestro/tests
           if-no-files-found: ignore
           retention-days: 7

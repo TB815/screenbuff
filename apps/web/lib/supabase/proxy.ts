@@ -33,15 +33,14 @@ export async function updateSession(request: NextRequest): Promise<NextResponse>
     data: { user },
   } = await supabase.auth.getUser();
 
-  const profile = user
-    ? await supabase
-        .from("profiles")
-        .select("username, onboarded_at")
-        .eq("id", user.id)
-        .maybeSingle()
-    : undefined;
+  const [profile, agreement] = user
+    ? await Promise.all([
+        supabase.from("profiles").select("username, onboarded_at").eq("id", user.id).maybeSingle(),
+        supabase.rpc("needs_to_agree"),
+      ])
+    : [];
 
-  const destination = proxyDestination({ user, profile }, request.nextUrl.pathname);
+  const destination = proxyDestination({ user, profile, agreement }, request.nextUrl.pathname);
   if (!destination) return response;
 
   const url = request.nextUrl.clone();

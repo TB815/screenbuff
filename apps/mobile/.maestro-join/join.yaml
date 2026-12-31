@@ -1,0 +1,46 @@
+# The join step: a new person reads the terms, says when they were born and agrees, then picks a username.
+# Run after the flows in .maestro, with the step switched on (switch-on.sql).
+appId: app.screenbuff
+name: join
+---
+- evalScript: ${output.id = 'j_' + Date.now()}
+- runFlow:
+    file: ../.maestro/common/request_code.yaml
+    env:
+      EMAIL: ${output.id + '@example.test'}
+- runScript:
+    file: ../.maestro/scripts/get-code.js
+    env:
+      EMAIL: ${output.id + '@example.test'}
+- tapOn:
+    id: "code"
+- inputText: ${output.code}
+- tapOn: "Sign in"
+- extendedWaitUntil:
+    visible: "Before you start"
+    timeout: 15000
+- openLink: "screenbuff://legal/terms"
+- extendedWaitUntil:
+    visible: "1. Rules"
+    timeout: 15000
+- tapOn: "Back"
+- extendedWaitUntil:
+    visible: "Before you start"
+    timeout: 15000
+- tapOn:
+    id: "birth-month"
+- inputText: "3"
+- tapOn:
+    id: "birth-year"
+- inputText: "1990"
+- tapOn: "I agree to the Terms.*"
+- tapOn: "I agree that what I post.*"
+- scrollUntilVisible:
+    element: "Continue"
+    direction: DOWN
+- tapOn: "Continue"
+- assertVisible: "March 1990. Is that right\\?"
+- tapOn: "Yes, that's right"
+- extendedWaitUntil:
+    visible: "Pick your username"
+    timeout: 15000

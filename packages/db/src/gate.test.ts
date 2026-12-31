@@ -1,10 +1,25 @@
 import { describe, expect, it } from "vitest";
 import { routeFor } from "./gate";
 
-const signedOut = { signedIn: false, hasUsername: false, hasOnboarded: false };
-const noUsername = { signedIn: true, hasUsername: false, hasOnboarded: false };
-const unonboarded = { signedIn: true, hasUsername: true, hasOnboarded: false };
-const ready = { signedIn: true, hasUsername: true, hasOnboarded: true };
+const signedOut = {
+  signedIn: false,
+  hasUsername: false,
+  hasOnboarded: false,
+  needsAgreement: false,
+};
+const noUsername = {
+  signedIn: true,
+  hasUsername: false,
+  hasOnboarded: false,
+  needsAgreement: false,
+};
+const unonboarded = {
+  signedIn: true,
+  hasUsername: true,
+  hasOnboarded: false,
+  needsAgreement: false,
+};
+const ready = { signedIn: true, hasUsername: true, hasOnboarded: true, needsAgreement: false };
 
 describe("routeFor", () => {
   it("sends signed-out users on protected paths to /sign-in", () => {
@@ -82,4 +97,58 @@ describe("routeFor", () => {
   it("still asks for a username before setup", () => {
     expect(routeFor(noUsername, "/welcome/favorites")).toBe("/welcome/username");
   });
+});
+
+describe("routeFor, for people who still have to agree", () => {
+  const states = [noUsername, unonboarded, ready].map((s) => ({ ...s, needsAgreement: true }));
+  it("sends them to the join step from anywhere", () => {
+    for (const state of states) {
+      for (const path of [
+        "/",
+        "/home",
+        "/sign-in",
+        "/welcome/username",
+        "/movie/1-x",
+        "/lists/new",
+      ]) {
+        expect(routeFor(state, path)).toBe("/welcome/start");
+      }
+      expect(routeFor(state, "/welcome/start")).toBeNull();
+    }
+  });
+  it("lets them read what they are asked to agree to", () => {
+    for (const state of states) {
+      for (const path of [
+        "/legal/terms",
+        "/legal/privacy",
+        "/guidelines",
+        "/join-closed",
+        "/auth/callback",
+      ]) {
+        expect(routeFor(state, path)).toBeNull();
+      }
+    }
+  });
+  it("lets existing accounts take their data and leave", () => {
+    const [fresh, , existing] = states;
+    for (const path of ["/settings/account", "/settings/export"]) {
+      expect(routeFor(existing!, path)).toBeNull();
+      expect(routeFor(fresh!, path)).toBe("/welcome/start");
+    }
+    expect(routeFor(existing!, "/settings/profile")).toBe("/welcome/start");
+  });
+  it("has nothing for people who don't have to", () => {
+    expect(routeFor(noUsername, "/welcome/start")).toBe("/welcome/username");
+    expect(routeFor(unonboarded, "/welcome/start")).toBe("/welcome/favorites");
+    expect(routeFor(ready, "/welcome/start")).toBe("/home");
+    expect(routeFor(signedOut, "/welcome/start")).toBe("/sign-in");
+  });
+});
+
+it("keeps the legal pages open to everyone, also halfway through signing up", () => {
+  for (const state of [signedOut, noUsername, unonboarded, ready]) {
+    for (const path of ["/legal/privacy", "/guidelines", "/join-closed"]) {
+      expect(routeFor(state, path)).toBeNull();
+    }
+  }
 });

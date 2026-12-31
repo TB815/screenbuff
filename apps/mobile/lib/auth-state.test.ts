@@ -15,6 +15,7 @@ describe("authStateFrom", () => {
       userId: null,
       username: null,
       onboarded: false,
+      needsAgreement: false,
     });
   });
 
@@ -32,34 +33,55 @@ describe("authStateFrom", () => {
     expect(
       authStateFrom({
         userId: "a",
-        profile: { userId: "a", username: null, onboarded: false },
+        profile: { userId: "a", username: null, onboarded: false, needsAgreement: false },
         failedUserId: undefined,
       }),
-    ).toEqual({ status: "ready", signedIn: true, userId: "a", username: null, onboarded: false });
+    ).toEqual({
+      status: "ready",
+      signedIn: true,
+      userId: "a",
+      username: null,
+      onboarded: false,
+      needsAgreement: false,
+    });
   });
 
   it("is ready with the username once loaded", () => {
     expect(
       authStateFrom({
         userId: "a",
-        profile: { userId: "a", username: "ana", onboarded: true },
+        profile: { userId: "a", username: "ana", onboarded: true, needsAgreement: false },
         failedUserId: undefined,
       }),
-    ).toEqual({ status: "ready", signedIn: true, userId: "a", username: "ana", onboarded: true });
+    ).toEqual({
+      status: "ready",
+      signedIn: true,
+      userId: "a",
+      username: "ana",
+      onboarded: true,
+      needsAgreement: false,
+    });
   });
 
   it("passes on whether setup is finished", () => {
     expect(
       authStateFrom({
         userId: "a",
-        profile: { userId: "a", username: "ana", onboarded: false },
+        profile: { userId: "a", username: "ana", onboarded: false, needsAgreement: false },
         failedUserId: undefined,
       }),
-    ).toEqual({ status: "ready", signedIn: true, userId: "a", username: "ana", onboarded: false });
+    ).toEqual({
+      status: "ready",
+      signedIn: true,
+      userId: "a",
+      username: "ana",
+      onboarded: false,
+      needsAgreement: false,
+    });
   });
 
   it("ignores another person's profile or failure", () => {
-    const old = { userId: "a", username: "ana", onboarded: true };
+    const old = { userId: "a", username: "ana", onboarded: true, needsAgreement: false };
     expect(authStateFrom({ userId: "b", profile: old, failedUserId: "a" })).toEqual({
       status: "loading",
     });
@@ -78,7 +100,7 @@ describe("a session check that takes too long", () => {
 });
 
 describe("someone still setting up, when their profile can't be loaded again", () => {
-  const profile = { userId: "a", username: null, onboarded: false };
+  const profile = { userId: "a", username: null, onboarded: false, needsAgreement: false };
   it("is offline: what we know may be old, and would send them back a step", () => {
     const none = { userId: "a", profile, failedUserId: undefined };
     expect(authStateFrom({ ...none, late: true })).toEqual({ status: "offline" });
@@ -91,9 +113,29 @@ describe("personFrom: whose data a screen loads", () => {
     expect(personFrom({ status: "loading" })).toBeUndefined();
   });
   it("is the person, or null for someone signed out or when we can't connect", () => {
-    const ready = { status: "ready", username: "ann", onboarded: true } as const;
+    const ready = {
+      status: "ready",
+      username: "ann",
+      onboarded: true,
+      needsAgreement: false,
+    } as const;
     expect(personFrom({ ...ready, signedIn: true, userId: "ann" })).toBe("ann");
     expect(personFrom({ ...ready, signedIn: false, userId: null })).toBeNull();
     expect(personFrom({ status: "offline" })).toBeNull();
+  });
+});
+
+describe("the join step", () => {
+  const profile = { userId: "a", username: "ana", onboarded: true, needsAgreement: true };
+  it("is part of what we know about someone", () => {
+    expect(authStateFrom({ userId: "a", profile, failedUserId: undefined })).toMatchObject({
+      status: "ready",
+      needsAgreement: true,
+    });
+  });
+  it("isn't asked again from an old answer when loading fails right after agreeing", () => {
+    expect(authStateFrom({ userId: "a", profile, failedUserId: "a", stale: true })).toEqual({
+      status: "offline",
+    });
   });
 });
