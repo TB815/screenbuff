@@ -1,7 +1,7 @@
 begin;
 select no_plan();
 
--- Review-bombing alerts (20261220000003_rating_holds.sql).
+-- Review-bombing alerts (20261220000003_rating_holds.sql, 20261231000001_import_waves.sql).
 -- People n_1.. are new accounts, o_1.. have been here a while (10 days, three logs), sam is staff.
 -- The films (f1..) and the show (tv) are made here, one per case.
 create function public.rh_uid(p_n int) returns uuid language sql immutable
@@ -18,8 +18,8 @@ insert into public.staff (user_id) values (public.rh_uid(9001));
 
 create temp table rh (k text primary key, id bigint);
 insert into public.titles (tmdb_id, media_type, name, slug, release_date)
-select 970000000 + n, 'movie', 'RH film ' || n, 'rh-film-' || n, '1995-01-01' from generate_series(1, 32) n;
-insert into rh select 'f' || (tmdb_id - 970000000), id from public.titles where tmdb_id between 970000001 and 970000032 and media_type = 'movie';
+select 970000000 + n, 'movie', 'RH film ' || n, 'rh-film-' || n, '1995-01-01' from generate_series(1, 36) n;
+insert into rh select 'f' || (tmdb_id - 970000000), id from public.titles where tmdb_id between 970000001 and 970000036 and media_type = 'movie';
 insert into public.titles (tmdb_id, media_type, name, slug) values (970000001, 'tv', 'RH show', 'rh-show');
 insert into rh select 'tv', id from public.titles where tmdb_id = 970000001 and media_type = 'tv';
 insert into public.seasons (title_id, season_number, name) select id, 1, 'Season 1' from rh where k = 'tv';
@@ -60,7 +60,7 @@ begin
     select l.rating into r from public.logs l
       where l.user_id = u and l.title_id = p_title and l.kind <> 'season' and l.rating is not null
         and l.id not in (select hl.log_id from public.rating_hold_logs hl where hl.hold_id in
-                          (select h.id from public.rating_holds h where h.status in ('open', 'kept_out')))
+                          (select h.id from public.rating_holds h where h.status = 'kept_out' or (h.status = 'open' and not h.imported)))
       order by l.watched_on desc, l.created_at desc, l.id desc limit 1;
     if found then
       v_n := v_n + 1; v_sum := v_sum + r; v_h[(r * 2)::int] := v_h[(r * 2)::int] + 1;
@@ -97,8 +97,8 @@ end $$;
 select public.rh_history('f4', 168), public.rh_rate('f4', 'n', 1, 30, 0.5);
 select public.rh_history('f5', 169), public.rh_rate('f5', 'n', 1, 30, 0.5);
 -- At one end: 70 of 100, or 69.
-select public.rh_rate('f6', 'n', 1, 70, 1), public.rh_rate('f6', 'o', 1, 30, 3);
-select public.rh_rate('f7', 'n', 1, 69, 1), public.rh_rate('f7', 'o', 1, 30, 3), public.rh_rate('f7', 'n', 70, 70, 1.5);
+select public.rh_rate('f6', 'n', 1, 70, 2), public.rh_rate('f6', 'o', 1, 30, 3);
+select public.rh_rate('f7', 'n', 1, 69, 1), public.rh_rate('f7', 'o', 1, 30, 3), public.rh_rate('f7', 'n', 70, 70, 2.5);
 select public.rh_rate('f8', 'n', 1, 70, 4.5), public.rh_rate('f8', 'o', 1, 30, 4);
 -- Both ends together aren't one end.
 select public.rh_rate('f9', 'n', 1, 20, 0.5), public.rh_rate('f9', 'n', 21, 40, 5);
@@ -114,7 +114,7 @@ select is(public.rh_flagged('f2'), true, 'all_three_signals_needed: 30 are enoug
 select is(public.rh_flagged('f3'), false, 'all_three_signals_needed: one person counts once');
 select is(public.rh_flagged('f4'), true, 'all_three_signals_needed: exactly five times the usual');
 select is(public.rh_flagged('f5'), false, 'all_three_signals_needed: just under five times');
-select is(public.rh_flagged('f6'), true, 'all_three_signals_needed: 70% at 1 star or less');
+select is(public.rh_flagged('f6'), true, 'all_three_signals_needed: 70% at 2 stars or less');
 select is(public.rh_flagged('f7'), false, 'all_three_signals_needed: 69% at one end');
 select is(public.rh_flagged('f8'), true, 'all_three_signals_needed: 70% at 4.5 and above');
 select is(public.rh_flagged('f9'), false, 'all_three_signals_needed: split between both ends');
@@ -128,7 +128,7 @@ select public.rh_rate('f13', 'o', 1, 80, 5), public.rh_rate('f13', 'n', 1, 40, 5
 select public.ratings_scan();
 select is(public.rh_flagged('f13'), false, 'busy_release_not_flagged: loved by many, mostly older accounts');
 
--- ---------------------------------------------------------------- imports_ignored
+-- ---------------------------------------------------------------- imports_apart
 select public.rh_rate('f14', 'n', 1, 40, 0.5, '1 hour', 'import');
 -- 29 in the app and an import: still 29.
 select public.rh_rate('f15', 'n', 1, 29, 0.5), public.rh_rate('f15', 'n', 30, 40, 0.5, '1 hour', 'import');
@@ -136,11 +136,12 @@ select public.rh_rate('f15', 'n', 1, 29, 0.5), public.rh_rate('f15', 'n', 30, 40
 select public.rh_history('f16', 200);
 update public.logs set source = 'import', rated_at = null where title_id = public.rh_id('f16');
 select public.rh_rate('f16', 'n', 1, 30, 0.5), public.rh_rate('f16', 'n', 31, 32, 4, '1 hour', 'import');
-select is(public.ratings_scan(), 1, 'imports_ignored: one flag');
-select is(public.rh_flagged('f14'), false, 'imports_ignored: a wave of imports');
-select is(public.rh_flagged('f15'), false, 'imports_ignored: imports don''t make up the number');
-select is(public.rh_flagged('f16'), true, 'imports_ignored: not in the history');
-select is(public.rh_score('f16'), '202/3.01', 'imports_ignored: never left out');
+select is(public.ratings_scan(), 2, 'imports_apart: two flags');
+select is(public.rh_flagged('f14'), true, 'imports_apart: a wave of imports is its own');
+select is(public.rh_score('f14'), '40/0.50', 'imports_apart: and only an alert: all still count');
+select is(public.rh_flagged('f15'), false, 'imports_apart: imports don''t make up the number');
+select is(public.rh_flagged('f16'), true, 'imports_apart: not in the history');
+select is(public.rh_score('f16'), '202/3.01', 'imports_apart: not left out with the others');
 
 -- ---------------------------------------------------------------- score_leaves_them_out
 -- f10: 50 new and 50 older accounts, all half a star.
@@ -224,7 +225,7 @@ select is((select preview from public.mod_queue() where case_key = 'ratings:' ||
 create temp table rc as select public.mod_case('ratings:' || (public.rh_hold('f10')).id) as c;
 select is((select c -> 'ratings' ->> 'title_name' from rc), 'RH film 10', 'staff_case: title');
 select is((select c -> 'ratings' -> 'stats' from rc),
-  '{"ratings": 100, "low": 100, "high": 0, "from_new": 50, "usual_per_day": 0.0, "low_max": 1.0, "high_min": 4.5}'::jsonb, 'staff_case: numbers');
+  '{"ratings": 100, "low": 100, "high": 0, "from_new": 50, "usual_per_day": 0.0, "low_max": 2, "high_min": 4.5, "imported": false}'::jsonb, 'staff_case: numbers');
 select is((select c -> 'ratings' ->> 'left_out' from rc), '50', 'staff_case: how many are left out');
 select is((select c -> 'author' from rc), 'null'::jsonb, 'staff_case: no author');
 select throws_ok($$select public.mod_case('ratings:999999999')$$, 'P0001', 'case_not_found', 'staff_case: unknown');
@@ -339,7 +340,8 @@ select set_config('screenbuff.importing', 'on', true);
 update public.logs set rating = 0.5 where title_id = public.rh_id('f22');
 select set_config('screenbuff.importing', 'off', true);
 select is(public.rh_rated('f22', public.rh_new(1)), null, 'rated_later: filled in by an import, no time');
-select is(public.ratings_scan(), 0, 'rated_later: imports are never flagged');
+select is(public.ratings_scan(), 1, 'rated_later: but it counts as imported now');
+select is((public.rh_hold('f22')).imported, true, 'rated_later: in a case about imports');
 -- Rows from before the column.
 select public.rh_rate('f23', 'n', 1, 30, 0.5);
 update public.logs set rated_at = null where title_id = public.rh_id('f23');
@@ -347,6 +349,7 @@ select is(public.ratings_scan(), 1, 'rated_later: older rows go by when they wer
 select public.rh_as(1);
 set local role authenticated;
 select throws_ok($$update public.logs set rated_at = '2020-01-01' where user_id = auth.uid()$$, '42501', null, 'rated_later: nobody can write it');
+select throws_ok($$update public.logs set imported_at = now() where user_id = auth.uid()$$, '42501', null, 'rated_later: nor when it was imported');
 select throws_ok($$insert into public.logs (user_id, title_id, kind, rating, rated_at) values (auth.uid(), 1, 'movie', 1, '2020-01-01')$$, '42501', null, 'rated_later: nor when logging');
 reset role;
 select public.rh_as(9001);
@@ -482,6 +485,55 @@ select is((select row(snapshot -> 'stats' ->> 'ratings', snapshot -> 'stats' ->>
            from public.moderation_actions where rating_hold_id = (public.rh_hold('f1')).id), row('54', '54', now())::text, 'keep_out_numbers: in the record');
 select is((public.rh_hold('f1')).stats ->> 'ratings', '54', 'keep_out_numbers: and on the hold');
 
+-- ---------------------------------------------------------------- imports_alert
+-- The same signs as in the app, counted on their own. Nothing is left out unless staff say so.
+select public.rh_rate('f33', 'n', 1, 29, 2, '1 hour', 'import');
+-- 16 of 30 from older accounts; and 30 people who don't agree.
+select public.rh_rate('f34', 'n', 1, 14, 0.5, '1 hour', 'import'), public.rh_rate('f34', 'o', 1, 16, 0.5, '1 hour', 'import');
+select public.rh_rate('f35', 'n', 1, 20, 0.5, '1 hour', 'import'), public.rh_rate('f35', 'n', 21, 30, 3.5, '1 hour', 'import');
+select is(public.ratings_scan(), 0, 'imports_alert: too few, too few new accounts, or not at one end');
+select public.rh_rate('f33', 'n', 30, 30, 2, '1 hour', 'import');
+select is(public.ratings_scan(), 1, 'imports_alert: 30 are enough');
+select is(public.rh_score('f33'), '30/2.00', 'imports_alert: all still count');
+create temp table imp as select (public.rh_hold('f33')).id as id;
+select is((select preview from public.mod_queue() where case_key = 'ratings:' || (select id from imp)),
+  'RH film 33 (1995) · 30 imported ratings, 30 from new accounts', 'imports_alert: the queue says they are imported');
+select is((select row(c -> 'ratings' -> 'stats' ->> 'imported', c -> 'ratings' ->> 'left_out')::text from public.mod_case('ratings:' || (select id from imp)) c),
+  row('true', '30')::text, 'imports_alert: so does the case, with how many could be kept out');
+select public.rh_rate('f33', 'n', 31, 32, 2, '0', 'import');
+select is(public.ratings_scan(), 0, 'imports_alert: later ones join, no second case');
+select is((select count(*)::int from public.rating_hold_logs where hold_id = (select id from imp)), 32, 'imports_alert: they are in it');
+select is(public.rh_score('f33'), '32/2.00', 'imports_alert: and count');
+-- A wave in the app beside it is a case of its own, left out as always.
+select public.rh_rate('f33', 'n', 41, 70, 5);
+select is(public.ratings_scan(), 1, 'imports_alert: a wave in the app beside it');
+select is((select array_agg(h.imported order by h.id) from public.rating_holds h where h.title_id = public.rh_id('f33') and h.status = 'open'), array[true, false], 'imports_alert: two open cases');
+select is(public.rh_score('f33'), '32/2.00', 'imports_alert: only the one in the app is left out');
+-- Decided and undone, without touching the other.
+select public.mod_ratings_decide((select id from imp), false);
+select is(public.rh_score('f33'), '0', 'imports_alert: kept out');
+select ok(public.rh_exact('f33'), 'imports_alert: kept out, exact');
+select is((select row(action, preview)::text from public.mod_recent(1)), row('keep_out_ratings', 'RH film 33 (1995), imported ratings')::text, 'imports_alert: in Recent actions');
+update public.logs set rating = 1 where title_id = public.rh_id('f33') and user_id = public.rh_new(1);
+select is(public.ratings_scan(), 0, 'imports_alert: kept out ones raise no new case');
+select is(public.rh_score('f33'), '0', 'imports_alert: and stay out when changed by hand');
+select public.mod_undo((select max(id) from public.moderation_actions where rating_hold_id = (select id from imp) and action = 'keep_out_ratings'));
+select is(public.rh_score('f33'), '32/1.97', 'imports_alert: undone, they count again');
+select is((select count(*)::int from public.rating_holds where title_id = public.rh_id('f33') and status = 'open'), 2, 'imports_alert: not joined with the case about the app');
+select is(public.ratings_scan(), 0, 'imports_alert: the next sweep adds nothing');
+select is(public.rh_score('f33'), '32/1.97', 'imports_alert: and changes nothing');
+select public.mod_ratings_decide((select id from imp), true);
+select is(public.rh_score('f33'), '32/1.97', 'imports_alert: counted');
+select is(public.ratings_scan(), 0, 'imports_alert: the same ones raise no new case');
+-- The supporter page agrees while an alert is open.
+select public.rh_rate('f36', 'o', 80, 80, 4, '30 hours'), public.rh_rate('f36', 'n', 1, 30, 1, '1 hour', 'import');
+select public.ratings_scan();
+delete from public.logs where user_id = public.rh_old(80) and title_id not in (public.rh_id('f36'), public.rh_id('f30'));
+select public.rh_as(1080);
+select is((public.supporter_stats() -> 'vsEveryone' ->> 'everyone')::numeric, 1.00, 'imports_alert: supporter stats agree');
+select public.rh_as(9001);
+select ok(public.rh_exact(k), 'imports_alert: exact, ' || k) from unnest(array['f14', 'f16', 'f22', 'f33', 'f36']) k;
+
 -- ---------------------------------------------------------------- never_drifts
 -- Edits, deletions and closed accounts in every state, then every step again.
 do $$
@@ -529,8 +581,8 @@ set local role authenticated;
 select throws_ok($$select * from public.rating_holds$$, '42501', null, 'clients_cannot_read: holds');
 select throws_ok($$select * from public.rating_hold_logs$$, '42501', null, 'clients_cannot_read: whose ratings');
 select throws_ok($$select public.ratings_scan()$$, '42501', null, 'clients_cannot_read: the scan');
-select throws_ok($$select * from public.rating_flood(1, null, now(), now(), true)$$, '42501', null, 'clients_cannot_read: the numbers');
-select throws_ok($$select * from public.rating_hold_add(1, 1, now(), now())$$, '42501', null, 'clients_cannot_read: adding to a hold');
+select throws_ok($$select * from public.rating_flood(1, false, null, now(), now(), true)$$, '42501', null, 'clients_cannot_read: the numbers');
+select throws_ok($$select * from public.rating_hold_add(1, 1, false, now(), now())$$, '42501', null, 'clients_cannot_read: adding to a hold');
 select throws_ok($$select public.mod_ratings_decide(1, true)$$, '42501', null, 'clients_cannot_read: deciding');
 select throws_ok($$select public.mod_case('ratings:1')$$, '42501', null, 'clients_cannot_read: a case');
 set local role anon;
