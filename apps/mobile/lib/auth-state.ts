@@ -58,8 +58,8 @@ export function authStateFrom({
   }
   const stuck = late || failedUserId === userId;
   // Only trust a profile loaded for this same person. While they are still setting up it may be old
-  // (they just agreed to the terms, or saved a username), so once a load has gone wrong, wait for an answer, also while trying
-  // again: the old one would send them back a step.
+  // (they just agreed to the terms, or saved a username), so once a load has gone wrong, wait for an
+  // answer, also while trying again: the old one would send them back a step.
   const setUp = !!profile?.username && profile.onboarded && !profile.needsAgreement;
   if (profile?.userId === userId && (setUp || (!stuck && !stale))) {
     return {

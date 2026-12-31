@@ -94,7 +94,7 @@ export function JoinForm({
 
   function next() {
     const parsed = parseBirth(month, year, new Date());
-    if (!parsed) return setError("Enter a month from 1 to 12 and a 4-digit year, like 4 and 1990.");
+    if (!parsed) return setError("Enter a month from 1 to 12 and a 4-digit year.");
     if (!terms || !checks) return setError("Tick both boxes to use Screenbuff.");
     setError(null);
     setBirth(parsed);

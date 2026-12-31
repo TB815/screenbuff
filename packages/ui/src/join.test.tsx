@@ -53,6 +53,9 @@ describe("JoinForm", () => {
       expect(box.getAttribute("aria-checked")).toBe("false");
     }
     expect(document.body.textContent).not.toMatch(/\b13\b|too young|at least|minimum|years old/i);
+    press("Continue");
+    // An example year would hint at an answer that passes.
+    expect(screen.getByRole("alert").textContent).not.toMatch(/\b(19|20)\d\d\b/);
   });
 
   it("needs a real month and year, then both boxes", () => {
