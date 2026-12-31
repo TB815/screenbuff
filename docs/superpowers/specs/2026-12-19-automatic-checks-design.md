@@ -94,6 +94,8 @@ is busy for good reasons.
 
 - The suspicious ratings (from new accounts, in that window) are left out of the title's score.
   Their authors see nothing different.
+- Imported ratings are looked at separately (added 2026-12-30). A wave of them is only an alert: they
+  count unless Tyler keeps them out.
 - Tyler gets a case with the numbers, and picks **Count them** or **Keep them out**. Undo works.
 
 ## Bots

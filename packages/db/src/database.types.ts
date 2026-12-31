@@ -245,7 +245,7 @@ isOneToOne: false
       foreignKeyName: "comments_log_id_fkey"
       columns: ["log_id"]
 isOneToOne: false
-      referencedRelation: "app_ratings"
+      referencedRelation: "dated_ratings"
       referencedColumns: ["id"]
     },{
       foreignKeyName: "comments_log_id_fkey"
@@ -295,7 +295,7 @@ isOneToOne: false
       foreignKeyName: "content_checks_log_id_fkey"
       columns: ["log_id"]
 isOneToOne: false
-      referencedRelation: "app_ratings"
+      referencedRelation: "dated_ratings"
       referencedColumns: ["id"]
     },{
       foreignKeyName: "content_checks_log_id_fkey"
@@ -693,7 +693,7 @@ isOneToOne: false
       foreignKeyName: "log_import_refs_log_id_fkey"
       columns: ["log_id"]
 isOneToOne: true
-      referencedRelation: "app_ratings"
+      referencedRelation: "dated_ratings"
       referencedColumns: ["id"]
     },{
       foreignKeyName: "log_import_refs_log_id_fkey"
@@ -725,7 +725,7 @@ isOneToOne: false
       foreignKeyName: "log_review_removals_log_id_fkey"
       columns: ["log_id"]
 isOneToOne: true
-      referencedRelation: "app_ratings"
+      referencedRelation: "dated_ratings"
       referencedColumns: ["id"]
     },{
       foreignKeyName: "log_review_removals_log_id_fkey"
@@ -751,7 +751,7 @@ isOneToOne: true
       foreignKeyName: "log_revisions_log_id_fkey"
       columns: ["log_id"]
 isOneToOne: false
-      referencedRelation: "app_ratings"
+      referencedRelation: "dated_ratings"
       referencedColumns: ["id"]
     },{
       foreignKeyName: "log_revisions_log_id_fkey"
@@ -763,14 +763,14 @@ isOneToOne: false
                   ]
                 },"logs": {
                   Row: {
-                    "contains_spoilers": boolean,"created_at": string,"id": number,"is_rewatch": boolean,"kind": string,"liked": boolean,"rated_at": string | null,"rating": number | null,"review": string | null,"season_id": number | null,"source": string,"spoiler_auto": boolean,"title_id": number,"updated_at": string,"user_id": string,"watched_on": string,"watched_through_season": number | null
+                    "contains_spoilers": boolean,"created_at": string,"id": number,"imported_at": string | null,"is_rewatch": boolean,"kind": string,"liked": boolean,"rated_at": string | null,"rating": number | null,"review": string | null,"season_id": number | null,"source": string,"spoiler_auto": boolean,"title_id": number,"updated_at": string,"user_id": string,"watched_on": string,"watched_through_season": number | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "contains_spoilers"?: boolean,"created_at"?: string,"id"?: never,"is_rewatch"?: boolean,"kind": string,"liked"?: boolean,"rated_at"?: string | null,"rating"?: number | null,"review"?: string | null,"season_id"?: number | null,"source"?: string,"spoiler_auto"?: boolean,"title_id": number,"updated_at"?: string,"user_id": string,"watched_on"?: string,"watched_through_season"?: number | null
+                    "contains_spoilers"?: boolean,"created_at"?: string,"id"?: never,"imported_at"?: string | null,"is_rewatch"?: boolean,"kind": string,"liked"?: boolean,"rated_at"?: string | null,"rating"?: number | null,"review"?: string | null,"season_id"?: number | null,"source"?: string,"spoiler_auto"?: boolean,"title_id": number,"updated_at"?: string,"user_id": string,"watched_on"?: string,"watched_through_season"?: number | null
                   }
                   Update: {
-                    "contains_spoilers"?: boolean,"created_at"?: string,"id"?: never,"is_rewatch"?: boolean,"kind"?: string,"liked"?: boolean,"rated_at"?: string | null,"rating"?: number | null,"review"?: string | null,"season_id"?: number | null,"source"?: string,"spoiler_auto"?: boolean,"title_id"?: number,"updated_at"?: string,"user_id"?: string,"watched_on"?: string,"watched_through_season"?: number | null
+                    "contains_spoilers"?: boolean,"created_at"?: string,"id"?: never,"imported_at"?: string | null,"is_rewatch"?: boolean,"kind"?: string,"liked"?: boolean,"rated_at"?: string | null,"rating"?: number | null,"review"?: string | null,"season_id"?: number | null,"source"?: string,"spoiler_auto"?: boolean,"title_id"?: number,"updated_at"?: string,"user_id"?: string,"watched_on"?: string,"watched_through_season"?: number | null
                   }
                   Relationships: [
                     {
@@ -919,7 +919,7 @@ isOneToOne: false
       foreignKeyName: "notifications_log_id_fkey"
       columns: ["log_id"]
 isOneToOne: false
-      referencedRelation: "app_ratings"
+      referencedRelation: "dated_ratings"
       referencedColumns: ["id"]
     },{
       foreignKeyName: "notifications_log_id_fkey"
@@ -985,7 +985,7 @@ isOneToOne: false
       foreignKeyName: "rating_hold_logs_log_id_fkey"
       columns: ["log_id"]
 isOneToOne: false
-      referencedRelation: "app_ratings"
+      referencedRelation: "dated_ratings"
       referencedColumns: ["id"]
     },{
       foreignKeyName: "rating_hold_logs_log_id_fkey"
@@ -997,14 +997,14 @@ isOneToOne: false
                   ]
                 },"rating_holds": {
                   Row: {
-                    "created_at": string,"decided_at": string | null,"id": number,"joins_from": string,"last_rating_at": string,"stats": NonNullable<Json>,"status": string,"title_id": number,"window_end": string,"window_start": string
+                    "created_at": string,"decided_at": string | null,"id": number,"imported": boolean,"joins_from": string,"last_rating_at": string,"stats": NonNullable<Json>,"status": string,"title_id": number,"window_end": string,"window_start": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"decided_at"?: string | null,"id"?: never,"joins_from": string,"last_rating_at": string,"stats"?: NonNullable<Json>,"status"?: string,"title_id": number,"window_end": string,"window_start": string
+                    "created_at"?: string,"decided_at"?: string | null,"id"?: never,"imported"?: boolean,"joins_from": string,"last_rating_at": string,"stats"?: NonNullable<Json>,"status"?: string,"title_id": number,"window_end": string,"window_start": string
                   }
                   Update: {
-                    "created_at"?: string,"decided_at"?: string | null,"id"?: never,"joins_from"?: string,"last_rating_at"?: string,"stats"?: NonNullable<Json>,"status"?: string,"title_id"?: number,"window_end"?: string,"window_start"?: string
+                    "created_at"?: string,"decided_at"?: string | null,"id"?: never,"imported"?: boolean,"joins_from"?: string,"last_rating_at"?: string,"stats"?: NonNullable<Json>,"status"?: string,"title_id"?: number,"window_end"?: string,"window_start"?: string
                   }
                   Relationships: [
                     {
@@ -1173,7 +1173,7 @@ isOneToOne: false
       foreignKeyName: "reports_log_id_fkey"
       columns: ["log_id"]
 isOneToOne: false
-      referencedRelation: "app_ratings"
+      referencedRelation: "dated_ratings"
       referencedColumns: ["id"]
     },{
       foreignKeyName: "reports_log_id_fkey"
@@ -1225,7 +1225,7 @@ isOneToOne: false
       foreignKeyName: "review_likes_log_id_fkey"
       columns: ["log_id"]
 isOneToOne: false
-      referencedRelation: "app_ratings"
+      referencedRelation: "dated_ratings"
       referencedColumns: ["id"]
     },{
       foreignKeyName: "review_likes_log_id_fkey"
@@ -1391,7 +1391,7 @@ isOneToOne: false
       foreignKeyName: "top5_picks_log_id_fkey"
       columns: ["log_id"]
 isOneToOne: false
-      referencedRelation: "app_ratings"
+      referencedRelation: "dated_ratings"
       referencedColumns: ["id"]
     },{
       foreignKeyName: "top5_picks_log_id_fkey"
@@ -1476,16 +1476,16 @@ isOneToOne: false
                 }
           }
           Views: {
-            "app_ratings": {
+            "dated_ratings": {
                   Row: {
-                    "created_at": string,"id": number,"rated_at": string | null,"rating": number | null,"title_id": number,"user_id": string,"watched_on": string
+                    "created_at": string,"given_at": string | null,"id": number,"imported": boolean | null,"rating": number | null,"title_id": number,"user_id": string,"watched_on": string
                   }
                   ComputedFields: never
                   Insert: {
-                           "created_at"?: string | null,"id"?: number | null,"rated_at"?: never,"rating"?: number | null,"title_id"?: number | null,"user_id"?: string | null,"watched_on"?: string | null
+                           "created_at"?: string | null,"given_at"?: never,"id"?: number | null,"imported"?: never,"rating"?: number | null,"title_id"?: number | null,"user_id"?: string | null,"watched_on"?: string | null
                          }
                         Update: {
-                           "created_at"?: string | null,"id"?: number | null,"rated_at"?: never,"rating"?: number | null,"title_id"?: number | null,"user_id"?: string | null,"watched_on"?: string | null
+                           "created_at"?: string | null,"given_at"?: never,"id"?: number | null,"imported"?: never,"rating"?: number | null,"title_id"?: number | null,"user_id"?: string | null,"watched_on"?: string | null
                          }
                         Relationships: [
                     {
@@ -2003,12 +2003,12 @@ isOneToOne: false
 { Args: { "p_username": string,"p_year"?: number }; Returns: Json
                            },
 "rating_flood":
-{ Args: { "p_all"?: boolean,"p_from": string,"p_hold": number,"p_title": number,"p_to": string }; Returns: {
+{ Args: { "p_all"?: boolean,"p_from": string,"p_hold": number,"p_imported": boolean,"p_title": number,"p_to": string }; Returns: {
               "flagged": boolean,"last_at": string,"stats": Json
             }[]
                            },
 "rating_hold_add":
-{ Args: { "p_from": string,"p_hold": number,"p_title": number,"p_to": string }; Returns: {
+{ Args: { "p_from": string,"p_hold": number,"p_imported": boolean,"p_title": number,"p_to": string }; Returns: {
               "added": number,"last_at": string
             }[]
                            },

@@ -275,7 +275,9 @@ export type RatingsCase = {
   highMin: number;
   fromNew: number;
   usualPerDay: number;
-  /** Ratings that don't count toward the score until staff decide. */
+  /** Imported ones, which is only an alert: they count until staff keep them out. */
+  imported: boolean;
+  /** Ratings from new accounts: left out until staff decide or, when imported, only if staff say so. */
   leftOut: number;
 };
 
@@ -299,6 +301,7 @@ type RatingsJson = {
       usual_per_day: number;
       low_max: number;
       high_min: number;
+      imported?: boolean;
     };
   };
 };
@@ -319,6 +322,7 @@ export async function getRatingsCase(client: ScreenbuffClient, key: string): Pro
     highMin: r.stats.high_min,
     fromNew: r.stats.from_new,
     usualPerDay: r.stats.usual_per_day,
+    imported: r.stats.imported ?? false,
     leftOut: r.left_out,
   };
 }
@@ -495,17 +499,20 @@ export function ratingsCaseLines(c: RatingsCase): string[] {
   const n = (value: number) => value.toLocaleString("en-US");
   const share = (part: number) => `${n(part)} of them (${Math.round((part / c.ratings) * 100)}%)`;
   const stars = (value: number) => `${value} ${value === 1 ? "star" : "stars"}`;
+  const kind = c.imported ? "imported " : "";
   const usual =
     c.usualPerDay > 0
-      ? `It usually gets about ${n(c.usualPerDay)} ${c.usualPerDay === 1 ? "rating" : "ratings"} a day.`
-      : "It had almost no ratings before.";
+      ? `It usually gets about ${n(c.usualPerDay)} ${kind}${c.usualPerDay === 1 ? "rating" : "ratings"} a day.`
+      : `It had almost no ${kind}ratings before.`;
   return [
-    `${n(c.ratings)} people rated it in that time. ${usual}`,
+    `${n(c.ratings)} people ${c.imported ? "imported a rating for" : "rated"} it in that time. ${usual}`,
     c.high > c.low
       ? `${share(c.high)} gave ${stars(c.highMin)} or more.`
       : `${share(c.low)} gave ${stars(c.lowMax)} or less.`,
     `${share(c.fromNew)} have new accounts.`,
-    `Until you decide, the ${n(c.leftOut)} ${c.leftOut === 1 ? "rating" : "ratings"} from new accounts ${c.leftOut === 1 ? "doesn't" : "don't"} count toward the score. Nobody who rated it is told.`,
+    c.imported
+      ? `They all count toward the score for now. If you keep them out, the ${n(c.leftOut)} imported ${c.leftOut === 1 ? "rating" : "ratings"} from new accounts ${c.leftOut === 1 ? "stops" : "stop"} counting. Nobody who rated it is told.`
+      : `Until you decide, the ${n(c.leftOut)} ${c.leftOut === 1 ? "rating" : "ratings"} from new accounts ${c.leftOut === 1 ? "doesn't" : "don't"} count toward the score. Nobody who rated it is told.`,
   ];
 }
 
