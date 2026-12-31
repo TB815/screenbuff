@@ -1,8 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { appRouteFor } from "./gate";
 
-const signedOut = { signedIn: false, hasUsername: false, hasOnboarded: false };
-const ready = { signedIn: true, hasUsername: true, hasOnboarded: true };
+const signedOut = {
+  signedIn: false,
+  hasUsername: false,
+  hasOnboarded: false,
+  needsAgreement: false,
+};
+const ready = { signedIn: true, hasUsername: true, hasOnboarded: true, needsAgreement: false };
 
 describe("appRouteFor", () => {
   it("sends signed-out people from the Profile tab to sign-in", () => {

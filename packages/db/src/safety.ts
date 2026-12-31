@@ -3,6 +3,7 @@ import { currentUserId, isForbidden } from "./current-user";
 
 export type SafetyReason =
   | "comments_limited"
+  | "agreement_required"
   | "account_limited"
   | "account_suspended"
   | "review_removed"
@@ -29,6 +30,7 @@ export class SafetyError extends Error {
 // Postgres message text -> reason.
 const MESSAGE_REASONS: readonly SafetyReason[] = [
   "comments_limited",
+  "agreement_required",
   "account_limited",
   "account_suspended",
   "review_removed",
@@ -61,6 +63,7 @@ export function failSafety(error: { code?: string; message: string }): never {
 }
 
 export const SAFETY_ERROR_COPY: Partial<Record<SafetyReason, string>> = {
+  agreement_required: "Our terms have changed. Reload Screenbuff to read and agree to them first.",
   account_limited: "Your account is limited right now, so you can't post this.",
   account_suspended: "Your account is suspended, so you can't do this right now.",
   review_removed:

@@ -43,3 +43,26 @@ describe("proxyDestination", () => {
     ).toBeNull();
   });
 });
+
+describe("proxyDestination, the join step", () => {
+  const profile = { data: ready, error: null };
+  it("sends people who still have to agree there", () => {
+    expect(
+      proxyDestination({ user, profile, agreement: { data: true, error: null } }, "/home"),
+    ).toBe("/welcome/start");
+  });
+  it("lets people through when we can't tell: the database still says no to posting", () => {
+    expect(
+      proxyDestination({ user, profile, agreement: { data: null, error: dbDown } }, "/home"),
+    ).toBeNull();
+    expect(proxyDestination({ user, profile }, "/home")).toBeNull();
+  });
+  it("doesn't bounce someone off the join step when we can't tell", () => {
+    expect(
+      proxyDestination(
+        { user, profile, agreement: { data: null, error: dbDown } },
+        "/welcome/start",
+      ),
+    ).toBeNull();
+  });
+});

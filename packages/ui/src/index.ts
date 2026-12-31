@@ -154,3 +154,8 @@ export type { IdeaRowProps, IdeaVoteButtonProps } from "./components/IdeaRow";
 export { MoreStats } from "./components/MoreStats";
 export type { MoreStatsData, MoreStatsProps } from "./components/MoreStats";
 export { SupporterPerks } from "./components/SupporterPerks";
+export { JoinForm, parseBirth } from "./components/JoinForm";
+export type { JoinFormProps } from "./components/JoinForm";
+export { LegalText } from "./components/LegalText";
+export type { LegalTextProps } from "./components/LegalText";
+export { parseLegal } from "./legalMarkdown";

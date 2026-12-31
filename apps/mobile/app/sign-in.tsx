@@ -6,6 +6,7 @@ import { useState } from "react";
 import { Keyboard } from "react-native";
 import { ErrorText } from "../components/ErrorText";
 import { HumanCheck } from "../components/HumanCheck";
+import { LegalLinks } from "../components/LegalLinks";
 import { Page } from "../components/Page";
 import { publicEnv } from "../lib/env";
 import { checkPage, createCodeRequest, createHumanCheck } from "../lib/human-check";
@@ -144,6 +145,7 @@ export default function SignIn() {
               onPress={() => setError(copy.oauthNotReady)}
             />
           ) : null}
+          <LegalLinks />
         </>
       ) : (
         <>

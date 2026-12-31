@@ -6,6 +6,8 @@ import {
   getMyProfile,
   getOpenCount,
   isStaff,
+  type LegalLink,
+  listLegalPages,
   loadPerson as loadPersonShared,
   loadSeenTitleIds as loadSeenTitleIdsShared,
   loadTitle as loadTitleShared,
@@ -42,6 +44,15 @@ export async function loadSeenTitleIds(userId: string, titleIds: number[]): Prom
 export const loadViewer = cache(async (): Promise<Profile | null> =>
   getMyProfile(await createClient()),
 );
+
+/** The published legal pages, for the footer; none when we can't tell. */
+export const loadLegalLinks = cache(async (): Promise<LegalLink[]> => {
+  try {
+    return await listLegalPages(await createClient());
+  } catch {
+    return [];
+  }
+});
 
 /** How many unread notifications the bell shows, or null when we can't tell (no badge). */
 export async function loadUnreadCount(): Promise<number | null> {

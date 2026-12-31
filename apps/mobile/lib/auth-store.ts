@@ -8,7 +8,11 @@ export interface AuthSources {
   /** `again`: make a new attempt, even if one failed a moment ago. */
   readSession: (options: { again: boolean }) => Promise<SessionAnswer>;
   /** The profile of whoever is signed in. Throws when it can't check, which isn't "no profile". */
-  readProfile: () => Promise<{ username: string | null; onboarded_at: string | null } | null>;
+  readProfile: () => Promise<{
+    username: string | null;
+    onboarded_at: string | null;
+    needsAgreement: boolean;
+  } | null>;
   /** Someone is signed in: once each time, not when their session is renewed. */
   onPerson: (userId: string) => void;
 }
@@ -82,6 +86,7 @@ export function createAuthStore({ readSession, readProfile, onPerson }: AuthSour
           userId,
           username: loaded?.username ?? null,
           onboarded: !!loaded?.onboarded_at,
+          needsAgreement: loaded?.needsAgreement ?? false,
         },
         failedUserId: undefined,
         late: false,
