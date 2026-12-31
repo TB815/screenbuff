@@ -469,14 +469,14 @@ Go down this list with Claude. **Each step needs your yes**, and you can stop af
    - **Permission.** Open the project Screenbuff uses, then its **API keys** page, find the key and click the edit (pencil) icon. If **Permissions** says **All**, you're done. If it says **Restricted**, look for the **Model capabilities** group. **Moderations** inside it, or the whole group if there is no separate line, should be set to **Request** (it may be called Write). Leave **Embeddings** as it is, because recommendations need it. If it says **Read only**, change it. OpenAI's help pages don't spell out this permission, so the real proof is that steps 4 and 5 work. Changing permissions doesn't change the key, so nothing needs to be copied again.
    - **Spending limit.** In the project's settings open **Limits** and look at **Spend**. The free check costs nothing, and OpenAI says it doesn't count towards the monthly usage limits. But if **Enforce a hard limit** is on and recommendations use up the amount, OpenAI refuses the project's requests until the next month, and it doesn't say that the free check is spared. You should see this month's spending well below the limit. If it has been reached, new posts would wait as in "If the free check is down". Also check on the **Billing** page that prepaid credit hasn't run out.
 4. **Measure the free check, at no cost.** Claude writes made-up sample reviews (ordinary, violent plots, films about suicide, nasty, spammy) and prepares a small script, which you run with your own OpenAI key. Together you look at the scores, and Claude adjusts the four cut-offs if needed: 0.5 for someone at risk, 0.2 for sexual content about children, 0.98 for a threat that is hidden without a person when Claude can't be asked, and 0.3 for naming a reason. They are guesses until then. **Changed cut-offs are new code:** they must be merged, and `deploy-db` must be green, before you go on to step 5.
-5. **Turn the checks on, with Claude still off.** From here on, posts are sent to OpenAI. While only you and your own test accounts use the app, that is fine. **Before real people use it with the checks on, a privacy policy must be published** that names OpenAI, Anthropic and Cloudflare Turnstile and says what each one gets (see "What is sent to outside services" above). If it isn't ready when your test is done, turn the checks off again (all three steps under "Off").
+5. **Turn the checks on, with Claude still off.** For anyone but you and your test accounts, the join step comes first (see "Join step and legal pages"): it asks people's permission, and the checks skip everyone who hasn't given it. From here on, posts are sent to OpenAI. While only you and your own test accounts use the app, that is fine. **Before real people use it with the checks on, a privacy policy must be published** that names OpenAI, Anthropic and Cloudflare Turnstile and says what each one gets (see "What is sent to outside services" above). If it isn't ready when your test is done, turn the checks off again (all three steps under "Off").
 
    Use the "On" command above. Then test with an ordinary account, **not `tylerb`**, because staff posts are never held:
    - Write a friendly review. The website in a private window should show it within a minute.
    - Write the same harmless comment on three different reviews. The third should reach your queue as an **Automatic check**. Until you approve it, only its writer sees it. Press **Approve** and check that it appears.
    - Run the first command under "See how it's doing". `last_free_ok_at` should show a time a moment ago (in UTC). That proves the OpenAI key works.
    - If nothing appears, see "If the free check is down". If you can't fix it quickly, turn the checks off again.
-6. **Have existing posts read.** Only once the privacy policy is published, because this sends other people's posts too. They stay visible while they wait. First run the first command under "See how it's doing": `enabled` must be `true`. (With the checks off, the command below also answers `0`, but it has done nothing.) Then run this again and again until it answers `0`:
+6. **Have existing posts read.** Only once the privacy policy is published and the join step is on, because this sends other people's posts too. Posts of people who haven't agreed yet are skipped; run it again later for those. They stay visible while they wait. First run the first command under "See how it's doing": `enabled` must be `true`. (With the checks off, the command below also answers `0`, but it has done nothing.) Then run this again and again until it answers `0`:
 
    ```sql
    select public.checks_backfill(500);
@@ -520,6 +520,53 @@ Go down this list with Claude. **Each step needs your yes**, and you can stop af
 - **One question per text:** `claude_asked` remembers every question by post and words, and outlives switching off, so Claude isn't asked twice about the same words on the same post.
 - **Bot check:** only Supabase enforces it. Without a token the apps send the request anyway. Keep CAPTCHA off in `supabase/config.toml`, because the tests sign in with passwords, and leave `EXPO_PUBLIC_TURNSTILE` out of `mobile-e2e.yml`.
 - **After it is live:** remove the "Remove after piece 5 part 2 is live" fallbacks in `packages/db`.
+
+## Join step and legal pages
+
+New people say when they were born and agree to the terms before they pick a username. People who already have an account see the same screen once. **It is off until you turn it on**, and the legal pages don't exist on the site until they are published.
+
+### What it does
+
+- The minimum age is 13. The screen never says so, because the FTC wants the question to be neutral.
+- **Someone under 13:** the account, the email address and any ideas are deleted at once, and that device can't answer again for a day.
+- **The birth date isn't saved.** We keep that the person agreed, when, and to which versions.
+- Until someone agrees, they can't pick a username, log, post or import, and nothing they wrote goes to OpenAI or Anthropic. They can still download their data or delete their account.
+- Your own account (`tylerb`) has to agree too.
+
+### Publish the legal pages
+
+The drafts are in the private notes folder, with a list of what has to be done first. When every blank is filled in and a lawyer has looked at them, tell Claude to publish. Claude makes the SQL and runs it on the live database after your yes:
+
+```
+node scripts/legal-sql.mjs <folder with the drafts> privacy terms copyright intimate-images delete-account
+```
+
+A page with blanks is refused. Leave `supporter-terms` out until memberships go on sale. To change a page later, edit the draft and publish it again: people see the new version at once, and the old one is kept.
+
+### Turn the join step on or off
+
+In Supabase (**SQL Editor**), once the terms and the privacy policy are published:
+
+```sql
+select public.legal_set_join(true);   -- on
+select public.legal_set_join(false);  -- off
+```
+
+After an important change to the terms, this makes everyone agree again: `select public.legal_set_join(true, true);`
+
+**Phones:** app versions from before this work don't have the screen. Get a new build to everyone before you turn it on, or those people can't post until they update.
+
+### When someone asks you to erase their usage data (PostHog)
+
+Deleting an account doesn't delete what PostHog counted under its random account number. Do this **before** the account is deleted, because afterwards the number can't be looked up.
+
+1. Make sure the request comes from the email address on the account.
+2. In Supabase, open **Authentication** → **Users**, find the email address and copy the **User UID**.
+3. In PostHog, open the Screenbuff project, then **People** (or **Persons**), and search for that number.
+4. Open the person, choose **Delete person**, and also choose to delete their **events**. It can take a while before the events are gone.
+5. Delete the Screenbuff account, if they asked for that too, and answer the email.
+
+If the account is already gone, ask Claude.
 
 ## Stats, Wrapped and sharing (piece 7)
 
@@ -827,7 +874,11 @@ Near launch, once the app is close to finished, Tyler and Claude go through `doc
 2. **DMCA agent.** Register a designated agent with the US Copyright Office (copyright.gov, a small fee). You do this yourself. It protects the app when someone posts copyrighted material.
 3. **Make yourself staff on the live site** (see "Moderation (piece 5)" above), and try one report end to end with a second account.
 
-### 8. Search engines (piece 7)
+### 8. Legal pages and the join step
+
+Publish the legal pages, get the phone build with the join step to everyone, then turn the step on. See "Join step and legal pages" above. Do this before anyone but you and your testers can sign up, and before the automatic checks go on.
+
+### 9. Search engines (piece 7)
 
 Do this once the screenbuff.app domain is connected to the website. Until then the site stays hidden from search engines on purpose.
 

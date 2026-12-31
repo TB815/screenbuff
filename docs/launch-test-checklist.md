@@ -36,6 +36,12 @@ email inbox and real link previews.
 - [ ] **Email code arrives (website).** Sign up with a new email. The email arrives within a
       minute, says "Your sign-in code", shows a 6-digit code, and isn't in spam.
 - [ ] **Code works.** Typing the code signs you in.
+- [ ] **Join step (website and both phones; it must be switched on).** After the code you see "Before you
+      start". Continue doesn't work until the month, the year and both boxes are filled in. The links open
+      the real terms, guidelines and privacy policy. After "Yes, that's right" you pick a username.
+- [ ] **Too young.** With a new email address, say you were born five years ago: "Sorry, you can't use
+      Screenbuff right now". Signing in again on that device shows the same. Use a phone or browser you
+      don't need for new accounts that day.
 - [ ] **Wrong code.** Type a wrong code: a clear error, no crash, you can try again.
 - [ ] **Expired code.** Wait more than 10 minutes, then use the code: it's refused with a clear
       message, and you can ask for a new one.
@@ -399,7 +405,7 @@ And these, before and after the switch:
       addresses or IP addresses in them.
 - [ ] **Usage tracking.** PostHog shows page views like `/u/[username]`, never a real username,
       and no IP addresses.
-- [ ] **Search engines** (after going-live step 8): `https://screenbuff.app/robots.txt` and
+- [ ] **Search engines** (after going-live step 9): `https://screenbuff.app/robots.txt` and
       `/sitemap-index.xml` load; Google Search Console accepts the sitemap; a private account's
       pages are not in it.
 - [ ] **Support email:** a message to `support@screenbuff.app` reaches your inbox.
