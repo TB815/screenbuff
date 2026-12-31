@@ -573,6 +573,54 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"join_agreements": {
+                  Row: {
+                    "agreed_at": string,"privacy_version": number,"terms_version": number,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "agreed_at"?: string,"privacy_version": number,"terms_version": number,"user_id": string
+                  }
+                  Update: {
+                    "agreed_at"?: string,"privacy_version"?: number,"terms_version"?: number,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "join_agreements_user_id_fkey"
+      columns: ["user_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"join_settings": {
+                  Row: {
+                    "id": boolean,"min_privacy_version": number,"min_terms_version": number,"required": boolean
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "id"?: boolean,"min_privacy_version"?: number,"min_terms_version"?: number,"required"?: boolean
+                  }
+                  Update: {
+                    "id"?: boolean,"min_privacy_version"?: number,"min_terms_version"?: number,"required"?: boolean
+                  }
+                  Relationships: [
+                    
+                  ]
+                },"legal_pages": {
+                  Row: {
+                    "body": string,"published_at": string,"slug": string,"title": string,"version": number
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "body": string,"published_at"?: string,"slug": string,"title": string,"version": number
+                  }
+                  Update: {
+                    "body"?: string,"published_at"?: string,"slug"?: string,"title"?: string,"version"?: number
+                  }
+                  Relationships: [
+                    
+                  ]
                 },"list_collaborators": {
                   Row: {
                     "invited_at": string,"list_id": number,"notified_at": string | null,"status": string,"user_id": string
@@ -1529,6 +1577,9 @@ isOneToOne: false
 "are_friends":
 { Args: { "p_a": string,"p_b": string }; Returns: boolean
                            },
+"assert_agreed":
+{ Args: { "p_user": string }; Returns: undefined
+                           },
 "assert_can_post":
 { Args: { "p_user": string }; Returns: undefined
                            },
@@ -1853,11 +1904,20 @@ isOneToOne: false
 "is_staff":
 { Args: Record<PropertyKey, never>; Returns: boolean
                            },
+"join_agree":
+{ Args: { "p_checks": boolean,"p_month": number,"p_terms": boolean,"p_year": number }; Returns: string
+                           },
 "latest_import":
 { Args: Record<PropertyKey, never>; Returns: number
                            },
 "leave_list":
 { Args: { "p_list_id": number }; Returns: undefined
+                           },
+"legal_publish":
+{ Args: { "p_body": string,"p_slug": string,"p_title": string }; Returns: number
+                           },
+"legal_set_join":
+{ Args: { "p_ask_again"?: boolean,"p_on": boolean }; Returns: undefined
                            },
 "list_entry_adders":
 { Args: { "p_list_id": number }; Returns: {
@@ -1889,6 +1949,9 @@ isOneToOne: false
                            },
 "match_import_item":
 { Args: { "p_item": number,"p_title": number }; Returns: undefined
+                           },
+"may_send_text":
+{ Args: { "p_user": string }; Returns: boolean
                            },
 "mod_act":
 { Args: { "p_case_key": string,"p_reason": string,"p_remove": boolean,"p_strike": string }; Returns: number
@@ -1944,6 +2007,9 @@ isOneToOne: false
               "media_type": string,"name": string,"poster_path": string,"release_date": string,"slug": string,"title_id": number,"tmdb_id": number
             }[]
                            },
+"must_agree":
+{ Args: { "p_user": string }; Returns: boolean
+                           },
 "mute_user":
 { Args: { "p_username": string }; Returns: undefined
                            },
@@ -1986,6 +2052,9 @@ isOneToOne: false
                            },
 "my_wrapped_years":
 { Args: Record<PropertyKey, never>; Returns: (number)[]
+                           },
+"needs_to_agree":
+{ Args: Record<PropertyKey, never>; Returns: boolean
                            },
 "on_shown_list":
 { Args: { "p_list_id": number }; Returns: boolean
